@@ -37,7 +37,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
         <span className="text-sm font-semibold tracking-wide text-indigo-400 uppercase">
           {formatDisplayDate(dateStr)}
         </span>
-        <h1 className="text-2xl font-black text-slate-100">Today's Training</h1>
+        <h1 className="text-2xl font-black text-slate-100">Today&apos;s Training</h1>
       </header>
 
       {/* Day Selector (D1–D7) */}
