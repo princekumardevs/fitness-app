@@ -1,0 +1,71 @@
+import { PlanDayKey } from './date.js';
+
+export interface IExercise {
+  slug: string;
+  name: string;
+  primaryMuscle: string;
+  secondaryMuscles: string[];
+  type: 'load' | 'bodyweight' | 'timed';
+  increment: number;
+  notes?: string;
+}
+
+export interface IPlanItem {
+  exercise: string; // slug
+  sets: number;
+  repMin: number;
+  repMax: number;
+  restSec: number;
+  notes?: string;
+}
+
+export interface IPlanDay {
+  _id?: string;
+  key: PlanDayKey;
+  name: string;
+  kind: 'training' | 'rest';
+  items: IPlanItem[];
+}
+
+export interface ISession {
+  _id?: string;
+  date: string; // YYYY-MM-DD
+  planDayKey: string;
+  startedAt?: string;
+  finishedAt?: string;
+  notes?: string;
+  fatigue?: number; // 1-5
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface ISetLog {
+  _id?: string;
+  sessionId: string;
+  exercise: string; // slug
+  setIndex: number;
+  load?: number;
+  loadUnit: 'perHand' | 'total';
+  reps?: number;
+  rir?: number; // 0, 1, 2, 3 (3 = 3+)
+  isWarmup: boolean;
+  clientId: string;
+  updatedAt: string;
+}
+
+export interface IDailyLog {
+  _id?: string;
+  date: string;
+  weightKg?: number;
+  steps?: number;
+  sleepHours?: number;
+  calories?: number;
+  proteinG?: number;
+  note?: string;
+}
+
+export interface ISettings {
+  targets: Record<string, { min: number; max: number }>;
+  increments: Record<string, number>;
+  timezone: string;
+}
