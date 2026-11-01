@@ -24,7 +24,7 @@ describe('Auth API', () => {
       const cookies = res.headers['set-cookie'];
       expect(cookies).toBeDefined();
       const tokenCookie = Array.isArray(cookies)
-        ? cookies.find((c: string) => c.startsWith('token=' || c.startsWith('token%3D')))
+        ? cookies.find((c: string) => c.startsWith('token=') || c.startsWith('token%3D'))
         : cookies;
       expect(tokenCookie).toBeDefined();
       expect(tokenCookie).toMatch(/HttpOnly/i);

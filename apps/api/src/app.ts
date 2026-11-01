@@ -1,12 +1,16 @@
 import express from 'express';
+import cookieParser from 'cookie-parser';
 import { healthRouter } from './routes/health.js';
+import { authRouter } from './routes/auth.js';
 
 export const app = express();
 
 app.use(express.json());
+app.use(cookieParser());
 
 // API v1 routes
 app.use('/api/v1', healthRouter);
+app.use('/api/v1', authRouter);
 
 // 404 fallback
 app.use((_req, res) => {
