@@ -1,12 +1,294 @@
+import React, { useState, useEffect } from 'react';
+import { QueryClient, QueryClientProvider, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { getTodayDateIST, getDayKeyFromDate, type PlanDayKey, type ISession, type ISetLog } from '@fitness-app/shared';
+import { api, ApiError } from './api/client.ts';
+import { TodayView } from './components/TodayView.tsx';
+import { SessionLogger } from './components/SessionLogger.tsx';
+import { RestTimer } from './components/RestTimer.tsx';
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: (failureCount, error) => {
+        if (error instanceof ApiError && error.status === 401) return false;
+        return failureCount < 2;
+      },
+    },
+  },
+});
+
 export default function App() {
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-slate-900 px-6 text-slate-100">
-      <span className="text-6xl" role="img" aria-label="flexed biceps">
-        💪
-      </span>
-      <h1 className="text-3xl font-bold tracking-tight">Hello, Fitness Tracker</h1>
-      <p className="text-slate-400">Milestone M0 scaffold — everything wired up, ready to build.</p>
-    </main>
+    <QueryClientProvider client={queryClient}>
+      <MainApp />
+    </QueryClientProvider>
   );
 }
 
+function MainApp() {
+  const qc = useQueryClient();
+  const [todayDate] = useState(() => getTodayDateIST());
+  const [selectedKey, setSelectedKey] = useState<PlanDayKey>(() => getDayKeyFromDate(todayDate));
+  const [view, setView] = useState<'today' | 'session'>('today');
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [restSeconds, setRestSeconds] = useState<number | null>(null);
+
+  // Auth state
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(true);
+  const [passcode, setPasscode] = useState('');
+  const [authError, setAuthError] = useState('');
+
+  // Fetch plan
+  const { data: planDays = [], isLoading: isPlanLoading, error: planError } = useQuery({
+    queryKey: ['plan'],
+    queryFn: api.getPlan,
+  });
+
+  // Handle 401 auth error
+  useEffect(() => {
+    if (planError instanceof ApiError && planError.status === 401) {
+      setIsAuthenticated(false);
+    }
+  }, [planError]);
+
+  // Fetch today's sessions to see if there's an ongoing one
+  const { data: todaySessions = [] } = useQuery({
+    queryKey: ['sessions', todayDate],
+    queryFn: () => api.getSessions(todayDate, todayDate),
+    enabled: isAuthenticated,
+  });
+
+  const latestTodaySession = todaySessions.find((s) => !s.finishedAt) ?? todaySessions[0];
+
+  useEffect(() => {
+    if (latestTodaySession?._id && !activeSessionId) {
+      setActiveSessionId(latestTodaySession._id);
+    }
+  }, [latestTodaySession, activeSessionId]);
+
+  // Fetch active session with sets
+  const { data: activeSessionData } = useQuery({
+    queryKey: ['session', activeSessionId],
+    queryFn: () => api.getSession(activeSessionId!),
+    enabled: Boolean(activeSessionId && view === 'session'),
+  });
+
+  // Login mutation
+  const loginMutation = useMutation({
+    mutationFn: (code: string) => api.login(code),
+    onSuccess: () => {
+      setIsAuthenticated(true);
+      setAuthError('');
+      qc.invalidateQueries({ queryKey: ['plan'] });
+    },
+    onError: (err: Error) => {
+      setAuthError(err.message || 'Incorrect passcode');
+    },
+  });
+
+  // Start session mutation
+  const startSessionMutation = useMutation({
+    mutationFn: async (key: PlanDayKey) => {
+      if (latestTodaySession && !latestTodaySession.finishedAt) {
+        return latestTodaySession;
+      }
+      return api.createSession({ date: todayDate, planDayKey: key });
+    },
+    onSuccess: (session: ISession) => {
+      if (session._id) {
+        setActiveSessionId(session._id);
+        setView('session');
+        qc.invalidateQueries({ queryKey: ['sessions', todayDate] });
+      }
+    },
+  });
+
+  // Set mutation: create or update
+  const addSetMutation = useMutation({
+    mutationFn: async ({
+      exerciseSlug,
+      load,
+      reps,
+      setIndex,
+    }: {
+      exerciseSlug: string;
+      load?: number;
+      reps?: number;
+      setIndex: number;
+    }) => {
+      if (!activeSessionId) throw new Error('No active session');
+      const clientId = `client-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      return api.createSet(activeSessionId, {
+        exercise: exerciseSlug,
+        setIndex,
+        load,
+        loadUnit: 'perHand',
+        reps,
+        rir: 2,
+        isWarmup: false,
+        clientId,
+        updatedAt: new Date().toISOString(),
+      });
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['session', activeSessionId] });
+    },
+  });
+
+  const updateSetMutation = useMutation({
+    mutationFn: ({ setId, updated }: { setId: string; updated: Partial<ISetLog> }) =>
+      api.updateSet(setId, updated),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['session', activeSessionId] });
+    },
+  });
+
+  const deleteSetMutation = useMutation({
+    mutationFn: (setId: string) => api.deleteSet(setId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['session', activeSessionId] });
+    },
+  });
+
+  const finishSessionMutation = useMutation({
+    mutationFn: ({ fatigue, notes }: { fatigue?: number; notes?: string }) => {
+      if (!activeSessionId) throw new Error('No active session');
+      return api.updateSession(activeSessionId, {
+        finishedAt: new Date().toISOString(),
+        fatigue,
+        notes,
+      });
+    },
+    onSuccess: () => {
+      setView('today');
+      qc.invalidateQueries({ queryKey: ['sessions', todayDate] });
+    },
+  });
+
+  const handleLoginSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!passcode) return;
+    loginMutation.mutate(passcode);
+  };
+
+  // Passcode Auth Wall
+  if (!isAuthenticated) {
+    return (
+      <main className="min-h-screen bg-slate-900 flex flex-col items-center justify-center p-6 text-slate-100">
+        <div className="w-full max-w-xs flex flex-col gap-6 bg-slate-800/90 border border-slate-700/80 p-6 rounded-2xl shadow-xl text-center">
+          <div className="flex flex-col items-center gap-1">
+            <span className="text-4xl" role="img" aria-label="flexed biceps">
+              💪
+            </span>
+            <h1 className="text-xl font-black text-slate-100 mt-2">Personal Fitness Tracker</h1>
+            <p className="text-xs text-slate-400">Enter your passcode to unlock your log.</p>
+          </div>
+
+          <form onSubmit={handleLoginSubmit} className="flex flex-col gap-3">
+            <input
+              type="password"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              autoFocus
+              placeholder="Passcode"
+              value={passcode}
+              onChange={(e) => setPasscode(e.target.value)}
+              className="w-full text-center tracking-widest text-lg font-bold bg-slate-950 border border-slate-700 rounded-xl py-3 px-4 text-slate-100 focus:outline-none focus:border-indigo-500"
+            />
+
+            {authError && <p className="text-xs text-rose-400 font-semibold">{authError}</p>}
+
+            <button
+              type="submit"
+              disabled={loginMutation.isPending}
+              className="w-full min-h-[48px] py-3 bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white font-bold rounded-xl transition shadow-lg shadow-indigo-600/30 flex items-center justify-center"
+            >
+              {loginMutation.isPending ? 'Unlocking...' : 'Unlock'}
+            </button>
+          </form>
+        </div>
+      </main>
+    );
+  }
+
+  // Active workout session
+  const currentPlanDay = planDays.find(
+    (d) => d.key === (activeSessionData?.planDayKey ?? selectedKey),
+  );
+
+  return (
+    <main className="min-h-screen bg-slate-900 text-slate-100 px-4 py-6">
+      {/* Top App Branding */}
+      <div className="max-w-md mx-auto mb-4 flex items-center justify-between border-b border-slate-800/80 pb-3">
+        <div className="flex items-center gap-2">
+          <span className="text-xl" role="img" aria-label="flexed biceps">
+            💪
+          </span>
+          <span className="font-black tracking-tight text-sm text-slate-200">FITTRACK</span>
+        </div>
+        {view === 'session' && (
+          <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-950/70 border border-emerald-500/30 text-emerald-300">
+            Live Session
+          </span>
+        )}
+      </div>
+
+      {isPlanLoading ? (
+        <div className="flex items-center justify-center py-20 text-slate-400 text-sm">
+          Loading workout plan...
+        </div>
+      ) : view === 'today' ? (
+        <TodayView
+          dateStr={todayDate}
+          planDays={planDays}
+          selectedKey={selectedKey}
+          onSelectKey={setSelectedKey}
+          onStartSession={(key) => startSessionMutation.mutate(key)}
+          activeSessionId={latestTodaySession?._id}
+        />
+      ) : (
+        currentPlanDay &&
+        activeSessionData && (
+          <SessionLogger
+            session={activeSessionData}
+            planDay={currentPlanDay}
+            sets={activeSessionData.sets}
+            lastSetsByExercise={{}}
+            onAddSet={(exerciseSlug) => {
+              const exerciseSets = activeSessionData.sets.filter((s) => s.exercise === exerciseSlug);
+              const lastSet = exerciseSets[exerciseSets.length - 1];
+              addSetMutation.mutate({
+                exerciseSlug,
+                load: lastSet?.load ?? 10,
+                reps: lastSet?.reps ?? 12,
+                setIndex: exerciseSets.length + 1,
+              });
+            }}
+            onUpdateSet={(clientId, updated) => {
+              const target = activeSessionData.sets.find((s) => s.clientId === clientId);
+              if (target?._id) {
+                updateSetMutation.mutate({ setId: target._id, updated });
+              }
+            }}
+            onDeleteSet={(clientId) => {
+              const target = activeSessionData.sets.find((s) => s.clientId === clientId);
+              if (target?._id) {
+                deleteSetMutation.mutate(target._id);
+              }
+            }}
+            onFinishSession={(fatigue, notes) =>
+              finishSessionMutation.mutate({ fatigue, notes })
+            }
+            onBackToToday={() => setView('today')}
+            onTriggerTimer={(sec) => setRestSeconds(sec)}
+          />
+        )
+      )}
+
+      {/* Docked Floating Rest Timer */}
+      {restSeconds !== null && (
+        <RestTimer seconds={restSeconds} onDismiss={() => setRestSeconds(null)} />
+      )}
+    </main>
+  );
+}
