@@ -1,13 +1,43 @@
 import express from 'express';
+import helmet from 'helmet';
+import cors from 'cors';
 import cookieParser from 'cookie-parser';
+import rateLimit from 'express-rate-limit';
 import { healthRouter } from './routes/health.js';
 import { authRouter } from './routes/auth.js';
 import { planRouter } from './routes/plan.js';
 
 export const app = express();
 
+// Security headers
+app.use(helmet());
+
+// CORS configuration
+const allowedOrigins = process.env['CORS_ORIGIN']
+  ? process.env['CORS_ORIGIN'].split(',').map((o) => o.trim())
+  : ['http://localhost:5173'];
+
+app.use(
+  cors({
+    origin: allowedOrigins,
+    credentials: true,
+  }),
+);
+
 app.use(express.json());
 app.use(cookieParser());
+
+// Rate limiting on auth endpoints (skipped in tests)
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 5, // 5 requests per window
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: () => process.env['NODE_ENV'] === 'test',
+  message: { error: 'Too many login attempts, please try again later' },
+});
+
+app.use('/api/v1/auth/login', authLimiter);
 
 // API v1 routes
 app.use('/api/v1', healthRouter);
@@ -18,4 +48,3 @@ app.use('/api/v1', planRouter);
 app.use((_req, res) => {
   res.status(404).json({ error: 'Not found' });
 });
-
