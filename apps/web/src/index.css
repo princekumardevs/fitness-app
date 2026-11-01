@@ -1,0 +1,17 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Ensure dark mode by default */
+:root {
+  color-scheme: dark;
+}
+
+/* Large tap targets */
+button,
+[role='button'],
+a {
+  min-height: 44px;
+  min-width: 44px;
+}
+
