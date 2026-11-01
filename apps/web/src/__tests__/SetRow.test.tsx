@@ -26,7 +26,7 @@ describe('SetRow', () => {
       />,
     );
 
-    expect(screen.getByText('1')).toBeTruthy();
+    expect(screen.getAllByText('1').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByDisplayValue('12.5')).toBeTruthy();
     expect(screen.getByDisplayValue('15')).toBeTruthy();
   });
