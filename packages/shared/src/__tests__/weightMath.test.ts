@@ -106,16 +106,16 @@ describe('Weight Math & Bulking Trend Engine', () => {
     });
 
     it('flags "stalled" when weekly rate < 0.10 kg/week for 2 consecutive weeks', () => {
-      // 21 days where weight does not gain sufficiently (< 0.1 kg/wk across 14 consecutive rate evaluations)
+      // 28 days of flat weight (rates available from day 11 to 28, covering 14+ days of stall)
       const entries: DailyWeightEntry[] = [];
-      for (let i = 1; i <= 21; i++) {
+      for (let i = 1; i <= 28; i++) {
         const dayStr = i < 10 ? `0${i}` : `${i}`;
         entries.push({ date: `2026-11-${dayStr}`, weightKg: 60.0 });
       }
 
       const result = computeWeightTrend(entries);
-      const day21 = result.find((r) => r.date === '2026-11-21');
-      expect(day21?.status).toBe('stalled');
+      const day28 = result.find((r) => r.date === '2026-11-28');
+      expect(day28?.status).toBe('stalled');
     });
 
     it('flags "insufficient_data" when not enough data exists', () => {
