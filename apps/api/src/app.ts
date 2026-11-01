@@ -6,6 +6,8 @@ import rateLimit from 'express-rate-limit';
 import { healthRouter } from './routes/health.js';
 import { authRouter } from './routes/auth.js';
 import { planRouter } from './routes/plan.js';
+import { sessionsRouter } from './routes/sessions.js';
+import { setsRouter } from './routes/sets.js';
 
 export const app = express();
 
@@ -43,6 +45,8 @@ app.use('/api/v1/auth/login', authLimiter);
 app.use('/api/v1', healthRouter);
 app.use('/api/v1', authRouter);
 app.use('/api/v1', planRouter);
+app.use('/api/v1', sessionsRouter);
+app.use('/api/v1', setsRouter);
 
 // 404 fallback
 app.use((_req, res) => {

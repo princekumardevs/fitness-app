@@ -29,8 +29,7 @@ const SetLogSchema = new Schema<ISetLog>(
   { timestamps: false },
 );
 
-// Index for efficient idempotent upsert
-SetLogSchema.index({ clientId: 1 }, { unique: true });
+// Compound index for querying sets by session and exercise
 SetLogSchema.index({ sessionId: 1, exercise: 1, setIndex: 1 });
 
 export const SetLog = model<ISetLog>('SetLog', SetLogSchema);
