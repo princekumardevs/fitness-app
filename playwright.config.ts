@@ -1,0 +1,38 @@
+import { defineConfig, devices } from '@playwright/test';
+
+/**
+ * Playwright E2E config — tests live in e2e/.
+ * No tests exist yet (added from M4 onwards).
+ */
+export default defineConfig({
+  testDir: './e2e',
+  fullyParallel: true,
+  forbidOnly: !!process.env['CI'],
+  retries: process.env['CI'] ? 2 : 0,
+  reporter: 'html',
+  use: {
+    baseURL: 'http://localhost:5173',
+    trace: 'on-first-retry',
+  },
+  projects: [
+    {
+      name: 'Mobile Chrome',
+      use: {
+        ...devices['Pixel 7'],
+      },
+    },
+  ],
+  webServer: [
+    {
+      command: 'npm run dev --workspace=apps/api',
+      port: 3001,
+      reuseExistingServer: !process.env['CI'],
+    },
+    {
+      command: 'npm run dev --workspace=apps/web',
+      port: 5173,
+      reuseExistingServer: !process.env['CI'],
+    },
+  ],
+});
+
