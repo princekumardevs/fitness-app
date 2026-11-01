@@ -34,7 +34,7 @@ describe('TodayView', () => {
     );
 
     expect(screen.getByText(/Push A/i)).toBeTruthy();
-    expect(screen.getByText(/incline-db-press/i)).toBeTruthy();
+    expect(screen.getByText(/incline db press/i)).toBeTruthy();
     expect(screen.getByRole('button', { name: /start workout/i })).toBeTruthy();
   });
 
