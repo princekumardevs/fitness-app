@@ -1,0 +1,111 @@
+export interface ParsedSetItem {
+  exerciseSlug: string;
+  exerciseName?: string;
+  load?: number;
+  loadUnit: 'perHand' | 'total';
+  reps: number;
+  rir?: number;
+  isWarmup?: boolean;
+}
+
+export interface ParseLogResponse {
+  raw: string;
+  matchedExercise?: {
+    slug: string;
+    name: string;
+  };
+  sets: ParsedSetItem[];
+  warnings?: string[];
+}
+
+export interface ExerciseSummary {
+  slug: string;
+  name: string;
+}
+
+/**
+ * Normalizes and validates raw parsed sets from Gemini output.
+ * Inherits previous set's load if not specified on subsequent sets,
+ * clamps RIR between 0 and 3 (or defaults to 2),
+ * and discards sets without valid positive reps.
+ */
+export function normalizeParsedSets(
+  rawSets: Partial<ParsedSetItem>[],
+  defaultExerciseSlug: string = '',
+): ParsedSetItem[] {
+  const result: ParsedSetItem[] = [];
+  let lastLoad: number | undefined = undefined;
+
+  for (const set of rawSets) {
+    const reps = typeof set.reps === 'number' && !Number.isNaN(set.reps) ? Math.floor(set.reps) : 0;
+    if (reps <= 0) {
+      continue;
+    }
+
+    const load = typeof set.load === 'number' && !Number.isNaN(set.load) ? set.load : lastLoad;
+    if (load !== undefined) {
+      lastLoad = load;
+    }
+
+    let rir = typeof set.rir === 'number' && !Number.isNaN(set.rir) ? Math.floor(set.rir) : 2;
+    if (rir < 0) rir = 0;
+    if (rir > 3) rir = 3;
+
+    result.push({
+      exerciseSlug: set.exerciseSlug || defaultExerciseSlug,
+      exerciseName: set.exerciseName,
+      load,
+      loadUnit: set.loadUnit || 'perHand',
+      reps,
+      rir,
+      isWarmup: Boolean(set.isWarmup),
+    });
+  }
+
+  return result;
+}
+
+/**
+ * Builds the structured prompt instructing Gemini to parse workout notes into JSON.
+ */
+export function buildGeminiLogPrompt(
+  text: string,
+  exerciseCatalog: ExerciseSummary[],
+): string {
+  const catalogList = exerciseCatalog
+    .map((e) => `- ${e.name} (slug: "${e.slug}")`)
+    .join('\n');
+
+  return `You are an AI assistant for a workout logging PWA.
+The user enters freeform workout log text, for example:
+"incline 15kg 15, 14, 12 RIR 1"
+"pullups 4x8"
+"bulgarian split squat 12.5 10 10 10 rir 2"
+
+Available exercises:
+${catalogList}
+
+User input text:
+"${text}"
+
+Parse this into a valid JSON object matching this schema:
+{
+  "matchedExercise": {
+    "slug": "<matched exercise slug or best match from catalog>",
+    "name": "<exercise display name>"
+  },
+  "sets": [
+    {
+      "exerciseSlug": "<slug>",
+      "load": <number or null if bodyweight>,
+      "loadUnit": "perHand" or "total",
+      "reps": <number>,
+      "rir": <number between 0 and 3>,
+      "isWarmup": <boolean>
+    }
+  ],
+  "warnings": ["<optional warning notes if any>"]
+}
+
+Return ONLY valid JSON. No markdown backticks, no explanations.`;
+}
