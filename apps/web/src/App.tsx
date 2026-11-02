@@ -1,10 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import { QueryClient, QueryClientProvider, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { getTodayDateIST, getDayKeyFromDate, type PlanDayKey, type ISession, type ISetLog } from '@fitness-app/shared';
+import {
+  getTodayDateIST,
+  getDayKeyFromDate,
+  type PlanDayKey,
+  type ISession,
+  type ISetLog,
+  type IDailyLog,
+} from '@fitness-app/shared';
 import { api, ApiError } from './api/client.ts';
 import { TodayView } from './components/TodayView.tsx';
 import { SessionLogger } from './components/SessionLogger.tsx';
 import { RestTimer } from './components/RestTimer.tsx';
+import { DailyView } from './components/DailyView.tsx';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -29,9 +37,13 @@ function MainApp() {
   const qc = useQueryClient();
   const [todayDate] = useState(() => getTodayDateIST());
   const [selectedKey, setSelectedKey] = useState<PlanDayKey>(() => getDayKeyFromDate(todayDate));
+  const [mainTab, setMainTab] = useState<'training' | 'daily'>('training');
   const [view, setView] = useState<'today' | 'session'>('today');
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [restSeconds, setRestSeconds] = useState<number | null>(null);
+
+  // Daily log state
+  const [selectedDailyDate, setSelectedDailyDate] = useState<string>(() => todayDate);
 
   // Auth state
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(true);
@@ -73,6 +85,22 @@ function MainApp() {
     enabled: Boolean(activeSessionId && view === 'session'),
   });
 
+  // Fetch daily log for selected date
+  const { data: dailyLogs = [], isLoading: isDailyLoading } = useQuery({
+    queryKey: ['daily', selectedDailyDate],
+    queryFn: () => api.getDailyLogs(selectedDailyDate, selectedDailyDate),
+    enabled: isAuthenticated && mainTab === 'daily',
+  });
+
+  const currentDailyLog = dailyLogs[0] ?? null;
+
+  // Fetch weight insights
+  const { data: weightInsights = { points: [], latest: null } } = useQuery({
+    queryKey: ['insights', 'weight'],
+    queryFn: () => api.getWeightInsights(),
+    enabled: isAuthenticated && mainTab === 'daily',
+  });
+
   // Login mutation
   const loginMutation = useMutation({
     mutationFn: (code: string) => api.login(code),
@@ -98,6 +126,7 @@ function MainApp() {
       if (session._id) {
         setActiveSessionId(session._id);
         setView('session');
+        setMainTab('training');
         qc.invalidateQueries({ queryKey: ['sessions', todayDate] });
       }
     },
@@ -165,6 +194,15 @@ function MainApp() {
     },
   });
 
+  // Save daily log mutation
+  const saveDailyMutation = useMutation({
+    mutationFn: (data: Partial<IDailyLog>) => api.saveDailyLog(selectedDailyDate, data),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['daily', selectedDailyDate] });
+      qc.invalidateQueries({ queryKey: ['insights', 'weight'] });
+    },
+  });
+
   const handleLoginSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!passcode) return;
@@ -217,26 +255,64 @@ function MainApp() {
   );
 
   return (
-    <main className="min-h-screen bg-slate-900 text-slate-100 px-4 py-6">
-      {/* Top App Branding */}
-      <div className="max-w-md mx-auto mb-4 flex items-center justify-between border-b border-slate-800/80 pb-3">
+    <main className="min-h-screen bg-slate-900 text-slate-100 px-4 py-5">
+      {/* Top App Header & Branding */}
+      <div className="max-w-md mx-auto mb-3 flex items-center justify-between border-b border-slate-800/80 pb-3">
         <div className="flex items-center gap-2">
           <span className="text-xl" role="img" aria-label="flexed biceps">
             💪
           </span>
           <span className="font-black tracking-tight text-sm text-slate-200">FITTRACK</span>
         </div>
-        {view === 'session' && (
+        {view === 'session' && mainTab === 'training' && (
           <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-950/70 border border-emerald-500/30 text-emerald-300">
             Live Session
           </span>
         )}
       </div>
 
+      {/* Main Mode Toggle: Training vs Weight & Habits */}
+      {view !== 'session' && (
+        <nav aria-label="Main tabs" className="max-w-md mx-auto mb-5 flex p-1 bg-slate-800/90 rounded-xl border border-slate-700/80">
+          <button
+            type="button"
+            onClick={() => setMainTab('training')}
+            className={`flex-1 py-2 text-xs font-bold rounded-lg transition min-h-[44px] flex items-center justify-center ${
+              mainTab === 'training'
+                ? 'bg-indigo-600 text-white shadow-sm'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            Workout
+          </button>
+          <button
+            type="button"
+            onClick={() => setMainTab('daily')}
+            className={`flex-1 py-2 text-xs font-bold rounded-lg transition min-h-[44px] flex items-center justify-center ${
+              mainTab === 'daily'
+                ? 'bg-indigo-600 text-white shadow-sm'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            Weight &amp; Habits
+          </button>
+        </nav>
+      )}
+
       {isPlanLoading ? (
         <div className="flex items-center justify-center py-20 text-slate-400 text-sm">
           Loading workout plan...
         </div>
+      ) : mainTab === 'daily' ? (
+        <DailyView
+          selectedDate={selectedDailyDate}
+          onSelectDate={setSelectedDailyDate}
+          dailyLog={currentDailyLog}
+          onSaveDailyLog={(data) => saveDailyMutation.mutate(data)}
+          isSaving={saveDailyMutation.isPending || isDailyLoading}
+          weightPoints={weightInsights.points}
+          latestWeightInfo={weightInsights.latest}
+        />
       ) : view === 'today' ? (
         <TodayView
           dateStr={todayDate}
@@ -245,6 +321,7 @@ function MainApp() {
           onSelectKey={setSelectedKey}
           onStartSession={(key) => startSessionMutation.mutate(key)}
           activeSessionId={latestTodaySession?._id}
+          onNavigateToDaily={() => setMainTab('daily')}
         />
       ) : (
         currentPlanDay &&

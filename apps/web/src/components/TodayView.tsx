@@ -11,6 +11,7 @@ interface TodayViewProps {
   onSelectKey: (key: PlanDayKey) => void;
   onStartSession: (key: PlanDayKey) => void;
   activeSessionId?: string | null;
+  onNavigateToDaily?: () => void;
 }
 
 export const TodayView: React.FC<TodayViewProps> = ({
@@ -20,6 +21,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
   onSelectKey,
   onStartSession,
   activeSessionId,
+  onNavigateToDaily,
 }) => {
   const currentPlan = planDays.find((p) => p.key === selectedKey) ?? {
     key: selectedKey,
@@ -74,7 +76,17 @@ export const TodayView: React.FC<TodayViewProps> = ({
               Recovery is where muscle builds. Eat your protein, stay hydrated, and get quality sleep.
             </p>
           </div>
-          <p className="text-xs text-slate-500 mt-2">
+          {onNavigateToDaily && (
+            <button
+              type="button"
+              onClick={onNavigateToDaily}
+              className="w-full min-h-[48px] py-3 px-4 bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white font-bold rounded-xl transition shadow-lg shadow-indigo-600/30 flex items-center justify-center gap-2 mt-1"
+            >
+              <span>Log Weight &amp; Daily Metrics</span>
+              <span aria-hidden="true">→</span>
+            </button>
+          )}
+          <p className="text-xs text-slate-500 mt-1">
             Need to make up a session? Tap any day above (D1–D6) to train today.
           </p>
         </section>
