@@ -59,7 +59,7 @@ describe('DailyLogForm', () => {
     );
 
     const saveBtn = screen.getByRole('button', { name: /save daily log/i });
-    fireEvent.click(saveBtn);
+    fireEvent.submit(saveBtn.closest('form')!);
 
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({
