@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
 import { SyncStatusBadge } from '../components/SyncStatusBadge.js';
 
@@ -54,3 +54,4 @@ describe('SyncStatusBadge', () => {
     expect(screen.getByText(/3/)).toBeTruthy();
   });
 });
+

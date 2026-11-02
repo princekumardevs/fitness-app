@@ -44,3 +44,4 @@ export function usePWAInstall(): InstallPromptResult {
     dismiss,
   };
 }
+

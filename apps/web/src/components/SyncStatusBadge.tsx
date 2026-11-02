@@ -104,3 +104,4 @@ export const SyncStatusBadge: React.FC = () => {
     </div>
   );
 };
+

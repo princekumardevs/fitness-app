@@ -126,7 +126,7 @@ export async function flushSyncQueue(): Promise<{ syncedCount: number; failedCou
 
     notifyListeners();
     return { syncedCount, failedCount };
-  } catch (err) {
+  } catch {
     notifyListeners();
     return { syncedCount: 0, failedCount: items.length };
   } finally {
