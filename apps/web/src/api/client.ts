@@ -1,4 +1,12 @@
-import type { IPlanDay, ISession, ISetLog, IDailyLog, WeightTrendPoint, ProgressionSuggestion } from '@fitness-app/shared';
+import type {
+  IPlanDay,
+  ISession,
+  ISetLog,
+  IDailyLog,
+  WeightTrendPoint,
+  ProgressionSuggestion,
+  VolumeSummary,
+} from '@fitness-app/shared';
 
 const BASE_URL = '/api/v1';
 
@@ -138,6 +146,11 @@ export const api = {
 
   getProgression: (exerciseSlug: string) =>
     request<ProgressionSuggestion>(`/insights/progression?exercise=${encodeURIComponent(exerciseSlug)}`),
+
+  getVolumeInsights: (weekDate?: string) => {
+    const query = weekDate ? `?week=${encodeURIComponent(weekDate)}` : '';
+    return request<VolumeSummary>(`/insights/volume${query}`);
+  },
 
   // Batch Sync (Offline PWA)
   sync: (

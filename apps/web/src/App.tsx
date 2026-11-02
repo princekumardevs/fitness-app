@@ -12,6 +12,7 @@ import {
 import { api, ApiError } from './api/client.ts';
 import { TodayView } from './components/TodayView.tsx';
 import { SessionLogger } from './components/SessionLogger.tsx';
+import { VolumeView } from './components/VolumeView.tsx';
 import { RestTimer } from './components/RestTimer.tsx';
 import { DailyView } from './components/DailyView.tsx';
 import { SyncStatusBadge } from './components/SyncStatusBadge.tsx';
@@ -46,13 +47,16 @@ function MainApp() {
   const qc = useQueryClient();
   const [todayDate] = useState(() => getTodayDateIST());
   const [selectedKey, setSelectedKey] = useState<PlanDayKey>(() => getDayKeyFromDate(todayDate));
-  const [mainTab, setMainTab] = useState<'training' | 'daily'>('training');
+  const [mainTab, setMainTab] = useState<'training' | 'volume' | 'daily'>('training');
   const [view, setView] = useState<'today' | 'session'>('today');
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [restSeconds, setRestSeconds] = useState<number | null>(null);
 
   // Daily log state
   const [selectedDailyDate, setSelectedDailyDate] = useState<string>(() => todayDate);
+
+  // Weekly volume state
+  const [selectedVolumeWeek, setSelectedVolumeWeek] = useState<string>(() => todayDate);
 
   // Auth state
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(true);
@@ -129,6 +133,31 @@ function MainApp() {
     queryFn: () => api.getWeightInsights(),
     enabled: isAuthenticated && mainTab === 'daily',
   });
+
+  // Fetch weekly volume insights
+  const { data: volumeSummary = null, isLoading: isVolumeLoading } = useQuery({
+    queryKey: ['insights', 'volume', selectedVolumeWeek],
+    queryFn: () => api.getVolumeInsights(selectedVolumeWeek),
+    enabled: isAuthenticated && mainTab === 'volume',
+  });
+
+  const handlePrevVolumeWeek = () => {
+    const parts = selectedVolumeWeek.split('-').map(Number);
+    const d = new Date(Date.UTC(parts[0] ?? 2026, (parts[1] ?? 1) - 1, parts[2] ?? 1));
+    d.setUTCDate(d.getUTCDate() - 7);
+    setSelectedVolumeWeek(d.toISOString().slice(0, 10));
+  };
+
+  const handleNextVolumeWeek = () => {
+    const parts = selectedVolumeWeek.split('-').map(Number);
+    const d = new Date(Date.UTC(parts[0] ?? 2026, (parts[1] ?? 1) - 1, parts[2] ?? 1));
+    d.setUTCDate(d.getUTCDate() + 7);
+    setSelectedVolumeWeek(d.toISOString().slice(0, 10));
+  };
+
+  const handleCurrentVolumeWeek = () => {
+    setSelectedVolumeWeek(todayDate);
+  };
 
   // Login mutation
   const loginMutation = useMutation({
@@ -390,7 +419,7 @@ function MainApp() {
         </div>
       )}
 
-      {/* Main Mode Toggle: Training vs Weight & Habits */}
+      {/* Main Mode Toggle: Training vs Volume vs Weight & Habits */}
       {view !== 'session' && (
         <nav aria-label="Main tabs" className="max-w-md mx-auto mb-5 flex p-1 bg-slate-800/90 rounded-xl border border-slate-700/80">
           <button
@@ -403,6 +432,17 @@ function MainApp() {
             }`}
           >
             Workout
+          </button>
+          <button
+            type="button"
+            onClick={() => setMainTab('volume')}
+            className={`flex-1 py-2 text-xs font-bold rounded-lg transition min-h-[44px] flex items-center justify-center ${
+              mainTab === 'volume'
+                ? 'bg-indigo-600 text-white shadow-sm'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            Volume
           </button>
           <button
             type="button"
@@ -422,6 +462,15 @@ function MainApp() {
         <div className="flex items-center justify-center py-20 text-slate-400 text-sm">
           Loading workout plan...
         </div>
+      ) : mainTab === 'volume' ? (
+        <VolumeView
+          summary={volumeSummary}
+          selectedWeek={selectedVolumeWeek}
+          onPrevWeek={handlePrevVolumeWeek}
+          onNextWeek={handleNextVolumeWeek}
+          onCurrentWeek={handleCurrentVolumeWeek}
+          isLoading={isVolumeLoading}
+        />
       ) : mainTab === 'daily' ? (
         <DailyView
           selectedDate={selectedDailyDate}
