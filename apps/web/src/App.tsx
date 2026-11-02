@@ -7,6 +7,7 @@ import {
   type ISession,
   type ISetLog,
   type IDailyLog,
+  type ProgressionSuggestion,
 } from '@fitness-app/shared';
 import { api, ApiError } from './api/client.ts';
 import { TodayView } from './components/TodayView.tsx';
@@ -452,10 +453,13 @@ function MainApp() {
             onAddSet={(exerciseSlug) => {
               const exerciseSets = activeSessionData.sets.filter((s) => s.exercise === exerciseSlug);
               const lastSet = exerciseSets[exerciseSets.length - 1];
+              const progression = qc.getQueryData<ProgressionSuggestion>(['progression', exerciseSlug]);
+              const defaultLoad = lastSet?.load ?? progression?.suggestedLoad ?? 10;
+              const defaultReps = lastSet?.reps ?? progression?.suggestedRepsMin ?? 12;
               addSetMutation.mutate({
                 exerciseSlug,
-                load: lastSet?.load ?? 10,
-                reps: lastSet?.reps ?? 12,
+                load: defaultLoad,
+                reps: defaultReps,
                 setIndex: exerciseSets.length + 1,
               });
             }}

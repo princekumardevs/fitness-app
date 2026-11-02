@@ -1,12 +1,15 @@
 import React, { useState, useEffect } from 'react';
-import type { IPlanDay, ISession, ISetLog } from '@fitness-app/shared';
+import { useQueries } from '@tanstack/react-query';
+import type { IPlanDay, ISession, ISetLog, ProgressionSuggestion } from '@fitness-app/shared';
 import { ExerciseCard } from './ExerciseCard.tsx';
+import { api } from '../api/client.ts';
 
 interface SessionLoggerProps {
   session: ISession;
   planDay: IPlanDay;
   sets: ISetLog[];
   lastSetsByExercise: Record<string, { sessionDate: string | null; sets: ISetLog[] }>;
+  progressionByExercise?: Record<string, ProgressionSuggestion>;
   onAddSet: (exerciseSlug: string) => void;
   onUpdateSet: (clientId: string, updated: Partial<ISetLog>) => void;
   onDeleteSet: (clientId: string) => void;
@@ -20,6 +23,7 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
   planDay,
   sets,
   lastSetsByExercise,
+  progressionByExercise,
   onAddSet,
   onUpdateSet,
   onDeleteSet,
@@ -31,6 +35,15 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
   const [showFinishModal, setShowFinishModal] = useState(false);
   const [fatigueRating, setFatigueRating] = useState<number>(3);
   const [sessionNotes, setSessionNotes] = useState(session.notes ?? '');
+
+  // Fetch progression guidance for each exercise in this workout
+  const progressionQueries = useQueries({
+    queries: planDay.items.map((item) => ({
+      queryKey: ['progression', item.exercise],
+      queryFn: () => api.getProgression(item.exercise),
+      staleTime: 60 * 1000,
+    })),
+  });
 
   // Live session elapsed timer
   useEffect(() => {
@@ -82,9 +95,13 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
 
       {/* Exercise Cards */}
       <div className="flex flex-col gap-4">
-        {planDay.items.map((item) => {
+        {planDay.items.map((item, idx) => {
           const exerciseSets = sets.filter((s) => s.exercise === item.exercise);
           const lastInfo = lastSetsByExercise[item.exercise] ?? null;
+          const progression =
+            progressionByExercise?.[item.exercise] ??
+            progressionQueries[idx]?.data ??
+            null;
 
           return (
             <ExerciseCard
@@ -97,6 +114,7 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
               notes={item.notes}
               sets={exerciseSets}
               lastSetsInfo={lastInfo}
+              progression={progression}
               onAddSet={() => onAddSet(item.exercise)}
               onUpdateSet={onUpdateSet}
               onDeleteSet={onDeleteSet}

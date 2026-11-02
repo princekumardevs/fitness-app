@@ -1,5 +1,5 @@
 import React from 'react';
-import type { ISetLog } from '@fitness-app/shared';
+import type { ISetLog, ProgressionSuggestion } from '@fitness-app/shared';
 import { SetRow } from './SetRow.tsx';
 
 interface ExerciseCardProps {
@@ -11,6 +11,7 @@ interface ExerciseCardProps {
   notes?: string;
   sets: ISetLog[];
   lastSetsInfo?: { sessionDate: string | null; sets: ISetLog[] } | null;
+  progression?: ProgressionSuggestion | null;
   onAddSet: () => void;
   onUpdateSet: (clientId: string, updated: Partial<ISetLog>) => void;
   onDeleteSet: (clientId: string) => void;
@@ -26,6 +27,7 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
   notes,
   sets,
   lastSetsInfo,
+  progression,
   onAddSet,
   onUpdateSet,
   onDeleteSet,
@@ -66,6 +68,39 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
           <span className="font-bold text-indigo-400">Last:</span>
           <span>{lastSessionSummary}</span>
         </div>
+
+        {/* Progression Guidance Banner */}
+        {progression && (
+          <div
+            role="status"
+            className={`flex flex-col gap-1 p-2.5 rounded-lg text-xs border mt-1.5 ${
+              progression.action === 'increase_load'
+                ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-200'
+                : progression.action === 'non_load_progression'
+                ? 'bg-amber-950/50 border-amber-500/40 text-amber-200'
+                : progression.action === 'initial'
+                ? 'bg-sky-950/50 border-sky-500/40 text-sky-200'
+                : 'bg-indigo-950/50 border-indigo-500/40 text-indigo-200'
+            }`}
+          >
+            <div className="flex items-center gap-1.5 font-bold">
+              {progression.action === 'non_load_progression' ? (
+                <span>💡 Variation / Intensity Technique</span>
+              ) : progression.action === 'initial' ? (
+                <span>🎯 First session — Target: {targetRepMin}–{targetRepMax} reps</span>
+              ) : (
+                <span>
+                  🎯 Target:{' '}
+                  {progression.suggestedLoad !== undefined ? `${progression.suggestedLoad}kg × ` : ''}
+                  {progression.suggestedRepsMin === progression.suggestedRepsMax
+                    ? `${progression.suggestedRepsMin} reps`
+                    : `${progression.suggestedRepsMin}–${progression.suggestedRepsMax} reps`}
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] leading-relaxed opacity-90">{progression.reason}</p>
+          </div>
+        )}
 
         {notes && <p className="text-xs text-slate-400 italic mt-0.5">{notes}</p>}
       </div>
