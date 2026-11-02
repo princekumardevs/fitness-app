@@ -14,16 +14,21 @@ import { SessionLogger } from './components/SessionLogger.tsx';
 import { RestTimer } from './components/RestTimer.tsx';
 import { DailyView } from './components/DailyView.tsx';
 import { SyncStatusBadge } from './components/SyncStatusBadge.tsx';
+import { db } from './db/index.ts';
 import { enqueueOperation } from './db/syncManager.ts';
 import { usePWAInstall } from './hooks/usePWAInstall.ts';
 
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
+      networkMode: 'always',
       retry: (failureCount, error) => {
         if (error instanceof ApiError && error.status === 401) return false;
         return failureCount < 2;
       },
+    },
+    mutations: {
+      networkMode: 'always',
     },
   },
 });
@@ -90,10 +95,28 @@ function MainApp() {
     enabled: Boolean(activeSessionId && view === 'session'),
   });
 
-  // Fetch daily log for selected date
-  const { data: dailyLogs = [], isLoading: isDailyLoading } = useQuery({
+  // Fetch daily log for selected date — falls back to IndexedDB if offline
+  const { data: dailyLogs = [] } = useQuery({
     queryKey: ['daily', selectedDailyDate],
-    queryFn: () => api.getDailyLogs(selectedDailyDate, selectedDailyDate),
+    queryFn: async () => {
+      try {
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          const cached = await db.cachedDailyLogs.get(selectedDailyDate);
+          return cached ? [cached] : [];
+        }
+        const logs = await api.getDailyLogs(selectedDailyDate, selectedDailyDate);
+        if (logs.length > 0) {
+          const log = logs[0];
+          if (log) {
+            await db.cachedDailyLogs.put({ ...log, updatedAt: new Date().toISOString() });
+          }
+        }
+        return logs;
+      } catch {
+        const cached = await db.cachedDailyLogs.get(selectedDailyDate);
+        return cached ? [cached] : [];
+      }
+    },
     enabled: isAuthenticated && mainTab === 'daily',
   });
 
@@ -152,17 +175,45 @@ function MainApp() {
     }) => {
       if (!activeSessionId) throw new Error('No active session');
       const clientId = `client-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      return api.createSet(activeSessionId, {
-        exercise: exerciseSlug,
-        setIndex,
-        load,
-        loadUnit: 'perHand',
-        reps,
-        rir: 2,
-        isWarmup: false,
+      const updatedAt = new Date().toISOString();
+
+      await enqueueOperation({
+        opId: `set-${clientId}-${Date.now()}`,
+        entity: 'set',
+        action: 'upsert',
         clientId,
-        updatedAt: new Date().toISOString(),
+        updatedAt,
+        payload: {
+          sessionId: activeSessionId,
+          exercise: exerciseSlug,
+          setIndex,
+          load,
+          loadUnit: 'perHand',
+          reps,
+          rir: 2,
+          isWarmup: false,
+          clientId,
+        },
       });
+
+      if (typeof navigator !== 'undefined' && navigator.onLine) {
+        try {
+          return await api.createSet(activeSessionId, {
+            exercise: exerciseSlug,
+            setIndex,
+            load,
+            loadUnit: 'perHand',
+            reps,
+            rir: 2,
+            isWarmup: false,
+            clientId,
+            updatedAt,
+          });
+        } catch {
+          // offline queue will sync later
+        }
+      }
+      return null;
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['session', activeSessionId] });
@@ -216,15 +267,27 @@ function MainApp() {
         payload: { ...data, date },
       });
 
+      // Optimistically update React Query cache so the UI updates instantaneously
+      qc.setQueryData(['daily', date], (old: IDailyLog[] | undefined) => {
+        const existing = old?.[0] ?? {};
+        return [{ ...existing, ...data, date, updatedAt }];
+      });
+
       // If online, also try direct API call to keep server in sync immediately
-      if (navigator.onLine) {
-        return api.saveDailyLog(date, data);
+      if (typeof navigator !== 'undefined' && navigator.onLine) {
+        try {
+          return await api.saveDailyLog(date, data);
+        } catch {
+          // Network error or offline — queued op will sync when online
+        }
       }
       return null;
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['daily', selectedDailyDate] });
-      qc.invalidateQueries({ queryKey: ['insights', 'weight'] });
+      if (typeof navigator !== 'undefined' && navigator.onLine) {
+        qc.invalidateQueries({ queryKey: ['daily', selectedDailyDate] });
+        qc.invalidateQueries({ queryKey: ['insights', 'weight'] });
+      }
     },
   });
 
@@ -364,7 +427,7 @@ function MainApp() {
           onSelectDate={setSelectedDailyDate}
           dailyLog={currentDailyLog}
           onSaveDailyLog={(data) => saveDailyMutation.mutate(data)}
-          isSaving={saveDailyMutation.isPending || isDailyLoading}
+          isSaving={saveDailyMutation.isPending}
           weightPoints={weightInsights.points}
           latestWeightInfo={weightInsights.latest}
         />
