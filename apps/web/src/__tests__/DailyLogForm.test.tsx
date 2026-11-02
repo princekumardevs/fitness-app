@@ -1,0 +1,75 @@
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import { DailyLogForm } from '../components/DailyLogForm.tsx';
+
+describe('DailyLogForm', () => {
+  const initialLog = {
+    date: '2026-11-02',
+    weightKg: 59.8,
+    steps: 8000,
+    sleepHours: 7.5,
+    calories: 2700,
+    proteinG: 125,
+    note: 'Good day',
+  };
+
+  it('renders all metric fields with initial values', () => {
+    render(
+      <DailyLogForm
+        date="2026-11-02"
+        initialData={initialLog}
+        onSave={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByDisplayValue('59.8')).toBeTruthy();
+    expect(screen.getByDisplayValue('8000')).toBeTruthy();
+    expect(screen.getByDisplayValue('7.5')).toBeTruthy();
+    expect(screen.getByDisplayValue('2700')).toBeTruthy();
+    expect(screen.getByDisplayValue('125')).toBeTruthy();
+    expect(screen.getByDisplayValue('Good day')).toBeTruthy();
+  });
+
+  it('adjusts weight using ±0.1 kg steppers', () => {
+    render(
+      <DailyLogForm
+        date="2026-11-02"
+        initialData={initialLog}
+        onSave={vi.fn()}
+      />,
+    );
+
+    const plusBtn = screen.getByRole('button', { name: /\+0\.1/i });
+    fireEvent.click(plusBtn);
+    expect(screen.getByDisplayValue('59.9')).toBeTruthy();
+
+    const minusBtn = screen.getByRole('button', { name: /-0\.1/i });
+    fireEvent.click(minusBtn);
+    expect(screen.getByDisplayValue('59.8')).toBeTruthy();
+  });
+
+  it('calls onSave with updated values when Save is clicked', () => {
+    const onSave = vi.fn();
+    render(
+      <DailyLogForm
+        date="2026-11-02"
+        initialData={initialLog}
+        onSave={onSave}
+      />,
+    );
+
+    const saveBtn = screen.getByRole('button', { name: /save daily log/i });
+    fireEvent.click(saveBtn);
+
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        weightKg: 59.8,
+        steps: 8000,
+        sleepHours: 7.5,
+        calories: 2700,
+        proteinG: 125,
+        note: 'Good day',
+      }),
+    );
+  });
+});
