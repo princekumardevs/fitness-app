@@ -13,6 +13,9 @@ import { TodayView } from './components/TodayView.tsx';
 import { SessionLogger } from './components/SessionLogger.tsx';
 import { RestTimer } from './components/RestTimer.tsx';
 import { DailyView } from './components/DailyView.tsx';
+import { SyncStatusBadge } from './components/SyncStatusBadge.tsx';
+import { enqueueOperation } from './db/syncManager.ts';
+import { usePWAInstall } from './hooks/usePWAInstall.ts';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -49,6 +52,8 @@ function MainApp() {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(true);
   const [passcode, setPasscode] = useState('');
   const [authError, setAuthError] = useState('');
+
+  const { canInstall, install, dismiss } = usePWAInstall();
 
   // Fetch plan
   const { data: planDays = [], isLoading: isPlanLoading, error: planError } = useQuery({
@@ -194,9 +199,29 @@ function MainApp() {
     },
   });
 
-  // Save daily log mutation
+  // Save daily log mutation — enqueue for offline sync, also try direct save if online
   const saveDailyMutation = useMutation({
-    mutationFn: (data: Partial<IDailyLog>) => api.saveDailyLog(selectedDailyDate, data),
+    mutationFn: async (data: Partial<IDailyLog>) => {
+      const date = data.date ?? selectedDailyDate;
+      const clientId = `daily-${date}`;
+      const updatedAt = new Date().toISOString();
+
+      // Always write to offline queue (optimistic local cache + background sync)
+      await enqueueOperation({
+        opId: `daily-${date}-${Date.now()}`,
+        entity: 'daily',
+        action: 'upsert',
+        clientId,
+        updatedAt,
+        payload: { ...data, date },
+      });
+
+      // If online, also try direct API call to keep server in sync immediately
+      if (navigator.onLine) {
+        return api.saveDailyLog(date, data);
+      }
+      return null;
+    },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['daily', selectedDailyDate] });
       qc.invalidateQueries({ queryKey: ['insights', 'weight'] });
@@ -264,12 +289,42 @@ function MainApp() {
           </span>
           <span className="font-black tracking-tight text-sm text-slate-200">FITTRACK</span>
         </div>
-        {view === 'session' && mainTab === 'training' && (
-          <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-950/70 border border-emerald-500/30 text-emerald-300">
-            Live Session
-          </span>
-        )}
+        <div className="flex items-center gap-3">
+          <SyncStatusBadge />
+          {view === 'session' && mainTab === 'training' && (
+            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-950/70 border border-emerald-500/30 text-emerald-300">
+              Live Session
+            </span>
+          )}
+        </div>
       </div>
+
+      {/* PWA Install Prompt */}
+      {canInstall && (
+        <div className="max-w-md mx-auto mb-4 flex items-center justify-between bg-indigo-900/60 border border-indigo-700/60 rounded-xl px-4 py-3 gap-3">
+          <div className="flex items-center gap-2 flex-1 min-w-0">
+            <span className="text-lg" aria-hidden="true">📲</span>
+            <p className="text-xs text-indigo-200 font-medium leading-snug">
+              Install FitTrack as an app for offline access
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              onClick={() => void install()}
+              className="text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-500 px-3 py-1.5 rounded-lg transition min-h-[36px]"
+            >
+              Install
+            </button>
+            <button
+              onClick={dismiss}
+              aria-label="Dismiss install prompt"
+              className="text-slate-400 hover:text-slate-200 text-base p-1"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Main Mode Toggle: Training vs Weight & Habits */}
       {view !== 'session' && (
