@@ -1,3 +1,6 @@
+import path from 'path';
+import fs from 'fs';
+import { fileURLToPath } from 'url';
 import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
@@ -60,7 +63,22 @@ app.use('/api/v1', logParserRouter);
 app.use('/api/v1', measurementsRouter);
 app.use('/api/v1', exportRouter);
 
-// 404 fallback
+// Serve frontend in production / single-service deployment if built
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const webDistPath = path.resolve(__dirname, '../../web/dist');
+
+if (fs.existsSync(webDistPath)) {
+  app.use(express.static(webDistPath));
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api')) {
+      return next();
+    }
+    res.sendFile(path.join(webDistPath, 'index.html'));
+  });
+}
+
+// 404 fallback for unmatched API endpoints
 app.use((_req, res) => {
   res.status(404).json({ error: 'Not found' });
 });
