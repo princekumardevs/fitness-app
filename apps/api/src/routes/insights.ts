@@ -1,7 +1,10 @@
 import { Router } from 'express';
-import { computeWeightTrend, type DailyWeightEntry } from '@fitness-app/shared';
+import { computeWeightTrend, suggestNext, type DailyWeightEntry } from '@fitness-app/shared';
 import { requireAuth } from '../middleware/auth.js';
 import { DailyLog } from '../models/DailyLog.js';
+import { Exercise } from '../models/Exercise.js';
+import { PlanDay } from '../models/PlanDay.js';
+import { SetLog } from '../models/SetLog.js';
 
 export const insightsRouter = Router();
 
@@ -40,3 +43,70 @@ insightsRouter.get('/insights/weight', requireAuth, async (req, res) => {
   }
 });
 
+// GET /insights/progression?exercise=slug — calculates double progression suggestion & reason
+insightsRouter.get('/insights/progression', requireAuth, async (req, res) => {
+  try {
+    const { exercise: exerciseSlug } = req.query;
+    if (!exerciseSlug || typeof exerciseSlug !== 'string') {
+      res.status(400).json({ error: 'Missing exercise query parameter' });
+      return;
+    }
+
+    const exerciseDoc = await Exercise.findOne({ slug: exerciseSlug });
+    if (!exerciseDoc) {
+      res.status(404).json({ error: 'Exercise not found' });
+      return;
+    }
+
+    // Lookup plan targets
+    const planDays = await PlanDay.find();
+    let targetSets = 3;
+    let targetRepMin = 8;
+    let targetRepMax = 12;
+
+    for (const day of planDays) {
+      const found = day.items.find((item) => item.exercise === exerciseSlug);
+      if (found) {
+        targetSets = found.sets;
+        targetRepMin = found.repMin;
+        targetRepMax = found.repMax;
+        break;
+      }
+    }
+
+    // Lookup last session sets for this exercise
+    const lastSet = await SetLog.findOne({ exercise: exerciseSlug }).sort({ _id: -1 });
+    let lastSessionSets: Array<{ load?: number; reps?: number; rir?: number; isWarmup?: boolean }> = [];
+
+    if (lastSet) {
+      const sessionSets = await SetLog.find({
+        sessionId: lastSet.sessionId,
+        exercise: exerciseSlug,
+      }).sort({ setIndex: 1 });
+
+      lastSessionSets = sessionSets.map((s) => ({
+        load: s.load,
+        reps: s.reps,
+        rir: s.rir,
+        isWarmup: s.isWarmup,
+      }));
+    }
+
+    const suggestion = suggestNext({
+      exercise: {
+        slug: exerciseDoc.slug,
+        name: exerciseDoc.name,
+        type: exerciseDoc.type,
+        increment: exerciseDoc.increment || 2.5,
+      },
+      targetSets,
+      targetRepMin,
+      targetRepMax,
+      lastSessionSets,
+    });
+
+    res.status(200).json(suggestion);
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
