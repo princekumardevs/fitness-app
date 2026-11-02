@@ -8,6 +8,8 @@ export interface IDailyLog {
   calories?: number;
   proteinG?: number;
   note?: string;
+  updatedAt?: Date;
+  createdAt?: Date;
 }
 
 const DailyLogSchema = new Schema<IDailyLog>(

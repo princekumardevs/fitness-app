@@ -7,6 +7,9 @@ export interface ISession {
   finishedAt?: Date;
   notes?: string;
   fatigue?: number; // 1-5
+  clientId?: string;
+  updatedAt?: Date;
+  createdAt?: Date;
 }
 
 const SessionSchema = new Schema<ISession>(
@@ -17,6 +20,7 @@ const SessionSchema = new Schema<ISession>(
     finishedAt: { type: Date },
     notes: { type: String },
     fatigue: { type: Number, min: 1, max: 5 },
+    clientId: { type: String, sparse: true, index: true },
   },
   { timestamps: true },
 );
