@@ -1,4 +1,4 @@
-import type { IPlanDay, ISession, ISetLog } from '@fitness-app/shared';
+import type { IPlanDay, ISession, ISetLog, IDailyLog, WeightTrendPoint } from '@fitness-app/shared';
 
 const BASE_URL = '/api/v1';
 
@@ -108,6 +108,31 @@ export const api = {
     const query = beforeDate ? `?beforeDate=${encodeURIComponent(beforeDate)}` : '';
     return request<{ sessionId: string | null; sessionDate: string | null; sets: ISetLog[] }>(
       `/exercises/${exerciseSlug}/last-sets${query}`,
+    );
+  },
+
+  // Daily logs
+  getDailyLogs: (from?: string, to?: string) => {
+    const params = new URLSearchParams();
+    if (from) params.set('from', from);
+    if (to) params.set('to', to);
+    const query = params.toString() ? `?${params.toString()}` : '';
+    return request<IDailyLog[]>(`/daily${query}`);
+  },
+
+  saveDailyLog: (date: string, data: Partial<IDailyLog>) =>
+    request<IDailyLog>(`/daily/${date}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+
+  getWeightInsights: (from?: string, to?: string) => {
+    const params = new URLSearchParams();
+    if (from) params.set('from', from);
+    if (to) params.set('to', to);
+    const query = params.toString() ? `?${params.toString()}` : '';
+    return request<{ points: WeightTrendPoint[]; latest: WeightTrendPoint | null }>(
+      `/insights/weight${query}`,
     );
   },
 };
