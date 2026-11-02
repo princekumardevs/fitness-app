@@ -8,6 +8,8 @@ import { authRouter } from './routes/auth.js';
 import { planRouter } from './routes/plan.js';
 import { sessionsRouter } from './routes/sessions.js';
 import { setsRouter } from './routes/sets.js';
+import { dailyRouter } from './routes/daily.js';
+import { insightsRouter } from './routes/insights.js';
 
 export const app = express();
 
@@ -47,6 +49,8 @@ app.use('/api/v1', authRouter);
 app.use('/api/v1', planRouter);
 app.use('/api/v1', sessionsRouter);
 app.use('/api/v1', setsRouter);
+app.use('/api/v1', dailyRouter);
+app.use('/api/v1', insightsRouter);
 
 // 404 fallback
 app.use((_req, res) => {

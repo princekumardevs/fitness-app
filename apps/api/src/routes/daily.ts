@@ -1,0 +1,70 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { requireAuth } from '../middleware/auth.js';
+import { DailyLog } from '../models/DailyLog.js';
+
+export const dailyRouter = Router();
+
+const updateDailyLogSchema = z.object({
+  weightKg: z.number().min(20).max(300).optional().nullable(),
+  steps: z.number().int().min(0).optional().nullable(),
+  sleepHours: z.number().min(0).max(24).optional().nullable(),
+  calories: z.number().int().min(0).optional().nullable(),
+  proteinG: z.number().min(0).optional().nullable(),
+  note: z.string().optional().nullable(),
+});
+
+function getParam(param: unknown): string {
+  return typeof param === 'string' ? param : '';
+}
+
+// GET /daily — list daily logs in date range
+dailyRouter.get('/daily', requireAuth, async (req, res) => {
+  try {
+    const { from, to } = req.query;
+    const filter: Record<string, unknown> = {};
+
+    if (from || to) {
+      filter['date'] = {};
+      if (typeof from === 'string') {
+        (filter['date'] as Record<string, string>)['$gte'] = from;
+      }
+      if (typeof to === 'string') {
+        (filter['date'] as Record<string, string>)['$lte'] = to;
+      }
+    }
+
+    const logs = await DailyLog.find(filter).sort({ date: 1 });
+    res.status(200).json(logs);
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// PUT /daily/:date — upsert daily log for date
+dailyRouter.put('/daily/:date', requireAuth, async (req, res) => {
+  const date = getParam(req.params['date']);
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    res.status(400).json({ error: 'Valid date (YYYY-MM-DD) is required' });
+    return;
+  }
+
+  const parsed = updateDailyLogSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.errors[0]?.message ?? 'Invalid input' });
+    return;
+  }
+
+  try {
+    const updated = await DailyLog.findOneAndUpdate(
+      { date },
+      { $set: { ...parsed.data, date } },
+      { upsert: true, new: true, setDefaultsOnInsert: true },
+    );
+
+    res.status(200).json(updated);
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
