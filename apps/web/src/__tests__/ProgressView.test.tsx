@@ -1,0 +1,109 @@
+import React from 'react';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import type { DeloadRecommendation, ExercisePRs } from '@fitness-app/shared';
+import { ProgressView } from '../components/ProgressView.tsx';
+
+const mockLiftProgress: ExercisePRs = {
+  exerciseSlug: 'incline-db-press',
+  maxLoad: 15,
+  best1RM: 21,
+  history: [
+    {
+      sessionId: 's1',
+      date: '2026-10-15',
+      topLoad: 12.5,
+      topReps: 15,
+      estimated1RM: 18.8,
+      isPR: true,
+    },
+    {
+      sessionId: 's2',
+      date: '2026-10-22',
+      topLoad: 15,
+      topReps: 12,
+      estimated1RM: 21,
+      isPR: true,
+    },
+  ],
+};
+
+const mockDeloadActive: DeloadRecommendation = {
+  suggestDeload: true,
+  reason: 'Total reps dropped on 3 exercises over consecutive sessions with elevated fatigue (4/5). Suggest a 1-week deload: cut working sets by ~40% and keep RIR 2–3.',
+  dropCount: 3,
+  fatigue: 4,
+};
+
+const mockDeloadInactive: DeloadRecommendation = {
+  suggestDeload: false,
+  reason: 'Recovery indicators normal.',
+  dropCount: 0,
+};
+
+describe('ProgressView Component', () => {
+  it('renders key lift selector chips and fires callback on click', () => {
+    const handleSelect = vi.fn();
+    render(
+      <ProgressView
+        deload={mockDeloadInactive}
+        liftProgress={mockLiftProgress}
+        selectedExercise="incline-db-press"
+        onSelectExercise={handleSelect}
+      />,
+    );
+
+    expect(screen.getByText(/incline db press/i)).toBeDefined();
+    expect(screen.getByText(/pull-up/i)).toBeDefined();
+    expect(screen.getByText(/bulgarian split squat/i)).toBeDefined();
+
+    const pullUpBtn = screen.getByRole('button', { name: /pull-up/i });
+    fireEvent.click(pullUpBtn);
+    expect(handleSelect).toHaveBeenCalledWith('pull-up');
+  });
+
+  it('renders PR milestone cards with max load and best estimated 1RM', () => {
+    render(
+      <ProgressView
+        deload={mockDeloadInactive}
+        liftProgress={mockLiftProgress}
+        selectedExercise="incline-db-press"
+        onSelectExercise={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('15kg')).toBeDefined();
+    expect(screen.getByText('21kg')).toBeDefined();
+    expect(screen.getByText(/max working load/i)).toBeDefined();
+    expect(screen.getByText(/best estimated 1rm/i)).toBeDefined();
+  });
+
+  it('renders deload alert card when suggestDeload is true', () => {
+    render(
+      <ProgressView
+        deload={mockDeloadActive}
+        liftProgress={mockLiftProgress}
+        selectedExercise="incline-db-press"
+        onSelectExercise={vi.fn()}
+      />,
+    );
+
+    const alert = screen.getByRole('alert');
+    expect(alert).toBeDefined();
+    expect(alert.textContent).toMatch(/deload suggested/i);
+    expect(alert.textContent).toContain(mockDeloadActive.reason);
+  });
+
+  it('does not render deload alert card when suggestDeload is false', () => {
+    render(
+      <ProgressView
+        deload={mockDeloadInactive}
+        liftProgress={mockLiftProgress}
+        selectedExercise="incline-db-press"
+        onSelectExercise={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
