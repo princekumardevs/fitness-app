@@ -76,7 +76,7 @@ describe('CSV Export Serializers', () => {
           chest: 98,
           arm: 34.5,
           shoulders: 115,
-          notes: 'morning baseline',
+          notes: 'morning, baseline',
         },
       ];
 
@@ -84,7 +84,7 @@ describe('CSV Export Serializers', () => {
       const lines = csv.trim().split('\n');
 
       expect(lines[0]).toBe('date,waist,chest,arm,shoulders,notes');
-      expect(lines[1]).toBe('2026-11-01,76,98,34.5,115,"morning baseline"');
+      expect(lines[1]).toBe('2026-11-01,76,98,34.5,115,"morning, baseline"');
     });
   });
 });

@@ -64,6 +64,17 @@ export interface IDailyLog {
   note?: string;
 }
 
+export interface IMeasurement {
+  _id?: string;
+  date: string;
+  waist?: number;
+  chest?: number;
+  arm?: number;
+  shoulders?: number;
+  notes?: string;
+  updatedAt?: string;
+}
+
 export interface ISettings {
   targets: Record<string, { min: number; max: number }>;
   increments: Record<string, number>;
