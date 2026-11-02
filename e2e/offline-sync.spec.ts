@@ -3,26 +3,28 @@ import { test, expect, type Page, type BrowserContext } from '@playwright/test';
 /**
  * E2E: Offline logging → Online sync
  *
- * This test verifies the core M4 acceptance criterion:
- * "end-to-end test that logs offline and syncs"
- *
- * Flow:
- *  1. App loads and user logs in with passcode
- *  2. Network is set to offline
- *  3. User fills in a daily log (weight, steps)
- *  4. UI updates immediately (optimistic write via Dexie)
- *  5. Sync badge shows pending changes
- *  6. Network restored to online
- *  7. Sync flushes automatically, badge returns to Online
+ * Verifies M4 acceptance criteria:
+ * - Offline logging to Dexie
+ * - Idempotent sync when connectivity is restored
+ * - PWA install prompt event handling
  */
 
 async function loginIfNeeded(page: Page) {
-  const isLocked = await page.locator('text=Enter your passcode').isVisible().catch(() => false);
-  if (isLocked) {
+  const unlockHeading = page.locator('text=Enter your passcode');
+  const mainHeader = page.locator('text=FITTRACK');
+
+  // Wait for either the passcode lock screen or main header to be visible
+  await Promise.race([
+    unlockHeading.waitFor({ state: 'visible', timeout: 10000 }).catch(() => {}),
+    mainHeader.waitFor({ state: 'visible', timeout: 10000 }).catch(() => {}),
+  ]);
+
+  if (await unlockHeading.isVisible()) {
     await page.fill('input[type="password"]', '1234');
     await page.click('button[type="submit"]');
-    await page.waitForURL('**/');
   }
+
+  await mainHeader.waitFor({ state: 'visible', timeout: 15000 });
 }
 
 test.describe('Offline Logging and Sync', () => {
@@ -34,9 +36,6 @@ test.describe('Offline Logging and Sync', () => {
 
     await page.goto('/');
     await loginIfNeeded(page);
-
-    // Wait for the main UI to be ready
-    await page.waitForSelector('text=FITTRACK', { timeout: 15000 });
 
     // Navigate to Weight & Habits tab
     await page.click('button:has-text("Weight")');
@@ -62,25 +61,22 @@ test.describe('Offline Logging and Sync', () => {
     const saveButton = page.locator('button[type="submit"]:has-text("Save Daily Log")');
     await saveButton.click();
 
-    // Form submits optimistically — badge should show pending changes
+    // Form submits optimistically — badge should show pending changes or offline state
     await page.waitForTimeout(1000);
 
-    // There should be a pending indicator (badge shows count or "pending")
-    const pendingBadge = page
-      .locator('text=/pending|Offline/')
-      .first();
+    const pendingBadge = page.locator('text=/pending|Offline/').first();
     await expect(pendingBadge).toBeVisible({ timeout: 5000 });
 
     // ── Restore network ──────────────────────────────────────────────
     await context.setOffline(false);
-    await page.waitForTimeout(2000);
+    await page.waitForTimeout(1000);
 
     // Trigger sync by dispatching 'online' event
     await page.evaluate(() => window.dispatchEvent(new Event('online')));
     await page.waitForTimeout(2000);
 
-    // Badge should return to Online (green) or show 0 pending after sync
-    const onlineBadge = page.locator('text=Online').or(page.locator('text=Syncing').or(page.locator('text=Online')));
+    // Badge should return to Online
+    const onlineBadge = page.locator('text=Online');
     await expect(onlineBadge).toBeVisible({ timeout: 10000 });
 
     await context.close();
@@ -92,9 +88,8 @@ test.describe('Offline Logging and Sync', () => {
 
     await page.goto('/');
     await loginIfNeeded(page);
-    await page.waitForSelector('text=FITTRACK', { timeout: 15000 });
 
-    // Fire the beforeinstallprompt event manually to verify our hook handles it
+    // Fire the beforeinstallprompt event manually to verify hook handles it
     await page.evaluate(() => {
       const event = new Event('beforeinstallprompt');
       Object.defineProperty(event, 'prompt', { value: () => Promise.resolve() });
@@ -117,4 +112,3 @@ test.describe('Offline Logging and Sync', () => {
     await context.close();
   });
 });
-
