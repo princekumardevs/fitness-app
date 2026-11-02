@@ -56,9 +56,9 @@ describe('Gemini Service unit test (parseWorkoutTextWithGemini)', () => {
     expect(result.raw).toBe('incline 15kg 15, 12 reps');
     expect(result.matchedExercise?.slug).toBe('incline-db-press');
     expect(result.sets).toHaveLength(2);
-    expect(result.sets[0].load).toBe(15);
-    expect(result.sets[0].reps).toBe(15);
-    expect(result.sets[1].reps).toBe(12);
+    expect(result.sets[0]?.load).toBe(15);
+    expect(result.sets[0]?.reps).toBe(15);
+    expect(result.sets[1]?.reps).toBe(12);
   });
 
   it('handles missing API key gracefully without crashing', async () => {

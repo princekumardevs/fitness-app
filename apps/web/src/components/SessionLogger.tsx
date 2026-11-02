@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useQueries } from '@tanstack/react-query';
-import type { IPlanDay, ISession, ISetLog, ProgressionSuggestion } from '@fitness-app/shared';
+import type { IPlanDay, ISession, ISetLog, ProgressionSuggestion, ParsedSetItem } from '@fitness-app/shared';
 import { ExerciseCard } from './ExerciseCard.tsx';
+import { QuickLogModal } from './QuickLogModal.tsx';
 import { api } from '../api/client.ts';
 
 interface SessionLoggerProps {
@@ -11,6 +12,7 @@ interface SessionLoggerProps {
   lastSetsByExercise: Record<string, { sessionDate: string | null; sets: ISetLog[] }>;
   progressionByExercise?: Record<string, ProgressionSuggestion>;
   onAddSet: (exerciseSlug: string) => void;
+  onAddParsedSets?: (sets: ParsedSetItem[]) => void;
   onUpdateSet: (clientId: string, updated: Partial<ISetLog>) => void;
   onDeleteSet: (clientId: string) => void;
   onFinishSession: (fatigue?: number, notes?: string) => void;
@@ -25,6 +27,7 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
   lastSetsByExercise,
   progressionByExercise,
   onAddSet,
+  onAddParsedSets,
   onUpdateSet,
   onDeleteSet,
   onFinishSession,
@@ -33,6 +36,7 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
 }) => {
   const [elapsedMinutes, setElapsedMinutes] = useState(0);
   const [showFinishModal, setShowFinishModal] = useState(false);
+  const [showQuickLog, setShowQuickLog] = useState(false);
   const [fatigueRating, setFatigueRating] = useState<number>(3);
   const [sessionNotes, setSessionNotes] = useState(session.notes ?? '');
 
@@ -92,6 +96,18 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
           Finish
         </button>
       </header>
+
+      {/* Quick Log Action Bar */}
+      <div className="flex items-center justify-between px-1">
+        <button
+          type="button"
+          onClick={() => setShowQuickLog(true)}
+          className="w-full min-h-[44px] py-2 px-3 bg-slate-800/90 hover:bg-slate-700/80 border border-slate-700/80 rounded-xl text-xs font-bold text-indigo-300 hover:text-indigo-200 transition flex items-center justify-center gap-2 shadow-sm"
+        >
+          <span>⚡</span>
+          <span>Quick Log with AI</span>
+        </button>
+      </div>
 
       {/* Exercise Cards */}
       <div className="flex flex-col gap-4">
@@ -189,6 +205,16 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
           </div>
         </div>
       )}
+      {/* Quick Log Modal */}
+      <QuickLogModal
+        isOpen={showQuickLog}
+        onClose={() => setShowQuickLog(false)}
+        onConfirmSets={(parsedSets) => {
+          if (onAddParsedSets) {
+            onAddParsedSets(parsedSets);
+          }
+        }}
+      />
     </div>
   );
 };

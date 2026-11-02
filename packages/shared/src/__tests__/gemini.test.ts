@@ -3,7 +3,7 @@ import {
   normalizeParsedSets,
   buildGeminiLogPrompt,
   type ParsedSetItem,
-} from '../gemini.ts';
+} from '../gemini.js';
 
 describe('Gemini Quick-Log Shared Utilities', () => {
   describe('normalizeParsedSets', () => {
@@ -26,10 +26,10 @@ describe('Gemini Quick-Log Shared Utilities', () => {
         rir: 1,
         isWarmup: false,
       });
-      expect(normalized[1].exerciseSlug).toBe('incline-db-press');
-      expect(normalized[1].load).toBe(15); // inherits last specified load if not provided
-      expect(normalized[1].reps).toBe(14);
-      expect(normalized[2].reps).toBe(12);
+      expect(normalized[1]?.exerciseSlug).toBe('incline-db-press');
+      expect(normalized[1]?.load).toBe(15);
+      expect(normalized[1]?.reps).toBe(14);
+      expect(normalized[2]?.reps).toBe(12);
     });
 
     it('filters out invalid sets with non-positive or missing reps', () => {
@@ -42,8 +42,8 @@ describe('Gemini Quick-Log Shared Utilities', () => {
 
       const normalized = normalizeParsedSets(raw, 'lateral-raise');
       expect(normalized).toHaveLength(1);
-      expect(normalized[0].reps).toBe(10);
-      expect(normalized[0].load).toBe(12.5);
+      expect(normalized[0]?.reps).toBe(10);
+      expect(normalized[0]?.load).toBe(12.5);
     });
 
     it('clamps RIR between 0 and 3', () => {
@@ -54,9 +54,9 @@ describe('Gemini Quick-Log Shared Utilities', () => {
       ];
 
       const normalized = normalizeParsedSets(raw, 'pull-up');
-      expect(normalized[0].rir).toBe(0);
-      expect(normalized[1].rir).toBe(3);
-      expect(normalized[2].rir).toBe(2);
+      expect(normalized[0]?.rir).toBe(0);
+      expect(normalized[1]?.rir).toBe(3);
+      expect(normalized[2]?.rir).toBe(2);
     });
 
     it('marks warmup if indicated', () => {
@@ -66,8 +66,8 @@ describe('Gemini Quick-Log Shared Utilities', () => {
       ];
 
       const normalized = normalizeParsedSets(raw, 'incline-db-press');
-      expect(normalized[0].isWarmup).toBe(true);
-      expect(normalized[1].isWarmup).toBe(false);
+      expect(normalized[0]?.isWarmup).toBe(true);
+      expect(normalized[1]?.isWarmup).toBe(false);
     });
   });
 

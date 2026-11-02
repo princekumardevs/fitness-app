@@ -56,11 +56,12 @@ export async function parseWorkoutTextWithGemini(
       sets: normalizedSets,
       warnings: parsed.warnings || [],
     };
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Failed to parse workout text with Gemini';
     return {
       raw: text,
       sets: [],
-      warnings: [err?.message || 'Failed to parse workout text with Gemini'],
+      warnings: [message],
     };
   }
 }

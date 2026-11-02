@@ -8,6 +8,7 @@ import type {
   VolumeSummary,
   DeloadRecommendation,
   ExercisePRs,
+  ParseLogResponse,
 } from '@fitness-app/shared';
 
 const BASE_URL = '/api/v1';
@@ -158,6 +159,13 @@ export const api = {
 
   getLiftInsights: (exerciseSlug: string) =>
     request<ExercisePRs>(`/insights/lifts?exercise=${encodeURIComponent(exerciseSlug)}`),
+
+  // Quick Log Parser (Gemini)
+  parseQuickLog: (text: string) =>
+    request<ParseLogResponse>('/log/parse', {
+      method: 'POST',
+      body: JSON.stringify({ text }),
+    }),
 
   // Batch Sync (Offline PWA)
   sync: (

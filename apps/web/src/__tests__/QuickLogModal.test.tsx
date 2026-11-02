@@ -63,8 +63,8 @@ describe('QuickLogModal Component', () => {
       />,
     );
 
-    expect(screen.getByPlaceholderText(/incline 15kg/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /parse/i })).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/incline 15kg/i)).toBeDefined();
+    expect(screen.getByRole('button', { name: /parse/i })).toBeDefined();
   });
 
   it('calls onParseText and displays parsed set preview', async () => {
@@ -88,10 +88,10 @@ describe('QuickLogModal Component', () => {
     expect(onParseMock).toHaveBeenCalledWith('incline 15kg 15, 14, 12 RIR 1');
 
     await waitFor(() => {
-      expect(screen.getByText(/Incline DB Press/i)).toBeInTheDocument();
-      expect(screen.getByText(/15 reps/i)).toBeInTheDocument();
-      expect(screen.getByText(/14 reps/i)).toBeInTheDocument();
-      expect(screen.getByText(/12 reps/i)).toBeInTheDocument();
+      expect(screen.getAllByText(/Incline DB Press/i).length).toBeGreaterThan(0);
+      expect(screen.getByText(/15 reps/i)).toBeDefined();
+      expect(screen.getByText(/14 reps/i)).toBeDefined();
+      expect(screen.getByText(/12 reps/i)).toBeDefined();
     });
   });
 
@@ -114,7 +114,7 @@ describe('QuickLogModal Component', () => {
     fireEvent.click(screen.getByRole('button', { name: /parse/i }));
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: /confirm & log/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /confirm & log/i })).toBeDefined();
     });
 
     fireEvent.click(screen.getByRole('button', { name: /confirm & log/i }));

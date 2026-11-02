@@ -215,11 +215,15 @@ function MainApp() {
       load,
       reps,
       setIndex,
+      rir = 2,
+      isWarmup = false,
     }: {
       exerciseSlug: string;
       load?: number;
       reps?: number;
       setIndex: number;
+      rir?: number;
+      isWarmup?: boolean;
     }) => {
       if (!activeSessionId) throw new Error('No active session');
       const clientId = `client-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -238,8 +242,8 @@ function MainApp() {
           load,
           loadUnit: 'perHand',
           reps,
-          rir: 2,
-          isWarmup: false,
+          rir,
+          isWarmup,
           clientId,
         },
       });
@@ -252,8 +256,8 @@ function MainApp() {
             load,
             loadUnit: 'perHand',
             reps,
-            rir: 2,
-            isWarmup: false,
+            rir,
+            isWarmup,
             clientId,
             updatedAt,
           });
@@ -547,6 +551,21 @@ function MainApp() {
                 load: defaultLoad,
                 reps: defaultReps,
                 setIndex: exerciseSets.length + 1,
+              });
+            }}
+            onAddParsedSets={(parsedSets) => {
+              parsedSets.forEach((ps, idx) => {
+                const exerciseSets = (activeSessionData.sets ?? []).filter(
+                  (s) => s.exercise === ps.exerciseSlug,
+                );
+                addSetMutation.mutate({
+                  exerciseSlug: ps.exerciseSlug,
+                  load: ps.load,
+                  reps: ps.reps,
+                  rir: ps.rir ?? 2,
+                  isWarmup: ps.isWarmup ?? false,
+                  setIndex: exerciseSets.length + 1 + idx,
+                });
               });
             }}
             onUpdateSet={(clientId, updated) => {

@@ -42,7 +42,8 @@ export function normalizeParsedSets(
       continue;
     }
 
-    const load = typeof set.load === 'number' && !Number.isNaN(set.load) ? set.load : lastLoad;
+    const load: number | undefined =
+      typeof set.load === 'number' && !Number.isNaN(set.load) ? set.load : lastLoad;
     if (load !== undefined) {
       lastLoad = load;
     }
