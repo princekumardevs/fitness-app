@@ -107,3 +107,4 @@ describe('VolumeView Component', () => {
     expect(handleCurrent).toHaveBeenCalledTimes(1);
   });
 });
+

@@ -179,3 +179,4 @@ describe('Deload Suggestion Engine (evaluateDeload)', () => {
     expect(result.reason).toMatch(/40%/i);
   });
 });
+

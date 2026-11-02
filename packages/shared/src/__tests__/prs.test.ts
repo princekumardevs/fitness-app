@@ -95,3 +95,4 @@ describe('Lift Progress & PR History (calculateLiftProgress)', () => {
     expect(progress.best1RM).toBe(14);
   });
 });
+

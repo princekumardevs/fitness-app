@@ -107,3 +107,4 @@ describe('ProgressView Component', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 });
+

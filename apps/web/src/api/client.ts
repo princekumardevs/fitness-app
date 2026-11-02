@@ -6,6 +6,8 @@ import type {
   WeightTrendPoint,
   ProgressionSuggestion,
   VolumeSummary,
+  DeloadRecommendation,
+  ExercisePRs,
 } from '@fitness-app/shared';
 
 const BASE_URL = '/api/v1';
@@ -151,6 +153,11 @@ export const api = {
     const query = weekDate ? `?week=${encodeURIComponent(weekDate)}` : '';
     return request<VolumeSummary>(`/insights/volume${query}`);
   },
+
+  getDeloadInsights: () => request<DeloadRecommendation>('/insights/deload'),
+
+  getLiftInsights: (exerciseSlug: string) =>
+    request<ExercisePRs>(`/insights/lifts?exercise=${encodeURIComponent(exerciseSlug)}`),
 
   // Batch Sync (Offline PWA)
   sync: (

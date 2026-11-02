@@ -13,6 +13,7 @@ import { api, ApiError } from './api/client.ts';
 import { TodayView } from './components/TodayView.tsx';
 import { SessionLogger } from './components/SessionLogger.tsx';
 import { VolumeView } from './components/VolumeView.tsx';
+import { ProgressView } from './components/ProgressView.tsx';
 import { RestTimer } from './components/RestTimer.tsx';
 import { DailyView } from './components/DailyView.tsx';
 import { SyncStatusBadge } from './components/SyncStatusBadge.tsx';
@@ -47,7 +48,7 @@ function MainApp() {
   const qc = useQueryClient();
   const [todayDate] = useState(() => getTodayDateIST());
   const [selectedKey, setSelectedKey] = useState<PlanDayKey>(() => getDayKeyFromDate(todayDate));
-  const [mainTab, setMainTab] = useState<'training' | 'volume' | 'daily'>('training');
+  const [mainTab, setMainTab] = useState<'training' | 'volume' | 'progress' | 'daily'>('training');
   const [view, setView] = useState<'today' | 'session'>('today');
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [restSeconds, setRestSeconds] = useState<number | null>(null);
@@ -57,6 +58,9 @@ function MainApp() {
 
   // Weekly volume state
   const [selectedVolumeWeek, setSelectedVolumeWeek] = useState<string>(() => todayDate);
+
+  // Progress lift state
+  const [selectedProgressLift, setSelectedProgressLift] = useState<string>('incline-db-press');
 
   // Auth state
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(true);
@@ -139,6 +143,20 @@ function MainApp() {
     queryKey: ['insights', 'volume', selectedVolumeWeek],
     queryFn: () => api.getVolumeInsights(selectedVolumeWeek),
     enabled: isAuthenticated && mainTab === 'volume',
+  });
+
+  // Fetch deload recommendation
+  const { data: deloadRecommendation = null } = useQuery({
+    queryKey: ['insights', 'deload'],
+    queryFn: () => api.getDeloadInsights(),
+    enabled: isAuthenticated && (mainTab === 'progress' || mainTab === 'training'),
+  });
+
+  // Fetch lift progress & PRs
+  const { data: liftProgress = null, isLoading: isLiftLoading } = useQuery({
+    queryKey: ['insights', 'lifts', selectedProgressLift],
+    queryFn: () => api.getLiftInsights(selectedProgressLift),
+    enabled: isAuthenticated && mainTab === 'progress',
   });
 
   const handlePrevVolumeWeek = () => {
@@ -419,7 +437,7 @@ function MainApp() {
         </div>
       )}
 
-      {/* Main Mode Toggle: Training vs Volume vs Weight & Habits */}
+      {/* Main Mode Toggle: Training | Volume | Progress | Weight & Habits */}
       {view !== 'session' && (
         <nav aria-label="Main tabs" className="max-w-md mx-auto mb-5 flex p-1 bg-slate-800/90 rounded-xl border border-slate-700/80">
           <button
@@ -443,6 +461,17 @@ function MainApp() {
             }`}
           >
             Volume
+          </button>
+          <button
+            type="button"
+            onClick={() => setMainTab('progress')}
+            className={`flex-1 py-2 text-xs font-bold rounded-lg transition min-h-[44px] flex items-center justify-center ${
+              mainTab === 'progress'
+                ? 'bg-indigo-600 text-white shadow-sm'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            Progress
           </button>
           <button
             type="button"
@@ -470,6 +499,14 @@ function MainApp() {
           onNextWeek={handleNextVolumeWeek}
           onCurrentWeek={handleCurrentVolumeWeek}
           isLoading={isVolumeLoading}
+        />
+      ) : mainTab === 'progress' ? (
+        <ProgressView
+          deload={deloadRecommendation}
+          liftProgress={liftProgress}
+          selectedExercise={selectedProgressLift}
+          onSelectExercise={setSelectedProgressLift}
+          isLoading={isLiftLoading}
         />
       ) : mainTab === 'daily' ? (
         <DailyView
