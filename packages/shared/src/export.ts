@@ -13,7 +13,7 @@ export interface SetExportRecord {
   exercise: string;
   setIndex: number;
   load?: number;
-  reps: number;
+  reps?: number;
   rir?: number;
   isWarmup?: boolean;
 }
@@ -26,7 +26,7 @@ export function serializeSetsToCSV(records: SetExportRecord[]): string {
     escapeCSV(r.exercise),
     escapeCSV(r.setIndex),
     escapeCSV(r.load ?? ''),
-    escapeCSV(r.reps),
+    escapeCSV(r.reps ?? ''),
     escapeCSV(r.rir ?? ''),
     escapeCSV(Boolean(r.isWarmup)),
   ].join(','));
@@ -81,3 +81,4 @@ export function serializeMeasurementsToCSV(records: MeasurementExportRecord[]): 
 
   return [headers.join(','), ...rows].join('\n');
 }
+
