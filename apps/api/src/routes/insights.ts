@@ -3,7 +3,11 @@ import {
   computeWeightTrend,
   suggestNext,
   calculateWeeklyVolume,
+  evaluateDeload,
+  calculateLiftProgress,
   type DailyWeightEntry,
+  type DeloadSession,
+  type LiftSessionInput,
 } from '@fitness-app/shared';
 import { requireAuth } from '../middleware/auth.js';
 import { DailyLog } from '../models/DailyLog.js';
@@ -152,6 +156,107 @@ insightsRouter.get('/insights/volume', requireAuth, async (req, res) => {
     );
 
     res.status(200).json(summary);
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// GET /insights/deload — evaluates consecutive session performance & fatigue/sleep indicators
+insightsRouter.get('/insights/deload', requireAuth, async (_req, res) => {
+  try {
+    // Find the last 2 sessions
+    const sessions = await Session.find().sort({ date: -1, startedAt: -1 }).limit(2);
+
+    const deloadSessions: DeloadSession[] = [];
+    for (const session of sessions) {
+      const sets = await SetLog.find({ sessionId: session._id, isWarmup: false });
+      const exerciseReps: Record<string, number> = {};
+      for (const set of sets) {
+        if (set.reps !== undefined && set.reps > 0) {
+          exerciseReps[set.exercise] = (exerciseReps[set.exercise] || 0) + set.reps;
+        }
+      }
+      deloadSessions.push({
+        date: session.date,
+        fatigue: session.fatigue,
+        exerciseReps,
+      });
+    }
+
+    // Recent sleep average from last 7 days of daily logs
+    const dailyLogs = await DailyLog.find().sort({ date: -1 }).limit(7);
+    const sleeps = dailyLogs
+      .map((l) => l.sleepHours)
+      .filter((s): s is number => typeof s === 'number' && s > 0);
+
+    const recentAvgSleep =
+      sleeps.length > 0
+        ? Math.round((sleeps.reduce((a, b) => a + b, 0) / sleeps.length) * 10) / 10
+        : undefined;
+
+    const recommendation = evaluateDeload({
+      recentSessions: deloadSessions,
+      recentAvgSleep,
+    });
+
+    res.status(200).json(recommendation);
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// GET /insights/lifts?exercise=slug — evaluates lift progression timeline and PRs
+insightsRouter.get('/insights/lifts', requireAuth, async (req, res) => {
+  try {
+    const exerciseSlug = req.query['exercise'];
+    if (!exerciseSlug || typeof exerciseSlug !== 'string') {
+      res.status(400).json({ error: 'Missing exercise query parameter' });
+      return;
+    }
+
+    // Find all sets for this exercise
+    const sets = await SetLog.find({
+      exercise: exerciseSlug,
+      load: { $gt: 0 },
+      reps: { $gt: 0 },
+    });
+
+    // Group sets by sessionId
+    const setsBySession: Record<string, Array<{ load?: number; reps?: number; isWarmup?: boolean }>> = {};
+    for (const s of sets) {
+      const sid = String(s.sessionId);
+      if (!setsBySession[sid]) {
+        setsBySession[sid] = [];
+      }
+      setsBySession[sid]!.push({
+        load: s.load,
+        reps: s.reps,
+        isWarmup: s.isWarmup,
+      });
+    }
+
+    // Lookup session dates
+    const sessionIds = Object.keys(setsBySession);
+    const sessions = await Session.find({ _id: { $in: sessionIds } });
+    const sessionMap = new Map<string, string>();
+    for (const s of sessions) {
+      sessionMap.set(String(s._id), s.date);
+    }
+
+    const liftSessions: LiftSessionInput[] = [];
+    for (const [sid, sessionSets] of Object.entries(setsBySession)) {
+      const date = sessionMap.get(sid);
+      if (date) {
+        liftSessions.push({
+          sessionId: sid,
+          date,
+          sets: sessionSets,
+        });
+      }
+    }
+
+    const progress = calculateLiftProgress(liftSessions, exerciseSlug);
+    res.status(200).json(progress);
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });
   }
