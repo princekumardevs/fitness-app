@@ -135,4 +135,28 @@ export const api = {
       `/insights/weight${query}`,
     );
   },
+
+  // Batch Sync (Offline PWA)
+  sync: (
+    operations: Array<{
+      id: string;
+      entity: 'session' | 'set' | 'daily';
+      action: 'upsert' | 'delete';
+      clientId: string;
+      updatedAt: string;
+      payload: Record<string, unknown>;
+    }>,
+  ) =>
+    request<{
+      results: Array<{
+        id: string;
+        status: 'applied' | 'skipped' | 'conflict';
+        error?: string;
+      }>;
+    }>('/sync', {
+      method: 'POST',
+      body: JSON.stringify({ operations }),
+    }),
 };
+
+export const apiClient = api;

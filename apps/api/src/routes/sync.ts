@@ -208,3 +208,4 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
 
   res.status(200).json({ results });
 });
+

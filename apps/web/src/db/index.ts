@@ -65,3 +65,4 @@ export class FitnessAppDatabase extends Dexie {
 }
 
 export const db = new FitnessAppDatabase();
+
