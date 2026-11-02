@@ -10,21 +10,21 @@ import { test, expect, type Page, type BrowserContext } from '@playwright/test';
  */
 
 async function loginIfNeeded(page: Page) {
-  const unlockHeading = page.locator('text=Enter your passcode');
-  const mainHeader = page.locator('text=FITTRACK');
+  await page.waitForLoadState('domcontentloaded');
 
-  // Wait for either the passcode lock screen or main header to be visible
-  await Promise.race([
-    unlockHeading.waitFor({ state: 'visible', timeout: 10000 }).catch(() => {}),
-    mainHeader.waitFor({ state: 'visible', timeout: 10000 }).catch(() => {}),
-  ]);
+  const unlockHeading = page.locator('text=Enter your passcode');
+  try {
+    await unlockHeading.waitFor({ state: 'visible', timeout: 4000 });
+  } catch {
+    // If not visible within 4s, user might already be authenticated
+  }
 
   if (await unlockHeading.isVisible()) {
     await page.fill('input[type="password"]', '1234');
     await page.click('button[type="submit"]');
   }
 
-  await mainHeader.waitFor({ state: 'visible', timeout: 15000 });
+  await page.locator('text=FITTRACK').waitFor({ state: 'visible', timeout: 15000 });
 }
 
 test.describe('Offline Logging and Sync', () => {
