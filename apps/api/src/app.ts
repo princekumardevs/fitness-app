@@ -11,6 +11,7 @@ import { setsRouter } from './routes/sets.js';
 import { dailyRouter } from './routes/daily.js';
 import { insightsRouter } from './routes/insights.js';
 import { syncRouter } from './routes/sync.js';
+import { logParserRouter } from './routes/logParser.js';
 
 export const app = express();
 
@@ -53,6 +54,7 @@ app.use('/api/v1', setsRouter);
 app.use('/api/v1', dailyRouter);
 app.use('/api/v1', insightsRouter);
 app.use('/api/v1', syncRouter);
+app.use('/api/v1', logParserRouter);
 
 // 404 fallback
 app.use((_req, res) => {
