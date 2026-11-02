@@ -1,9 +1,15 @@
 import { Router } from 'express';
-import { computeWeightTrend, suggestNext, type DailyWeightEntry } from '@fitness-app/shared';
+import {
+  computeWeightTrend,
+  suggestNext,
+  calculateWeeklyVolume,
+  type DailyWeightEntry,
+} from '@fitness-app/shared';
 import { requireAuth } from '../middleware/auth.js';
 import { DailyLog } from '../models/DailyLog.js';
 import { Exercise } from '../models/Exercise.js';
 import { PlanDay } from '../models/PlanDay.js';
+import { Session } from '../models/Session.js';
 import { SetLog } from '../models/SetLog.js';
 
 export const insightsRouter = Router();
@@ -106,6 +112,46 @@ insightsRouter.get('/insights/progression', requireAuth, async (req, res) => {
     });
 
     res.status(200).json(suggestion);
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// GET /insights/volume?week=YYYY-MM-DD — calculates weekly hard sets per primary muscle against target bands
+insightsRouter.get('/insights/volume', requireAuth, async (req, res) => {
+  try {
+    const weekParam = typeof req.query['week'] === 'string' ? req.query['week'] : undefined;
+    const { weekStart, weekEnd } = calculateWeeklyVolume([], {}, undefined, weekParam);
+
+    // Find all sessions in this Monday–Sunday week
+    const sessions = await Session.find({
+      date: { $gte: weekStart, $lte: weekEnd },
+    });
+
+    const sessionIds = sessions.map((s) => s._id);
+
+    // Find all sets for these sessions
+    const sets = sessionIds.length > 0 ? await SetLog.find({ sessionId: { $in: sessionIds } }) : [];
+
+    // Build exercise slug -> primaryMuscle mapping
+    const exercises = await Exercise.find();
+    const muscleMap: Record<string, string> = {};
+    for (const ex of exercises) {
+      muscleMap[ex.slug] = ex.primaryMuscle;
+    }
+
+    const summary = calculateWeeklyVolume(
+      sets.map((s) => ({
+        exercise: s.exercise,
+        rir: s.rir,
+        isWarmup: s.isWarmup,
+      })),
+      muscleMap,
+      undefined,
+      weekParam,
+    );
+
+    res.status(200).json(summary);
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });
   }
