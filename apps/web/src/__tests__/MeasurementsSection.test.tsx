@@ -63,7 +63,7 @@ describe('MeasurementsSection', () => {
     fireEvent.change(waistInput, { target: { value: '78' } });
 
     const saveBtn = screen.getByRole('button', { name: /save measurements/i });
-    fireEvent.click(saveBtn);
+    fireEvent.submit(saveBtn.closest('form')!);
 
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -89,7 +89,7 @@ describe('MeasurementsSection', () => {
     expect(screen.getByText('2026-10-26')).toBeTruthy();
     // Delta waist: 78.5 - 79.5 = -1.0 cm
     expect(screen.getByText(/-1(\.0)? cm/i)).toBeTruthy();
-    // Delta arm: 34.5 - 34.0 = +0.5 cm
-    expect(screen.getByText(/\+0\.5 cm/i)).toBeTruthy();
+    // Delta arm & chest: 34.5 - 34.0 = +0.5 cm, 98 - 97.5 = +0.5 cm
+    expect(screen.getAllByText(/\+0\.5 cm/i).length).toBe(2);
   });
 });

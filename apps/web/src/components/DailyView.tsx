@@ -1,9 +1,11 @@
 import React from 'react';
-import type { IDailyLog, WeightTrendPoint } from '@fitness-app/shared';
+import type { IDailyLog, WeightTrendPoint, IMeasurement } from '@fitness-app/shared';
 import { formatDisplayDate } from '@fitness-app/shared';
 import { WeightStatsCard } from './WeightStatsCard.tsx';
 import { WeightChart } from './WeightChart.tsx';
 import { DailyLogForm } from './DailyLogForm.tsx';
+import { MeasurementsSection } from './MeasurementsSection.tsx';
+import { ExportSection } from './ExportSection.tsx';
 
 interface DailyViewProps {
   selectedDate: string;
@@ -13,6 +15,10 @@ interface DailyViewProps {
   isSaving?: boolean;
   weightPoints: WeightTrendPoint[];
   latestWeightInfo: WeightTrendPoint | null;
+  currentMeasurement?: IMeasurement | null;
+  measurementHistory?: IMeasurement[];
+  onSaveMeasurement?: (data: Partial<IMeasurement>) => void;
+  isSavingMeasurement?: boolean;
 }
 
 function shiftDateString(dateStr: string, deltaDays: number): string {
@@ -32,6 +38,10 @@ export const DailyView: React.FC<DailyViewProps> = ({
   isSaving,
   weightPoints,
   latestWeightInfo,
+  currentMeasurement,
+  measurementHistory = [],
+  onSaveMeasurement,
+  isSavingMeasurement,
 }) => {
   return (
     <div className="flex flex-col gap-6 w-full max-w-md mx-auto pb-16">
@@ -81,6 +91,18 @@ export const DailyView: React.FC<DailyViewProps> = ({
         onSave={onSaveDailyLog}
         isSaving={isSaving}
       />
+
+      {/* Body Measurements Tracker */}
+      <MeasurementsSection
+        date={selectedDate}
+        currentMeasurement={currentMeasurement}
+        history={measurementHistory}
+        onSave={(data) => onSaveMeasurement?.(data)}
+        isSaving={isSavingMeasurement}
+      />
+
+      {/* Full Data Export Section */}
+      <ExportSection />
     </div>
   );
 };

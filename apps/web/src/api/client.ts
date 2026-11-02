@@ -9,6 +9,7 @@ import type {
   DeloadRecommendation,
   ExercisePRs,
   ParseLogResponse,
+  IMeasurement,
 } from '@fitness-app/shared';
 
 const BASE_URL = '/api/v1';
@@ -166,6 +167,23 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ text }),
     }),
+
+  // Measurements
+  getMeasurements: (from?: string, to?: string) => {
+    const params = new URLSearchParams();
+    if (from) params.set('from', from);
+    if (to) params.set('to', to);
+    const query = params.toString() ? `?${params.toString()}` : '';
+    return request<IMeasurement[]>(`/measurements${query}`);
+  },
+
+  saveMeasurement: (date: string, data: Partial<IMeasurement>) =>
+    request<IMeasurement>(`/measurements/${date}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+
+  getExportUrl: (format: 'json' | 'csv') => `${BASE_URL}/export?format=${format}`,
 
   // Batch Sync (Offline PWA)
   sync: (

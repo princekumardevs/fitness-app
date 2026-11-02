@@ -8,6 +8,7 @@ import {
   type ISetLog,
   type IDailyLog,
   type ProgressionSuggestion,
+  type IMeasurement,
 } from '@fitness-app/shared';
 import { api, ApiError } from './api/client.ts';
 import { TodayView } from './components/TodayView.tsx';
@@ -343,6 +344,22 @@ function MainApp() {
     },
   });
 
+  // Body measurements
+  const { data: measurements = [] } = useQuery({
+    queryKey: ['measurements'],
+    queryFn: () => api.getMeasurements(),
+    enabled: isAuthenticated,
+  });
+
+  const saveMeasurementMutation = useMutation({
+    mutationFn: (data: Partial<IMeasurement>) => api.saveMeasurement(selectedDailyDate, data),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['measurements'] });
+    },
+  });
+
+  const currentMeasurement = measurements.find((m) => m.date === selectedDailyDate);
+
   const handleLoginSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!passcode) return;
@@ -521,6 +538,10 @@ function MainApp() {
           isSaving={saveDailyMutation.isPending}
           weightPoints={weightInsights.points}
           latestWeightInfo={weightInsights.latest}
+          currentMeasurement={currentMeasurement}
+          measurementHistory={measurements}
+          onSaveMeasurement={(data) => saveMeasurementMutation.mutate(data)}
+          isSavingMeasurement={saveMeasurementMutation.isPending}
         />
       ) : view === 'today' ? (
         <TodayView
