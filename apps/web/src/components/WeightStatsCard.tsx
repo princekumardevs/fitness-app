@@ -1,5 +1,6 @@
 import React from 'react';
 import type { BulkingStatus } from '@fitness-app/shared';
+import { Card } from './ui/index.ts';
 
 interface WeightStatsCardProps {
   latestWeight?: number | null;
@@ -14,89 +15,86 @@ export const WeightStatsCard: React.FC<WeightStatsCardProps> = ({
   weeklyRate,
   status = 'insufficient_data',
 }) => {
-  const getStatusBadge = () => {
+  const getStatusConfig = () => {
     switch (status) {
       case 'on_track':
         return {
-          label: 'On Track (Lean Bulk)',
-          desc: 'Target: 0.25–0.30 kg/week',
-          classes: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
+          label: 'On Track',
+          sub: 'Lean bulk range: 0.25–0.30 kg/wk',
+          dot: 'bg-emerald-400',
+          badge: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
         };
       case 'gaining_fast':
         return {
           label: 'Gaining Fast',
-          desc: 'Rate > 0.35 kg/week. Consider reducing calories slightly.',
-          classes: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
+          sub: '>0.35 kg/wk — consider –150 kcal',
+          dot: 'bg-amber-400',
+          badge: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
         };
       case 'stalled':
         return {
           label: 'Stalled',
-          desc: 'Rate < 0.10 kg/week for 2 weeks. Time to bump calories (+150 kcal).',
-          classes: 'bg-rose-500/20 text-rose-300 border-rose-500/40',
+          sub: '<0.10 kg/wk — bump calories +150 kcal',
+          dot: 'bg-rose-400',
+          badge: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
         };
-      case 'insufficient_data':
       default:
         return {
           label: 'Building Baseline',
-          desc: 'Log 4+ days in a 7-day window to activate trend guidance.',
-          classes: 'bg-slate-700/40 text-slate-400 border-slate-600/40',
+          sub: 'Log 4+ days in a 7-day window for trend guidance',
+          dot: 'bg-slate-500',
+          badge: 'bg-slate-700/40 text-slate-400 border-slate-600/40',
         };
     }
   };
 
-  const badge = getStatusBadge();
+  const cfg = getStatusConfig();
 
   return (
-    <section className="flex flex-col gap-3 p-4 bg-slate-800/80 border border-slate-700/70 rounded-2xl shadow-sm">
+    <Card className="p-5 flex flex-col gap-4">
+      {/* Header */}
       <div className="flex items-center justify-between">
-        <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider">
-          Weight Trend Overview
+        <h3 className="text-xs font-black text-slate-400 uppercase tracking-widest font-mono">
+          Weight Overview
         </h3>
-        <span
-          className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${badge.classes}`}
-        >
-          {badge.label}
+        <span className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-full border ${cfg.badge}`}>
+          <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} />
+          {cfg.label}
         </span>
       </div>
 
-      {/* 3 KPI Stats Grid */}
-      <div className="grid grid-cols-3 gap-2">
-        {/* Latest */}
-        <div className="flex flex-col p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 text-center">
-          <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
-            Latest
+      {/* 3 KPI tiles */}
+      <div className="grid grid-cols-3 gap-2.5">
+        <div className="flex flex-col items-center p-3 rounded-xl bg-slate-950/60 border border-slate-800/80">
+          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Today</span>
+          <span className="text-lg font-black tabular-nums text-slate-100">
+            {latestWeight != null ? `${latestWeight}` : '—'}
           </span>
-          <span className="text-base font-black text-slate-100 mt-0.5">
-            {latestWeight !== undefined && latestWeight !== null ? `${latestWeight} kg` : '—'}
-          </span>
+          <span className="text-[10px] text-slate-500 mt-0.5">kg</span>
         </div>
 
-        {/* 7-Day Average */}
-        <div className="flex flex-col p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 text-center">
-          <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
-            7-Day Avg
+        <div className="flex flex-col items-center p-3 rounded-xl bg-slate-950/60 border border-slate-800/80">
+          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">7-Day Avg</span>
+          <span className="text-lg font-black tabular-nums text-amber-400">
+            {movingAverage != null ? `${movingAverage}` : '—'}
           </span>
-          <span className="text-base font-black text-indigo-400 mt-0.5">
-            {movingAverage !== undefined && movingAverage !== null
-              ? `${movingAverage} kg`
-              : 'Need 4+ entries'}
-          </span>
+          <span className="text-[10px] text-slate-500 mt-0.5">kg</span>
         </div>
 
-        {/* Weekly Rate */}
-        <div className="flex flex-col p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 text-center">
-          <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
-            Weekly Rate
+        <div className="flex flex-col items-center p-3 rounded-xl bg-slate-950/60 border border-slate-800/80">
+          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Rate</span>
+          <span className={`text-lg font-black tabular-nums ${
+            weeklyRate != null
+              ? weeklyRate > 0 ? 'text-emerald-400' : weeklyRate < 0 ? 'text-rose-400' : 'text-slate-300'
+              : 'text-slate-500'
+          }`}>
+            {weeklyRate != null ? `${weeklyRate > 0 ? '+' : ''}${weeklyRate}` : '—'}
           </span>
-          <span className="text-base font-black text-slate-200 mt-0.5">
-            {weeklyRate !== undefined && weeklyRate !== null
-              ? `${weeklyRate > 0 ? '+' : ''}${weeklyRate} kg/wk`
-              : '—'}
-          </span>
+          <span className="text-[10px] text-slate-500 mt-0.5">kg/wk</span>
         </div>
       </div>
 
-      <p className="text-xs text-slate-400 italic px-1">{badge.desc}</p>
-    </section>
+      <p className="text-[11px] text-slate-500 leading-relaxed">{cfg.sub}</p>
+    </Card>
   );
 };

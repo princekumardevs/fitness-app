@@ -13,9 +13,10 @@ describe('WeightStatsCard', () => {
       />,
     );
 
-    expect(screen.getByText('60.2 kg')).toBeTruthy();
-    expect(screen.getByText('60.1 kg')).toBeTruthy();
-    expect(screen.getByText('+0.25 kg/wk')).toBeTruthy();
+    // Number and unit are now in separate spans — check each independently
+    expect(screen.getByText('60.2')).toBeTruthy();
+    expect(screen.getByText('60.1')).toBeTruthy();
+    expect(screen.getByText('+0.25')).toBeTruthy();
     expect(screen.getByText(/On Track/i)).toBeTruthy();
   });
 
@@ -42,7 +43,9 @@ describe('WeightStatsCard', () => {
       />,
     );
 
-    expect(screen.getByText('59.5 kg')).toBeTruthy();
-    expect(screen.getByText('Need 4+ entries')).toBeTruthy();
+    // Weight number rendered alone; "kg" is a sibling span
+    expect(screen.getByText('59.5')).toBeTruthy();
+    // Moving average and rate show em-dash placeholder
+    expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(2);
   });
 });

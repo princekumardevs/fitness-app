@@ -7,9 +7,9 @@ import {
   YAxis,
   Tooltip,
   CartesianGrid,
-  Legend,
 } from 'recharts';
 import type { WeightTrendPoint } from '@fitness-app/shared';
+import { Card } from './ui/index.ts';
 
 interface WeightChartProps {
   points: WeightTrendPoint[];
@@ -18,15 +18,18 @@ interface WeightChartProps {
 export const WeightChart: React.FC<WeightChartProps> = ({ points }) => {
   if (points.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center p-8 bg-slate-800/60 border border-slate-700/60 rounded-2xl text-center gap-2">
-        <span className="text-2xl">📉</span>
-        <p className="text-sm font-semibold text-slate-300">No weight history yet</p>
-        <p className="text-xs text-slate-500">Log your morning bodyweight above to track your bulk.</p>
-      </div>
+      <Card className="p-8 flex flex-col items-center text-center gap-3">
+        <div className="w-14 h-14 rounded-2xl bg-slate-800 border border-slate-700 flex items-center justify-center text-2xl">
+          📉
+        </div>
+        <p className="text-sm font-bold text-slate-300">No weight history yet</p>
+        <p className="text-xs text-slate-500 max-w-xs leading-relaxed">
+          Log your morning bodyweight in the form below to track your lean bulk trend.
+        </p>
+      </Card>
     );
   }
 
-  // Format data for recharts
   const chartData = points.map((p) => {
     const [, m, d] = p.date.split('-');
     return {
@@ -37,7 +40,6 @@ export const WeightChart: React.FC<WeightChartProps> = ({ points }) => {
     };
   });
 
-  // Calculate dynamic Y-axis domain
   const validWeights = points
     .flatMap((p) => [p.weightKg, p.movingAverage])
     .filter((v): v is number => typeof v === 'number' && !isNaN(v));
@@ -46,31 +48,47 @@ export const WeightChart: React.FC<WeightChartProps> = ({ points }) => {
   const maxVal = validWeights.length > 0 ? Math.ceil(Math.max(...validWeights) + 1) : 62;
 
   return (
-    <div className="flex flex-col gap-2 p-4 bg-slate-800/80 border border-slate-700/70 rounded-2xl shadow-sm">
-      <div className="flex items-center justify-between border-b border-slate-700/60 pb-2">
-        <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider">
-          Weight & 7-Day Trend
+    <Card className="p-5 flex flex-col gap-3">
+      <div className="flex items-center justify-between">
+        <h3 className="text-xs font-black text-slate-400 uppercase tracking-widest font-mono">
+          Weight &amp; 7-Day Trend
         </h3>
-        <span className="text-[11px] text-slate-400 font-semibold">{points.length} entries</span>
+        <span className="text-[11px] font-bold text-slate-500 tabular-nums font-mono">
+          {points.length} entries
+        </span>
       </div>
 
-      <div className="w-full h-56 pt-2">
+      {/* Legend row */}
+      <div className="flex items-center gap-4 text-[11px] font-semibold text-slate-400">
+        <span className="flex items-center gap-1.5">
+          <span className="w-3 h-0.5 bg-slate-400 rounded inline-block" />
+          Daily
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="w-3 h-0.5 bg-amber-400 rounded inline-block" />
+          7-Day Avg
+        </span>
+      </div>
+
+      <div className="w-full h-56">
         <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={chartData} margin={{ top: 8, right: 10, left: -20, bottom: 0 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#334155" vertical={false} />
+          <LineChart data={chartData} margin={{ top: 4, right: 8, left: -24, bottom: 0 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
             <XAxis
               dataKey="date"
-              stroke="#64748b"
-              fontSize={11}
+              stroke="#475569"
+              fontSize={10}
               tickLine={false}
-              axisLine={{ stroke: '#475569' }}
+              axisLine={false}
+              tick={{ fill: '#64748b' }}
             />
             <YAxis
               domain={[minVal, maxVal]}
-              stroke="#64748b"
-              fontSize={11}
+              stroke="#475569"
+              fontSize={10}
               tickLine={false}
-              axisLine={{ stroke: '#475569' }}
+              axisLine={false}
+              tick={{ fill: '#64748b' }}
               tickFormatter={(v) => `${v}`}
             />
             <Tooltip
@@ -78,18 +96,16 @@ export const WeightChart: React.FC<WeightChartProps> = ({ points }) => {
                 if (active && payload && payload.length) {
                   const data = payload[0]?.payload;
                   return (
-                    <div className="bg-slate-900 border border-slate-700 p-2.5 rounded-xl shadow-xl text-xs flex flex-col gap-1">
-                      <span className="font-bold text-slate-300">{data?.fullDate}</span>
-                      {data?.weight !== null && data?.weight !== undefined && (
-                        <span className="text-slate-200">
-                          Daily:{' '}
-                          <span className="font-bold text-slate-100">{data.weight} kg</span>
+                    <div className="bg-slate-900 border border-slate-700/80 p-3 rounded-xl shadow-2xl text-xs flex flex-col gap-1.5">
+                      <span className="font-bold text-slate-300 font-mono">{data?.fullDate}</span>
+                      {data?.weight != null && (
+                        <span className="text-slate-300">
+                          Daily: <span className="font-black text-slate-100 tabular-nums">{data.weight} kg</span>
                         </span>
                       )}
-                      {data?.movingAvg !== null && data?.movingAvg !== undefined && (
-                        <span className="text-indigo-300">
-                          7-Day Avg:{' '}
-                          <span className="font-bold text-indigo-400">{data.movingAvg} kg</span>
+                      {data?.movingAvg != null && (
+                        <span className="text-amber-400">
+                          7-Day Avg: <span className="font-black tabular-nums">{data.movingAvg} kg</span>
                         </span>
                       )}
                     </div>
@@ -98,35 +114,27 @@ export const WeightChart: React.FC<WeightChartProps> = ({ points }) => {
                 return null;
               }}
             />
-            <Legend
-              verticalAlign="top"
-              align="right"
-              iconSize={8}
-              wrapperStyle={{ fontSize: '11px', paddingBottom: '8px' }}
-            />
-            {/* Daily weight dots & line */}
             <Line
               type="monotone"
               dataKey="weight"
-              name="Daily"
-              stroke="#94a3b8"
+              stroke="#64748b"
               strokeWidth={1.5}
-              dot={{ r: 3, fill: '#94a3b8' }}
+              dot={{ r: 3, fill: '#64748b', strokeWidth: 0 }}
+              activeDot={{ r: 5, fill: '#94a3b8' }}
               connectNulls
             />
-            {/* 7-day average solid trend */}
             <Line
               type="monotone"
               dataKey="movingAvg"
-              name="7-Day Avg"
-              stroke="#818cf8"
+              stroke="#f59e0b"
               strokeWidth={2.5}
               dot={false}
+              activeDot={{ r: 5, fill: '#f59e0b' }}
               connectNulls
             />
           </LineChart>
         </ResponsiveContainer>
       </div>
-    </div>
+    </Card>
   );
 };

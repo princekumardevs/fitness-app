@@ -44,34 +44,44 @@ export const DailyView: React.FC<DailyViewProps> = ({
   isSavingMeasurement,
 }) => {
   return (
-    <div className="flex flex-col gap-6 w-full max-w-md mx-auto pb-16">
-      {/* Date Header with Stepper */}
-      <header className="flex items-center justify-between bg-slate-800/80 border border-slate-700/60 p-2 rounded-2xl">
+    <div className="flex flex-col gap-6 w-full max-w-xl mx-auto pb-24 animate-in fade-in duration-150">
+      {/* Page header */}
+      <header className="flex flex-col gap-1">
+        <span className="text-xs font-black tracking-widest text-amber-400/90 uppercase font-mono">
+          Weight &amp; Habits
+        </span>
+        <h1 className="text-2xl md:text-3xl font-black text-slate-100 tracking-tight">
+          Daily Log
+        </h1>
+      </header>
+
+      {/* Date Navigator */}
+      <div className="flex items-center justify-between bg-slate-900/90 border border-slate-800 rounded-2xl p-2 shadow-inner">
         <button
           type="button"
           aria-label="Previous Day"
           onClick={() => onSelectDate(shiftDateString(selectedDate, -1))}
-          className="min-h-[44px] min-w-[44px] p-2 text-slate-300 hover:text-white bg-slate-900/60 hover:bg-slate-900 rounded-xl flex items-center justify-center font-bold text-base transition"
+          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-300 hover:text-white hover:bg-slate-800/70 active:scale-95 transition text-lg font-bold"
         >
           ←
         </button>
 
         <div className="flex flex-col items-center">
-          <span className="text-[11px] font-bold text-indigo-400 uppercase tracking-wider">
+          <span className="text-[11px] font-black text-amber-400/80 uppercase tracking-widest font-mono">
             {formatDisplayDate(selectedDate)}
           </span>
-          <span className="text-sm font-black text-slate-100">{selectedDate}</span>
+          <span className="text-sm font-bold text-slate-300 tabular-nums font-mono">{selectedDate}</span>
         </div>
 
         <button
           type="button"
           aria-label="Next Day"
           onClick={() => onSelectDate(shiftDateString(selectedDate, 1))}
-          className="min-h-[44px] min-w-[44px] p-2 text-slate-300 hover:text-white bg-slate-900/60 hover:bg-slate-900 rounded-xl flex items-center justify-center font-bold text-base transition"
+          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-300 hover:text-white hover:bg-slate-800/70 active:scale-95 transition text-lg font-bold"
         >
           →
         </button>
-      </header>
+      </div>
 
       {/* KPI Stats Card */}
       <WeightStatsCard
@@ -81,7 +91,7 @@ export const DailyView: React.FC<DailyViewProps> = ({
         status={latestWeightInfo?.status}
       />
 
-      {/* Weight & Trend Recharts Chart */}
+      {/* Weight Trend Chart */}
       <WeightChart points={weightPoints} />
 
       {/* Daily Metrics Form */}
@@ -92,7 +102,7 @@ export const DailyView: React.FC<DailyViewProps> = ({
         isSaving={isSaving}
       />
 
-      {/* Body Measurements Tracker */}
+      {/* Body Measurements */}
       <MeasurementsSection
         date={selectedDate}
         currentMeasurement={currentMeasurement}
@@ -101,7 +111,7 @@ export const DailyView: React.FC<DailyViewProps> = ({
         isSaving={isSavingMeasurement}
       />
 
-      {/* Full Data Export Section */}
+      {/* Data Export */}
       <ExportSection />
     </div>
   );

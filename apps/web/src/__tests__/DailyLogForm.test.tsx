@@ -39,11 +39,11 @@ describe('DailyLogForm', () => {
       />,
     );
 
-    const plusBtn = screen.getByRole('button', { name: /\+0\.1/i });
+    const plusBtn = screen.getByRole('button', { name: /increase by 0\.1/i });
     fireEvent.click(plusBtn);
     expect(screen.getByDisplayValue('59.9')).toBeTruthy();
 
-    const minusBtn = screen.getByRole('button', { name: /-0\.1/i });
+    const minusBtn = screen.getByRole('button', { name: /decrease by 0\.1/i });
     fireEvent.click(minusBtn);
     expect(screen.getByDisplayValue('59.8')).toBeTruthy();
   });

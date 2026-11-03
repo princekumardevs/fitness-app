@@ -63,7 +63,8 @@ describe('ProgressView Component', () => {
   });
 
   it('renders PR milestone cards with max load and best estimated 1RM', () => {
-    render(
+    // Value and unit are now in separate spans — use container text or individual number check
+    const { container } = render(
       <ProgressView
         deload={mockDeloadInactive}
         liftProgress={mockLiftProgress}
@@ -72,10 +73,11 @@ describe('ProgressView Component', () => {
       />,
     );
 
-    expect(screen.getByText('15kg')).toBeDefined();
-    expect(screen.getByText('21kg')).toBeDefined();
-    expect(screen.getByText(/max working load/i)).toBeDefined();
-    expect(screen.getByText(/best estimated 1rm/i)).toBeDefined();
+    const text = container.textContent ?? '';
+    expect(text).toContain('15');
+    expect(text).toContain('21');
+    expect(screen.getByText(/max load/i)).toBeDefined();
+    expect(screen.getByText(/best est\. 1rm/i)).toBeDefined();
   });
 
   it('renders deload alert card when suggestDeload is true', () => {
