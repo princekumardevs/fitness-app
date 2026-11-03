@@ -90,13 +90,13 @@ function MainApp() {
     enabled: isAuthenticated,
   });
 
-  const latestTodaySession = todaySessions.find((s) => !s.finishedAt) ?? todaySessions[0];
+  const ongoingTodaySession = todaySessions.find((s) => !s.finishedAt);
 
   useEffect(() => {
-    if (latestTodaySession?._id && !activeSessionId) {
-      setActiveSessionId(latestTodaySession._id);
+    if (ongoingTodaySession?._id && !activeSessionId && view === 'session') {
+      setActiveSessionId(ongoingTodaySession._id);
     }
-  }, [latestTodaySession, activeSessionId]);
+  }, [ongoingTodaySession, activeSessionId, view]);
 
   // Fetch active session with sets
   const { data: activeSessionData } = useQuery({
@@ -194,17 +194,43 @@ function MainApp() {
   // Start session mutation
   const startSessionMutation = useMutation({
     mutationFn: async (key: PlanDayKey) => {
-      if (latestTodaySession && !latestTodaySession.finishedAt) {
-        return latestTodaySession;
+      // 1. If there's already an active/unfinished session for this exact day key, resume it
+      const matchingOngoing = todaySessions.find(
+        (s) => !s.finishedAt && s.planDayKey === key,
+      );
+      if (matchingOngoing) {
+        return matchingOngoing;
       }
+
+      // 2. If there's an ongoing session for today with a different key that has NO sets logged,
+      // update its planDayKey to the newly requested key instead of locking the user to the old key
+      const emptyOngoing = todaySessions.find(
+        (s) => !s.finishedAt && s.planDayKey !== key,
+      );
+      if (emptyOngoing?._id) {
+        try {
+          const detail = await api.getSession(emptyOngoing._id);
+          if (!detail.sets || detail.sets.length === 0) {
+            return await api.updateSession(emptyOngoing._id, { planDayKey: key });
+          }
+        } catch {
+          // fallback to createSession
+        }
+      }
+
+      // 3. Otherwise create a new session for the selected key
       return api.createSession({ date: todayDate, planDayKey: key });
     },
     onSuccess: (session: ISession) => {
       if (session._id) {
         setActiveSessionId(session._id);
+        if (session.planDayKey) {
+          setSelectedKey(session.planDayKey as PlanDayKey);
+        }
         setView('session');
         setMainTab('training');
         qc.invalidateQueries({ queryKey: ['sessions', todayDate] });
+        qc.invalidateQueries({ queryKey: ['session', session._id] });
       }
     },
   });
@@ -298,8 +324,10 @@ function MainApp() {
       });
     },
     onSuccess: () => {
+      setActiveSessionId(null);
       setView('today');
       qc.invalidateQueries({ queryKey: ['sessions', todayDate] });
+      qc.invalidateQueries({ queryKey: ['insights'] });
     },
   });
 
@@ -550,7 +578,9 @@ function MainApp() {
           selectedKey={selectedKey}
           onSelectKey={setSelectedKey}
           onStartSession={(key) => startSessionMutation.mutate(key)}
-          activeSessionId={latestTodaySession?._id}
+          activeSessionId={
+            todaySessions.find((s) => !s.finishedAt && s.planDayKey === selectedKey)?._id
+          }
           onNavigateToDaily={() => setMainTab('daily')}
         />
       ) : (
