@@ -69,29 +69,30 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
   };
 
   return (
-    <div className="flex flex-col gap-6 w-full max-w-md mx-auto pb-24">
+    <div className="flex flex-col gap-6 w-full max-w-md md:max-w-4xl mx-auto pb-28">
       {/* Session Top Bar */}
-      <header className="flex items-center justify-between bg-slate-900/90 backdrop-blur sticky top-0 py-3 z-10 border-b border-slate-800">
+      <header className="flex items-center justify-between bg-slate-900/95 backdrop-blur-md sticky top-0 pt-safe py-3.5 z-20 border-b border-slate-800/80 px-1">
         <button
           type="button"
           onClick={onBackToToday}
-          className="text-xs font-semibold text-slate-400 hover:text-slate-200 min-h-[44px] px-2 flex items-center gap-1"
+          className="text-xs font-bold text-slate-400 hover:text-slate-100 min-h-[44px] px-3 rounded-xl hover:bg-slate-800/80 transition-colors duration-150 flex items-center gap-1.5 active:scale-95"
         >
-          <span>←</span>
+          <span className="text-sm">←</span>
           <span>Today</span>
         </button>
 
         <div className="flex flex-col items-center">
-          <span className="text-xs font-bold text-indigo-400 uppercase tracking-wider">
+          <span className="text-[11px] font-black text-amber-400 uppercase tracking-wider tabular-nums flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
             {planDay.key} • {elapsedMinutes}m
           </span>
-          <h2 className="text-sm font-bold text-slate-100">{planDay.name}</h2>
+          <h2 className="text-sm sm:text-base font-black text-slate-100 tracking-tight">{planDay.name}</h2>
         </div>
 
         <button
           type="button"
           onClick={() => setShowFinishModal(true)}
-          className="min-h-[44px] px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white text-xs font-bold rounded-lg transition shadow-sm"
+          className="min-h-[44px] px-4 py-2 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white text-xs font-black rounded-xl transition-all duration-150 shadow-md shadow-emerald-600/20 active:scale-95"
         >
           Finish
         </button>
@@ -102,15 +103,15 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
         <button
           type="button"
           onClick={() => setShowQuickLog(true)}
-          className="w-full min-h-[44px] py-2 px-3 bg-slate-800/90 hover:bg-slate-700/80 border border-slate-700/80 rounded-xl text-xs font-bold text-indigo-300 hover:text-indigo-200 transition flex items-center justify-center gap-2 shadow-sm"
+          className="w-full min-h-[44px] py-2.5 px-4 bg-slate-800/90 hover:bg-slate-700/80 active:bg-slate-800 border border-amber-500/30 rounded-2xl text-xs font-bold text-amber-300 hover:text-amber-200 transition-all duration-150 flex items-center justify-center gap-2 shadow-lg shadow-black/20 active:scale-[0.99]"
         >
-          <span>⚡</span>
-          <span>Quick Log with AI</span>
+          <span className="text-base text-amber-400">✨</span>
+          <span>Quick Log with AI (Gemini)</span>
         </button>
       </div>
 
-      {/* Exercise Cards */}
-      <div className="flex flex-col gap-4">
+      {/* Exercise Cards: 1 col on mobile, 2 cols on tablet/desktop */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {planDay.items.map((item, idx) => {
           const exerciseSets = sets.filter((s) => s.exercise === item.exercise);
           const lastInfo = lastSetsByExercise[item.exercise] ?? null;
@@ -145,14 +146,16 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+          className="fixed inset-0 bg-slate-950/80 backdrop-blur-md z-50 flex items-center justify-center p-4 animate-fadeIn"
         >
-          <div className="bg-slate-800 border border-slate-700 rounded-2xl p-6 w-full max-w-sm flex flex-col gap-5 shadow-2xl">
-            <h3 className="text-lg font-bold text-slate-100 text-center">Complete Workout 🎉</h3>
+          <div className="bg-slate-850 border border-slate-700/80 rounded-2xl p-6 w-full max-w-sm flex flex-col gap-5 shadow-2xl shadow-black">
+            <h3 className="text-lg font-black text-slate-100 text-center tracking-tight">
+              Complete Workout 🎉
+            </h3>
 
             {/* Fatigue Rating (1-5) */}
             <div className="flex flex-col gap-2">
-              <label className="text-xs font-semibold text-slate-300">
+              <label className="text-xs font-bold text-slate-300">
                 Fatigue Rating (1 = fresh, 5 = wiped out)
               </label>
               <div className="flex items-center gap-2">
@@ -161,10 +164,10 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
                     key={lvl}
                     type="button"
                     onClick={() => setFatigueRating(lvl)}
-                    className={`flex-1 min-h-[44px] py-2 rounded-xl text-sm font-bold transition ${
+                    className={`flex-1 min-h-[44px] py-2 rounded-xl text-sm font-black tabular-nums transition-all duration-150 active:scale-95 ${
                       fatigueRating === lvl
-                        ? 'bg-indigo-600 text-white shadow-md'
-                        : 'bg-slate-700/70 text-slate-300 hover:bg-slate-700'
+                        ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
+                        : 'bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700/60'
                     }`}
                   >
                     {lvl}
@@ -175,13 +178,13 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
 
             {/* Session Notes */}
             <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-semibold text-slate-300">Session Notes</label>
+              <label className="text-xs font-bold text-slate-300">Session Notes</label>
               <textarea
                 value={sessionNotes}
                 onChange={(e) => setSessionNotes(e.target.value)}
                 placeholder="How did the session feel? Any PRs or tweaks?"
                 rows={3}
-                className="w-full bg-slate-900 border border-slate-700 rounded-xl p-3 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500 resize-none"
+                className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl p-3 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500 resize-none transition-colors"
               />
             </div>
 
@@ -190,14 +193,14 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
               <button
                 type="button"
                 onClick={() => setShowFinishModal(false)}
-                className="flex-1 min-h-[44px] py-2.5 rounded-xl bg-slate-700/80 hover:bg-slate-700 text-slate-300 text-xs font-bold transition"
+                className="flex-1 min-h-[44px] py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition border border-slate-700/60 active:scale-95"
               >
-                Continue Workout
+                Continue
               </button>
               <button
                 type="button"
                 onClick={handleConfirmFinish}
-                className="flex-1 min-h-[44px] py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white text-xs font-bold transition shadow-lg shadow-emerald-600/30"
+                className="flex-1 min-h-[44px] py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white text-xs font-black transition shadow-lg shadow-emerald-600/30 active:scale-95"
               >
                 Save & Finish
               </button>

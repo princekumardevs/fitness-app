@@ -47,43 +47,45 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
   }
 
   return (
-    <article className="flex flex-col gap-3 p-4 rounded-2xl bg-slate-800/80 border border-slate-700/70 shadow-sm">
+    <article className="flex flex-col gap-3.5 p-4 sm:p-5 rounded-2xl bg-slate-800/80 border border-slate-700/60 shadow-lg shadow-black/10 backdrop-blur-sm transition-all duration-150">
       {/* Exercise Card Header */}
-      <div className="flex flex-col gap-1 border-b border-slate-700/60 pb-3">
+      <div className="flex flex-col gap-1.5 border-b border-slate-700/60 pb-3">
         <div className="flex items-center justify-between">
-          <h3 className="text-base font-bold text-slate-100 capitalize">{title}</h3>
-          <span className="text-xs font-semibold px-2 py-0.5 rounded bg-slate-700 text-slate-300">
-            {restSec}s rest
+          <h3 className="text-base sm:text-lg font-black text-slate-100 capitalize tracking-tight">
+            {title}
+          </h3>
+          <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-900/90 text-amber-400 border border-amber-500/20 tabular-nums">
+            ⏱ {restSec}s rest
           </span>
         </div>
 
         <div className="flex items-center justify-between text-xs text-slate-400">
-          <span>
-            Target: {targetSets} sets × {targetRepMin}–{targetRepMax} reps
+          <span className="font-medium">
+            Target: <strong className="text-slate-200">{targetSets} sets</strong> × {targetRepMin}–{targetRepMax} reps
           </span>
         </div>
 
         {/* Last session numbers */}
-        <div className="flex items-center gap-1.5 text-xs text-indigo-300/90 bg-indigo-950/40 px-2.5 py-1.5 rounded-lg border border-indigo-500/20 mt-1">
-          <span className="font-bold text-indigo-400">Last:</span>
-          <span>{lastSessionSummary}</span>
+        <div className="flex items-center gap-2 text-xs text-slate-300 bg-slate-900/80 px-3 py-2 rounded-xl border border-slate-700/70 mt-1">
+          <span className="font-black text-amber-400 uppercase text-[10px] tracking-wider">Last</span>
+          <span className="tabular-nums font-medium">{lastSessionSummary}</span>
         </div>
 
         {/* Progression Guidance Banner */}
         {progression && (
           <div
             role="status"
-            className={`flex flex-col gap-1 p-2.5 rounded-lg text-xs border mt-1.5 ${
+            className={`flex flex-col gap-1 p-3 rounded-xl text-xs border mt-1.5 transition-colors duration-150 ${
               progression.action === 'increase_load'
-                ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-200'
+                ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200'
                 : progression.action === 'non_load_progression'
-                ? 'bg-amber-950/50 border-amber-500/40 text-amber-200'
+                ? 'bg-amber-950/40 border-amber-500/40 text-amber-200'
                 : progression.action === 'initial'
-                ? 'bg-sky-950/50 border-sky-500/40 text-sky-200'
-                : 'bg-indigo-950/50 border-indigo-500/40 text-indigo-200'
+                ? 'bg-slate-900/90 border-slate-700/70 text-slate-200'
+                : 'bg-amber-950/30 border-amber-500/30 text-amber-200'
             }`}
           >
-            <div className="flex items-center gap-1.5 font-bold">
+            <div className="flex items-center gap-1.5 font-black text-xs">
               {progression.action === 'non_load_progression' ? (
                 <span>💡 Variation / Intensity Technique</span>
               ) : progression.action === 'initial' ? (
@@ -106,7 +108,7 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
       </div>
 
       {/* Set rows */}
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-2.5">
         {sets.map((set) => (
           <SetRow
             key={set.clientId}
@@ -122,9 +124,9 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
       <button
         type="button"
         onClick={onAddSet}
-        className="w-full min-h-[44px] py-2.5 px-3 rounded-xl border border-dashed border-slate-600 hover:border-indigo-400 text-xs font-bold text-slate-300 hover:text-indigo-300 active:bg-slate-700/40 transition flex items-center justify-center gap-1.5"
+        className="w-full min-h-[44px] py-2.5 px-3 rounded-xl border border-dashed border-slate-600 hover:border-amber-400/80 active:border-amber-500 text-xs font-bold text-slate-300 hover:text-amber-300 active:bg-amber-500/10 transition-all duration-150 flex items-center justify-center gap-1.5 select-none active:scale-[0.99]"
       >
-        <span className="text-base leading-none">+</span>
+        <span className="text-base leading-none text-amber-400 font-bold">+</span>
         <span>Add Set</span>
       </button>
     </article>

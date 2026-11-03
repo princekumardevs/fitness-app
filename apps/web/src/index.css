@@ -2,16 +2,78 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Ensure dark mode by default */
+/* Ensure dark mode by default & CSS design tokens */
 :root {
   color-scheme: dark;
+  --bg-base: #0F172A;
+  --bg-surface: #1E293B;
+  --border-subtle: rgba(51, 65, 85, 0.6);
+  --color-gold: #F59E0B;
+  --color-gold-hover: #D97706;
+  --color-success: #10B981;
 }
 
-/* Large tap targets */
+body {
+  background-color: var(--bg-base);
+  color: #F1F5F9;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  font-feature-settings: 'tnum' 1, 'cv02' 1, 'cv03' 1, 'cv04' 1;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Ensure minimum 44px tap targets for mobile usability */
 button,
 [role='button'],
 a {
   min-height: 44px;
   min-width: 44px;
 }
+
+/* Mobile inputs at 16px min to prevent iOS auto-zoom on focus */
+input,
+select,
+textarea {
+  font-size: 16px;
+}
+
+/* Tabular figures for all numeric indicators, steppers and timers */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+/* Safe area insets for mobile PWA (iPhone notch, dynamic island, home indicator) */
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 16px);
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 16px);
+}
+
+.bottom-safe {
+  bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Micro-transitions 150ms */
+.transition-fast {
+  transition-property: color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  transition-duration: 150ms;
+}
+
+/* Respect user's prefers-reduced-motion settings */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 

@@ -90,21 +90,21 @@ export const RestTimer: React.FC<RestTimerProps> = ({ seconds, onDismiss }) => {
   return (
     <aside
       aria-label="Rest timer"
-      className="fixed bottom-3 inset-x-3 max-w-md mx-auto z-40 bg-slate-900/95 backdrop-blur-md border border-indigo-500/40 rounded-2xl p-3.5 shadow-2xl shadow-black flex flex-col gap-2"
+      className="fixed bottom-4 inset-x-3 max-w-sm mx-auto z-40 bg-slate-900/95 backdrop-blur-md border border-amber-500/30 rounded-2xl p-3 shadow-2xl shadow-black/80 flex flex-col gap-2 transition-all duration-150 animate-fadeIn"
     >
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between px-1">
         <div className="flex items-center gap-2">
           <span
-            className={`w-3 h-3 rounded-full ${
+            className={`w-2.5 h-2.5 rounded-full ${
               isFinished
-                ? 'bg-emerald-500 animate-ping'
+                ? 'bg-emerald-400 animate-ping'
                 : isPaused
-                  ? 'bg-amber-400'
-                  : 'bg-indigo-400 animate-pulse'
+                ? 'bg-amber-400'
+                : 'bg-amber-400 animate-pulse'
             }`}
           />
-          <span className="text-xs font-bold text-slate-300 uppercase tracking-wider">
-            {isFinished ? 'Rest Complete! Ready for next set' : 'Resting'}
+          <span className="text-[11px] font-black text-slate-300 uppercase tracking-wider">
+            {isFinished ? 'Rest Complete!' : isPaused ? 'Rest Paused' : 'Resting'}
           </span>
         </div>
 
@@ -112,20 +112,20 @@ export const RestTimer: React.FC<RestTimerProps> = ({ seconds, onDismiss }) => {
           type="button"
           onClick={onDismiss}
           aria-label="Skip"
-          className="text-xs font-bold text-slate-400 hover:text-slate-200 px-3 py-1.5 rounded-lg bg-slate-800/80 min-h-[44px] flex items-center justify-center transition"
+          className="text-xs font-bold text-slate-400 hover:text-white px-2.5 py-1 rounded-lg bg-slate-800/80 min-h-[36px] flex items-center justify-center transition-colors active:scale-95"
         >
           Skip
         </button>
       </div>
 
       {/* Main Countdown & Quick Adjustment Buttons */}
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex items-center justify-between gap-2.5">
         {/* -15s button */}
         <button
           type="button"
           aria-label="-15s"
           onClick={() => addTime(-15)}
-          className="text-xs font-bold text-slate-300 bg-slate-800 hover:bg-slate-700/80 active:bg-slate-700 min-h-[44px] px-3 rounded-xl border border-slate-700/60 transition"
+          className="text-xs font-black text-slate-300 bg-slate-800 hover:bg-slate-700 active:bg-slate-900 min-h-[44px] px-3 rounded-xl border border-slate-700/60 transition-all select-none active:scale-95"
         >
           -15s
         </button>
@@ -134,17 +134,17 @@ export const RestTimer: React.FC<RestTimerProps> = ({ seconds, onDismiss }) => {
         <button
           type="button"
           onClick={() => setIsPaused((prev) => !prev)}
-          className={`flex-1 flex flex-col items-center justify-center min-h-[44px] py-1 rounded-xl transition ${
+          className={`flex-1 flex flex-col items-center justify-center min-h-[44px] py-1 rounded-xl transition-all active:scale-98 ${
             isFinished
               ? 'bg-emerald-950/40 border border-emerald-500/40 text-emerald-400'
-              : 'text-indigo-300'
+              : 'bg-slate-950/70 border border-slate-800 text-amber-300'
           }`}
         >
-          <span className="text-2xl font-black tracking-wider font-mono">
+          <span className="text-2xl font-black tracking-wider font-mono tabular-nums leading-none">
             {formatTime(timeLeft)}
           </span>
-          <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">
-            {isFinished ? 'Tap to close' : isPaused ? 'Paused (tap to resume)' : 'Tap to pause'}
+          <span className="text-[9px] uppercase font-bold text-slate-400 tracking-wider mt-0.5">
+            {isFinished ? 'Tap to close' : isPaused ? 'Tap to resume' : 'Tap to pause'}
           </span>
         </button>
 
@@ -153,7 +153,7 @@ export const RestTimer: React.FC<RestTimerProps> = ({ seconds, onDismiss }) => {
           type="button"
           aria-label="+30s"
           onClick={() => addTime(30)}
-          className="text-xs font-bold text-slate-300 bg-slate-800 hover:bg-slate-700/80 active:bg-slate-700 min-h-[44px] px-3 rounded-xl border border-slate-700/60 transition"
+          className="text-xs font-black text-slate-300 bg-slate-800 hover:bg-slate-700 active:bg-slate-900 min-h-[44px] px-3 rounded-xl border border-slate-700/60 transition-all select-none active:scale-95"
         >
           +30s
         </button>
