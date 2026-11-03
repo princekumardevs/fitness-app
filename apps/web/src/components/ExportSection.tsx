@@ -1,34 +1,46 @@
 import React from 'react';
+import { Card } from './ui/index.ts';
 
 export const ExportSection: React.FC = () => {
   return (
-    <section className="bg-slate-800/80 border border-slate-700/60 rounded-2xl p-4 flex flex-col gap-3">
-      <div>
-        <h3 className="text-sm font-bold text-slate-100 flex items-center gap-2">
-          <span>📦</span> Data Export & Portability
-        </h3>
-        <p className="text-xs text-slate-400 mt-1">
-          Export your entire fitness history (sessions, sets, daily logs, and body measurements) at any time.
-        </p>
+    <Card className="p-5 flex flex-col gap-4">
+      {/* Header */}
+      <div className="flex items-center gap-3 pb-3 border-b border-slate-800/80">
+        <div className="w-10 h-10 rounded-xl bg-slate-800 border border-slate-700/60 flex items-center justify-center text-lg shrink-0">
+          📦
+        </div>
+        <div>
+          <h3 className="text-sm font-black text-slate-100">Data Export</h3>
+          <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+            Download your full history — sessions, sets, daily logs, and measurements.
+          </p>
+        </div>
       </div>
 
-      <div className="flex gap-3 pt-1">
+      {/* Export buttons */}
+      <div className="grid grid-cols-2 gap-3">
         <a
           href="/api/v1/export?format=csv"
           download
-          className="flex-1 min-h-[44px] bg-slate-700 hover:bg-slate-600 active:bg-slate-500 text-slate-100 font-semibold text-xs py-2.5 px-3 rounded-xl flex items-center justify-center gap-2 transition border border-slate-600/50 shadow-sm"
+          className="flex-1 min-h-[48px] bg-slate-900/80 hover:bg-slate-800 active:scale-95 border border-slate-800 hover:border-amber-500/30 text-slate-200 font-bold text-xs py-3 px-3 rounded-xl flex items-center justify-center gap-2 transition-all duration-150"
         >
-          <span>📊</span> Export CSV
+          <span aria-hidden="true" className="text-base">📊</span>
+          Export CSV
         </a>
 
         <a
           href="/api/v1/export?format=json"
           download
-          className="flex-1 min-h-[44px] bg-slate-700 hover:bg-slate-600 active:bg-slate-500 text-slate-100 font-semibold text-xs py-2.5 px-3 rounded-xl flex items-center justify-center gap-2 transition border border-slate-600/50 shadow-sm"
+          className="flex-1 min-h-[48px] bg-slate-900/80 hover:bg-slate-800 active:scale-95 border border-slate-800 hover:border-amber-500/30 text-slate-200 font-bold text-xs py-3 px-3 rounded-xl flex items-center justify-center gap-2 transition-all duration-150"
         >
-          <span>📋</span> Export JSON
+          <span aria-hidden="true" className="text-base">📋</span>
+          Export JSON
         </a>
       </div>
-    </section>
+
+      <p className="text-[11px] text-slate-600 text-center">
+        Your data is yours — export anytime, no lock-in.
+      </p>
+    </Card>
   );
 };

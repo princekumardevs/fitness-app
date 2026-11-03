@@ -443,18 +443,19 @@ function MainApp() {
   return (
     <main className="min-h-screen bg-slate-900 text-slate-100 px-4 py-5 pb-28">
       {/* Top App Header & Branding */}
-      <div className="max-w-md mx-auto mb-3 flex items-center justify-between border-b border-slate-800/80 pb-3">
+      <div className="max-w-xl mx-auto mb-4 flex items-center justify-between border-b border-slate-800/60 pb-3">
         <div className="flex items-center gap-2">
           <span className="text-xl" role="img" aria-label="flexed biceps">
             💪
           </span>
-          <span className="font-black tracking-tight text-sm text-slate-200">FITTRACK</span>
+          <span className="font-black tracking-widest text-xs text-slate-200 uppercase font-mono">FITTRACK</span>
         </div>
         <div className="flex items-center gap-3">
           <SyncStatusBadge />
           {view === 'session' && (
-            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300">
-              Live Session
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300">
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+              Live
             </span>
           )}
         </div>

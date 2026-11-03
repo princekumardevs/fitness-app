@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import type { IMeasurement } from '@fitness-app/shared';
+import { Card, Button } from './ui/index.ts';
 
 export interface MeasurementsSectionProps {
   date: string;
@@ -8,6 +9,9 @@ export interface MeasurementsSectionProps {
   onSave: (data: Partial<IMeasurement>) => void;
   isSaving?: boolean;
 }
+
+const inputCls =
+  'w-full bg-slate-950/70 border border-slate-800 rounded-xl px-3 py-3 text-slate-100 font-bold text-base focus:outline-none focus:border-amber-500/60 min-h-[48px] tabular-nums transition-colors placeholder:text-slate-600';
 
 export const MeasurementsSection: React.FC<MeasurementsSectionProps> = ({
   date,
@@ -44,7 +48,6 @@ export const MeasurementsSection: React.FC<MeasurementsSectionProps> = ({
   // Sort history chronologically to compute deltas
   const sortedHistory = [...history].sort((a, b) => a.date.localeCompare(b.date));
 
-  // Compute delta to previous measurement for each record
   const historyWithDeltas = sortedHistory.map((item, idx) => {
     const prev = idx > 0 ? sortedHistory[idx - 1] : undefined;
     return {
@@ -54,7 +57,7 @@ export const MeasurementsSection: React.FC<MeasurementsSectionProps> = ({
       armDelta: prev?.arm !== undefined && item.arm !== undefined ? item.arm - prev.arm : null,
       shouldersDelta: prev?.shoulders !== undefined && item.shoulders !== undefined ? item.shoulders - prev.shoulders : null,
     };
-  }).reverse(); // display newest first in the list
+  }).reverse();
 
   const formatDelta = (delta: number | null): string | null => {
     if (delta === null) return null;
@@ -62,87 +65,108 @@ export const MeasurementsSection: React.FC<MeasurementsSectionProps> = ({
     return `${sign}${delta.toFixed(1)} cm`;
   };
 
+  const deltaColor = (delta: number | null, positiveIsGood: boolean) => {
+    if (delta === null) return '';
+    const good = positiveIsGood ? delta >= 0 : delta <= 0;
+    return good ? 'text-emerald-400' : 'text-amber-400';
+  };
+
   return (
-    <section className="bg-slate-800/80 border border-slate-700/60 rounded-2xl p-4 flex flex-col gap-4">
-      <div>
-        <h3 className="text-sm font-bold text-slate-100 flex items-center gap-2">
-          <span>📏</span> Body Measurements ({date})
-        </h3>
-        <p className="text-xs text-slate-400 mt-0.5">
-          Track circumference measurements (cm) to monitor body composition.
-        </p>
+    <Card className="p-5 flex flex-col gap-5">
+      {/* Header */}
+      <div className="flex items-center justify-between pb-3 border-b border-slate-800/80">
+        <div>
+          <h3 className="text-sm font-black text-slate-100">📏 Body Measurements</h3>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Track circumference (cm) to monitor body composition.
+          </p>
+        </div>
+        {currentMeasurement && (
+          <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full shrink-0">
+            ✓ Saved
+          </span>
+        )}
       </div>
 
-      <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+      {/* Form */}
+      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         <div className="grid grid-cols-2 gap-3">
           {/* Waist */}
-          <div className="flex flex-col gap-1">
-            <label htmlFor="input-waist" className="text-xs font-semibold text-slate-300">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="input-waist" className="text-xs font-bold text-slate-400">
               Waist (cm)
             </label>
             <input
               id="input-waist"
               type="number"
               step="0.1"
+              inputMode="decimal"
               value={waist}
               onChange={(e) => setWaist(e.target.value)}
-              placeholder="e.g. 78.5"
-              className="bg-slate-900/90 border border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-1 focus:ring-indigo-500 min-h-[44px]"
+              placeholder="78.5"
+              className={inputCls}
+              style={{ fontSize: '16px' }}
             />
           </div>
 
           {/* Chest */}
-          <div className="flex flex-col gap-1">
-            <label htmlFor="input-chest" className="text-xs font-semibold text-slate-300">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="input-chest" className="text-xs font-bold text-slate-400">
               Chest (cm)
             </label>
             <input
               id="input-chest"
               type="number"
               step="0.1"
+              inputMode="decimal"
               value={chest}
               onChange={(e) => setChest(e.target.value)}
-              placeholder="e.g. 98.0"
-              className="bg-slate-900/90 border border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-1 focus:ring-indigo-500 min-h-[44px]"
+              placeholder="98.0"
+              className={inputCls}
+              style={{ fontSize: '16px' }}
             />
           </div>
 
           {/* Arms */}
-          <div className="flex flex-col gap-1">
-            <label htmlFor="input-arm" className="text-xs font-semibold text-slate-300">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="input-arm" className="text-xs font-bold text-slate-400">
               Arm (cm)
             </label>
             <input
               id="input-arm"
               type="number"
               step="0.1"
+              inputMode="decimal"
               value={arm}
               onChange={(e) => setArm(e.target.value)}
-              placeholder="e.g. 34.5"
-              className="bg-slate-900/90 border border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-1 focus:ring-indigo-500 min-h-[44px]"
+              placeholder="34.5"
+              className={inputCls}
+              style={{ fontSize: '16px' }}
             />
           </div>
 
           {/* Shoulders */}
-          <div className="flex flex-col gap-1">
-            <label htmlFor="input-shoulders" className="text-xs font-semibold text-slate-300">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="input-shoulders" className="text-xs font-bold text-slate-400">
               Shoulders (cm)
             </label>
             <input
               id="input-shoulders"
               type="number"
               step="0.1"
+              inputMode="decimal"
               value={shoulders}
               onChange={(e) => setShoulders(e.target.value)}
-              placeholder="e.g. 115.0"
-              className="bg-slate-900/90 border border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-1 focus:ring-indigo-500 min-h-[44px]"
+              placeholder="115.0"
+              className={inputCls}
+              style={{ fontSize: '16px' }}
             />
           </div>
         </div>
 
         {/* Notes */}
-        <div className="flex flex-col gap-1">
-          <label htmlFor="input-notes" className="text-xs font-semibold text-slate-300">
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="input-notes" className="text-xs font-bold text-slate-400">
             Notes
           </label>
           <input
@@ -151,76 +175,93 @@ export const MeasurementsSection: React.FC<MeasurementsSectionProps> = ({
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             placeholder="e.g. Morning fasted baseline"
-            className="bg-slate-900/90 border border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-1 focus:ring-indigo-500 min-h-[44px]"
+            className={inputCls}
+            style={{ fontSize: '16px' }}
           />
         </div>
 
-        <button
+        <Button
           type="submit"
+          variant="primary"
+          size="lg"
           disabled={isSaving}
-          className="min-h-[44px] bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 disabled:opacity-50 text-white font-bold text-sm py-2 px-4 rounded-xl transition shadow-sm mt-1"
+          className="w-full font-black"
         >
-          {isSaving ? 'Saving...' : 'Save Measurements'}
-        </button>
+          {isSaving ? (
+            <span className="flex items-center gap-2">
+              <span className="w-4 h-4 border-2 border-slate-950/30 border-t-slate-950 rounded-full animate-spin" />
+              Saving...
+            </span>
+          ) : (
+            'Save Measurements'
+          )}
+        </Button>
       </form>
 
-      {/* History List */}
+      {/* History */}
       {historyWithDeltas.length > 0 && (
-        <div className="flex flex-col gap-2 pt-2 border-t border-slate-700/60">
-          <h4 className="text-xs font-bold text-slate-300 uppercase tracking-wider">
-            Measurement History
+        <div className="flex flex-col gap-3 pt-4 border-t border-slate-800/80">
+          <h4 className="text-[10px] font-black text-slate-500 uppercase tracking-widest font-mono">
+            History
           </h4>
 
-          <div className="flex flex-col gap-2 max-h-56 overflow-y-auto pr-1">
+          <div className="flex flex-col gap-2 max-h-64 overflow-y-auto pr-1">
             {historyWithDeltas.map((item) => (
               <div
                 key={item.date}
-                className="bg-slate-900/60 border border-slate-800 rounded-xl p-2.5 text-xs flex flex-col gap-1"
+                className="bg-slate-950/50 border border-slate-800/80 rounded-xl p-3 flex flex-col gap-2"
               >
-                <div className="flex justify-between font-bold text-slate-200">
-                  <span>{item.date}</span>
-                  {item.notes && <span className="text-slate-400 font-normal italic">{item.notes}</span>}
+                <div className="flex justify-between items-center">
+                  <span className="text-xs font-bold text-slate-300 font-mono tabular-nums">
+                    {item.date}
+                  </span>
+                  {item.notes && (
+                    <span className="text-[11px] text-slate-500 italic truncate max-w-[140px]">
+                      {item.notes}
+                    </span>
+                  )}
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-slate-300">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-1">
                   {item.waist !== undefined && (
-                    <div>
-                      <span className="text-slate-400">Waist:</span> {item.waist} cm{' '}
+                    <div className="flex items-center gap-1 text-xs">
+                      <span className="text-slate-500">Waist</span>
+                      <span className="font-bold tabular-nums text-slate-200">{item.waist}</span>
                       {item.waistDelta !== null && (
-                        <span className={`font-semibold ${item.waistDelta <= 0 ? 'text-emerald-400' : 'text-amber-400'}`}>
+                        <span className={`text-[10px] font-bold tabular-nums ${deltaColor(item.waistDelta, false)}`}>
                           ({formatDelta(item.waistDelta)})
                         </span>
                       )}
                     </div>
                   )}
-
                   {item.chest !== undefined && (
-                    <div>
-                      <span className="text-slate-400">Chest:</span> {item.chest} cm{' '}
+                    <div className="flex items-center gap-1 text-xs">
+                      <span className="text-slate-500">Chest</span>
+                      <span className="font-bold tabular-nums text-slate-200">{item.chest}</span>
                       {item.chestDelta !== null && (
-                        <span className={`font-semibold ${item.chestDelta >= 0 ? 'text-emerald-400' : 'text-amber-400'}`}>
+                        <span className={`text-[10px] font-bold tabular-nums ${deltaColor(item.chestDelta, true)}`}>
                           ({formatDelta(item.chestDelta)})
                         </span>
                       )}
                     </div>
                   )}
-
                   {item.arm !== undefined && (
-                    <div>
-                      <span className="text-slate-400">Arm:</span> {item.arm} cm{' '}
+                    <div className="flex items-center gap-1 text-xs">
+                      <span className="text-slate-500">Arm</span>
+                      <span className="font-bold tabular-nums text-slate-200">{item.arm}</span>
                       {item.armDelta !== null && (
-                        <span className={`font-semibold ${item.armDelta >= 0 ? 'text-emerald-400' : 'text-amber-400'}`}>
+                        <span className={`text-[10px] font-bold tabular-nums ${deltaColor(item.armDelta, true)}`}>
                           ({formatDelta(item.armDelta)})
                         </span>
                       )}
                     </div>
                   )}
-
                   {item.shoulders !== undefined && (
-                    <div>
-                      <span className="text-slate-400">Shoulders:</span> {item.shoulders} cm{' '}
+                    <div className="flex items-center gap-1 text-xs">
+                      <span className="text-slate-500">Shlds</span>
+                      <span className="font-bold tabular-nums text-slate-200">{item.shoulders}</span>
                       {item.shouldersDelta !== null && (
-                        <span className={`font-semibold ${item.shouldersDelta >= 0 ? 'text-emerald-400' : 'text-amber-400'}`}>
+                        <span className={`text-[10px] font-bold tabular-nums ${deltaColor(item.shouldersDelta, true)}`}>
                           ({formatDelta(item.shouldersDelta)})
                         </span>
                       )}
@@ -232,6 +273,6 @@ export const MeasurementsSection: React.FC<MeasurementsSectionProps> = ({
           </div>
         </div>
       )}
-    </section>
+    </Card>
   );
 };
