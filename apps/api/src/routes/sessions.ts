@@ -41,7 +41,7 @@ sessionsRouter.get('/sessions', requireAuth, async (req, res) => {
       }
     }
 
-    const sessions = await Session.find(filter).sort({ date: -1, startedAt: -1 });
+    const sessions = await Session.find(filter).sort({ date: -1, startedAt: -1 }).lean();
     res.status(200).json(sessions);
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });
@@ -71,15 +71,15 @@ sessionsRouter.post('/sessions', requireAuth, async (req, res) => {
 sessionsRouter.get('/sessions/:id', requireAuth, async (req, res) => {
   try {
     const id = getParam(req.params['id']);
-    const session = await Session.findById(id);
+    const session = await Session.findById(id).lean();
     if (!session) {
       res.status(404).json({ error: 'Session not found' });
       return;
     }
 
-    const sets = await SetLog.find({ sessionId: session._id }).sort({ exercise: 1, setIndex: 1 });
+    const sets = await SetLog.find({ sessionId: session._id }).sort({ exercise: 1, setIndex: 1 }).lean();
     res.status(200).json({
-      ...session.toObject(),
+      ...session,
       sets,
     });
   } catch (err) {

@@ -1,5 +1,26 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <rect width="64" height="64" rx="16" fill="#0f172a"/>
-  <text x="32" y="46" font-size="36" text-anchor="middle" font-family="system-ui, sans-serif">💪</text>
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FDE68A"/>
+      <stop offset="50%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#D97706"/>
+    </linearGradient>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E293B"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#bg)"/>
+  <rect x="0.5" y="0.5" width="63" height="63" rx="15.5" stroke="#334155" stroke-width="1"/>
+  <!-- Dumbbell Handle -->
+  <rect x="18" y="29.5" width="28" height="5" rx="2.5" fill="url(#gold)"/>
+  <!-- Left Weight Plates -->
+  <rect x="13" y="21" width="5" height="22" rx="2" fill="url(#gold)"/>
+  <rect x="7" y="25" width="5" height="14" rx="1.5" fill="url(#gold)"/>
+  <!-- Right Weight Plates -->
+  <rect x="46" y="21" width="5" height="22" rx="2" fill="url(#gold)"/>
+  <rect x="52" y="25" width="5" height="14" rx="1.5" fill="url(#gold)"/>
+  <!-- Collars -->
+  <rect x="19" y="27" width="2" height="10" rx="1" fill="#FEF3C7"/>
+  <rect x="43" y="27" width="2" height="10" rx="1" fill="#FEF3C7"/>
 </svg>
-

@@ -24,7 +24,7 @@ const updatePlanDaySchema = z.object({
 // GET /plan — all 7 plan days
 planRouter.get('/plan', requireAuth, async (_req, res) => {
   try {
-    const days = await PlanDay.find().sort({ key: 1 });
+    const days = await PlanDay.find().sort({ key: 1 }).lean();
     res.status(200).json(days);
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });

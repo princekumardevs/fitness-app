@@ -66,6 +66,18 @@ export const api = {
   // Plan
   getPlan: () => request<IPlanDay[]>('/plan'),
 
+  // Consolidated Today endpoint
+  getToday: (date?: string) =>
+    request<{
+      date: string;
+      planKey: string;
+      planDays: IPlanDay[];
+      todaySessions: ISession[];
+      lastFinishedSession: ISession | null;
+      activeSession: (ISession & { sets: ISetLog[] }) | null;
+      suggestions: Record<string, ProgressionSuggestion>;
+    }>(`/today${date ? `?date=${encodeURIComponent(date)}` : ''}`),
+
   // Sessions
   getSessions: (from?: string, to?: string) => {
     const params = new URLSearchParams();

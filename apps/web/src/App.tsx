@@ -12,16 +12,26 @@ import {
 } from '@fitness-app/shared';
 import { api, ApiError } from './api/client.ts';
 import { TodayView } from './components/TodayView.tsx';
-import { SessionLogger } from './components/SessionLogger.tsx';
-import { VolumeView } from './components/VolumeView.tsx';
-import { ProgressView } from './components/ProgressView.tsx';
 import { RestTimer } from './components/RestTimer.tsx';
-import { DailyView } from './components/DailyView.tsx';
 import { SyncStatusBadge } from './components/SyncStatusBadge.tsx';
 import { TabBar, CardSkeleton } from './components/ui/index.ts';
 import { db } from './db/index.ts';
 import { enqueueOperation } from './db/syncManager.ts';
 import { usePWAInstall } from './hooks/usePWAInstall.ts';
+
+// Lazy-load secondary views to keep initial bundle tiny and fast
+const SessionLogger = React.lazy(() =>
+  import('./components/SessionLogger.tsx').then((m) => ({ default: m.SessionLogger })),
+);
+const VolumeView = React.lazy(() =>
+  import('./components/VolumeView.tsx').then((m) => ({ default: m.VolumeView })),
+);
+const ProgressView = React.lazy(() =>
+  import('./components/ProgressView.tsx').then((m) => ({ default: m.ProgressView })),
+);
+const DailyView = React.lazy(() =>
+  import('./components/DailyView.tsx').then((m) => ({ default: m.DailyView })),
+);
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -99,10 +109,36 @@ function MainApp() {
     }
   }, [ongoingTodaySession, activeSessionId, view]);
 
-  // Fetch active session with sets
+  // Fetch active session with sets (stale-while-revalidate via IndexedDB)
   const { data: activeSessionData } = useQuery({
     queryKey: ['session', activeSessionId],
-    queryFn: () => api.getSession(activeSessionId!),
+    queryFn: async () => {
+      try {
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          const cached = await db.cachedSessions.get(activeSessionId!);
+          if (cached) return cached as unknown as ISession & { sets: ISetLog[] };
+        }
+        const session = await api.getSession(activeSessionId!);
+        if (session && session._id) {
+          await db.cachedSessions.put({
+            clientId: session._id,
+            id: session._id,
+            date: session.date,
+            planDayKey: session.planDayKey,
+            startedAt: session.startedAt,
+            finishedAt: session.finishedAt,
+            fatigue: session.fatigue,
+            notes: session.notes,
+            updatedAt: new Date().toISOString(),
+          });
+        }
+        return session;
+      } catch {
+        const cached = await db.cachedSessions.get(activeSessionId!);
+        if (cached) return cached as unknown as ISession & { sets: ISetLog[] };
+        throw new Error('Failed to load session');
+      }
+    },
     enabled: Boolean(activeSessionId && view === 'session'),
   });
 
@@ -295,7 +331,36 @@ function MainApp() {
       }
       return null;
     },
-    onSuccess: () => {
+    onMutate: async (newSet) => {
+      await qc.cancelQueries({ queryKey: ['session', activeSessionId] });
+      const previous = qc.getQueryData<ISession & { sets: ISetLog[] }>(['session', activeSessionId]);
+      if (previous) {
+        const optimisticSet: ISetLog = {
+          _id: `temp-${Date.now()}`,
+          sessionId: activeSessionId!,
+          exercise: newSet.exerciseSlug,
+          setIndex: newSet.setIndex,
+          load: newSet.load,
+          loadUnit: 'perHand',
+          reps: newSet.reps,
+          rir: newSet.rir ?? 2,
+          isWarmup: newSet.isWarmup ?? false,
+          clientId: `client-${Date.now()}`,
+          updatedAt: new Date().toISOString(),
+        };
+        qc.setQueryData(['session', activeSessionId], {
+          ...previous,
+          sets: [...(previous.sets ?? []), optimisticSet],
+        });
+      }
+      return { previous };
+    },
+    onError: (_err, _vars, context) => {
+      if (context?.previous) {
+        qc.setQueryData(['session', activeSessionId], context.previous);
+      }
+    },
+    onSettled: () => {
       qc.invalidateQueries({ queryKey: ['session', activeSessionId] });
     },
   });
@@ -303,7 +368,23 @@ function MainApp() {
   const updateSetMutation = useMutation({
     mutationFn: ({ setId, updated }: { setId: string; updated: Partial<ISetLog> }) =>
       api.updateSet(setId, updated),
-    onSuccess: () => {
+    onMutate: async ({ setId, updated }) => {
+      await qc.cancelQueries({ queryKey: ['session', activeSessionId] });
+      const previous = qc.getQueryData<ISession & { sets: ISetLog[] }>(['session', activeSessionId]);
+      if (previous && previous.sets) {
+        qc.setQueryData(['session', activeSessionId], {
+          ...previous,
+          sets: previous.sets.map((s) => (s._id === setId ? { ...s, ...updated } : s)),
+        });
+      }
+      return { previous };
+    },
+    onError: (_err, _vars, context) => {
+      if (context?.previous) {
+        qc.setQueryData(['session', activeSessionId], context.previous);
+      }
+    },
+    onSettled: () => {
       qc.invalidateQueries({ queryKey: ['session', activeSessionId] });
     },
   });
@@ -494,36 +575,42 @@ function MainApp() {
           <CardSkeleton className="h-72" />
         </div>
       ) : mainTab === 'volume' ? (
-        <VolumeView
-          summary={volumeSummary}
-          selectedWeek={selectedVolumeWeek}
-          onPrevWeek={handlePrevVolumeWeek}
-          onNextWeek={handleNextVolumeWeek}
-          onCurrentWeek={handleCurrentVolumeWeek}
-          isLoading={isVolumeLoading}
-        />
+        <React.Suspense fallback={<div className="max-w-xl mx-auto space-y-4 pt-4"><CardSkeleton className="h-48" /><CardSkeleton className="h-64" /></div>}>
+          <VolumeView
+            summary={volumeSummary}
+            selectedWeek={selectedVolumeWeek}
+            onPrevWeek={handlePrevVolumeWeek}
+            onNextWeek={handleNextVolumeWeek}
+            onCurrentWeek={handleCurrentVolumeWeek}
+            isLoading={isVolumeLoading}
+          />
+        </React.Suspense>
       ) : mainTab === 'progress' ? (
-        <ProgressView
-          deload={deloadRecommendation}
-          liftProgress={liftProgress}
-          selectedExercise={selectedProgressLift}
-          onSelectExercise={setSelectedProgressLift}
-          isLoading={isLiftLoading}
-        />
+        <React.Suspense fallback={<div className="max-w-xl mx-auto space-y-4 pt-4"><CardSkeleton className="h-48" /><CardSkeleton className="h-64" /></div>}>
+          <ProgressView
+            deload={deloadRecommendation}
+            liftProgress={liftProgress}
+            selectedExercise={selectedProgressLift}
+            onSelectExercise={setSelectedProgressLift}
+            isLoading={isLiftLoading}
+          />
+        </React.Suspense>
       ) : mainTab === 'daily' ? (
-        <DailyView
-          selectedDate={selectedDailyDate}
-          onSelectDate={setSelectedDailyDate}
-          dailyLog={currentDailyLog}
-          onSaveDailyLog={(data) => saveDailyMutation.mutate(data)}
-          isSaving={saveDailyMutation.isPending}
-          weightPoints={weightInsights.points}
-          latestWeightInfo={weightInsights.latest}
-          currentMeasurement={currentMeasurement}
-          measurementHistory={measurements}
-          onSaveMeasurement={(data) => saveMeasurementMutation.mutate(data)}
-          isSavingMeasurement={saveMeasurementMutation.isPending}
-        />
+        <React.Suspense fallback={<div className="max-w-xl mx-auto space-y-4 pt-4"><CardSkeleton className="h-48" /><CardSkeleton className="h-64" /></div>}>
+          <DailyView
+            selectedDate={selectedDailyDate}
+            onSelectDate={setSelectedDailyDate}
+            dailyLog={currentDailyLog}
+            onSaveDailyLog={(data) => saveDailyMutation.mutate(data)}
+            isSaving={saveDailyMutation.isPending}
+            weightPoints={weightInsights.points}
+            latestWeightInfo={weightInsights.latest}
+            currentMeasurement={currentMeasurement}
+            measurementHistory={measurements}
+            onSaveMeasurement={(data) => saveMeasurementMutation.mutate(data)}
+            isSavingMeasurement={saveMeasurementMutation.isPending}
+          />
+        </React.Suspense>
       ) : view === 'today' ? (
         <TodayView
           dateStr={todayDate}
@@ -539,57 +626,59 @@ function MainApp() {
       ) : (
         currentPlanDay &&
         activeSessionData && (
-          <SessionLogger
-            session={activeSessionData}
-            planDay={currentPlanDay}
-            sets={activeSessionData.sets}
-            lastSetsByExercise={{}}
-            onAddSet={(exerciseSlug) => {
-              const exerciseSets = activeSessionData.sets.filter((s) => s.exercise === exerciseSlug);
-              const lastSet = exerciseSets[exerciseSets.length - 1];
-              const progression = qc.getQueryData<ProgressionSuggestion>(['progression', exerciseSlug]);
-              const defaultLoad = lastSet?.load ?? progression?.suggestedLoad ?? 10;
-              const defaultReps = lastSet?.reps ?? progression?.suggestedRepsMin ?? 12;
-              addSetMutation.mutate({
-                exerciseSlug,
-                load: defaultLoad,
-                reps: defaultReps,
-                setIndex: exerciseSets.length + 1,
-              });
-            }}
-            onAddParsedSets={(parsedSets) => {
-              parsedSets.forEach((ps, idx) => {
-                const exerciseSets = (activeSessionData.sets ?? []).filter(
-                  (s) => s.exercise === ps.exerciseSlug,
-                );
+          <React.Suspense fallback={<div className="max-w-xl mx-auto space-y-4 pt-4"><CardSkeleton className="h-48" /><CardSkeleton className="h-64" /></div>}>
+            <SessionLogger
+              session={activeSessionData}
+              planDay={currentPlanDay}
+              sets={activeSessionData.sets}
+              lastSetsByExercise={{}}
+              onAddSet={(exerciseSlug) => {
+                const exerciseSets = activeSessionData.sets.filter((s) => s.exercise === exerciseSlug);
+                const lastSet = exerciseSets[exerciseSets.length - 1];
+                const progression = qc.getQueryData<ProgressionSuggestion>(['progression', exerciseSlug]);
+                const defaultLoad = lastSet?.load ?? progression?.suggestedLoad ?? 10;
+                const defaultReps = lastSet?.reps ?? progression?.suggestedRepsMin ?? 12;
                 addSetMutation.mutate({
-                  exerciseSlug: ps.exerciseSlug,
-                  load: ps.load,
-                  reps: ps.reps,
-                  rir: ps.rir ?? 2,
-                  isWarmup: ps.isWarmup ?? false,
-                  setIndex: exerciseSets.length + 1 + idx,
+                  exerciseSlug,
+                  load: defaultLoad,
+                  reps: defaultReps,
+                  setIndex: exerciseSets.length + 1,
                 });
-              });
-            }}
-            onUpdateSet={(clientId, updated) => {
-              const target = activeSessionData.sets.find((s) => s.clientId === clientId);
-              if (target?._id) {
-                updateSetMutation.mutate({ setId: target._id, updated });
+              }}
+              onAddParsedSets={(parsedSets) => {
+                parsedSets.forEach((ps, idx) => {
+                  const exerciseSets = (activeSessionData.sets ?? []).filter(
+                    (s) => s.exercise === ps.exerciseSlug,
+                  );
+                  addSetMutation.mutate({
+                    exerciseSlug: ps.exerciseSlug,
+                    load: ps.load,
+                    reps: ps.reps,
+                    rir: ps.rir ?? 2,
+                    isWarmup: ps.isWarmup ?? false,
+                    setIndex: exerciseSets.length + 1 + idx,
+                  });
+                });
+              }}
+              onUpdateSet={(clientId, updated) => {
+                const target = activeSessionData.sets.find((s) => s.clientId === clientId);
+                if (target?._id) {
+                  updateSetMutation.mutate({ setId: target._id, updated });
+                }
+              }}
+              onDeleteSet={(clientId) => {
+                const target = activeSessionData.sets.find((s) => s.clientId === clientId);
+                if (target?._id) {
+                  deleteSetMutation.mutate(target._id);
+                }
+              }}
+              onFinishSession={(fatigue, notes) =>
+                finishSessionMutation.mutate({ fatigue, notes })
               }
-            }}
-            onDeleteSet={(clientId) => {
-              const target = activeSessionData.sets.find((s) => s.clientId === clientId);
-              if (target?._id) {
-                deleteSetMutation.mutate(target._id);
-              }
-            }}
-            onFinishSession={(fatigue, notes) =>
-              finishSessionMutation.mutate({ fatigue, notes })
-            }
-            onBackToToday={() => setView('today')}
-            onTriggerTimer={(sec) => setRestSeconds(sec)}
-          />
+              onBackToToday={() => setView('today')}
+              onTriggerTimer={(sec) => setRestSeconds(sec)}
+            />
+          </React.Suspense>
         )
       )}
 

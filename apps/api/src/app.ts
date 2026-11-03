@@ -2,6 +2,7 @@ import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import express from 'express';
+import compression from 'compression';
 import helmet from 'helmet';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
@@ -9,6 +10,7 @@ import rateLimit from 'express-rate-limit';
 import { healthRouter } from './routes/health.js';
 import { authRouter } from './routes/auth.js';
 import { planRouter } from './routes/plan.js';
+import { todayRouter } from './routes/today.js';
 import { sessionsRouter } from './routes/sessions.js';
 import { setsRouter } from './routes/sets.js';
 import { dailyRouter } from './routes/daily.js';
@@ -19,6 +21,9 @@ import { measurementsRouter } from './routes/measurements.js';
 import { exportRouter } from './routes/export.js';
 
 export const app = express();
+
+// Gzip / Brotli compression for high performance responses
+app.use(compression());
 
 // Security headers
 app.use(helmet());
@@ -54,6 +59,7 @@ app.use('/api/v1/auth/login', authLimiter);
 app.use('/api/v1', healthRouter);
 app.use('/api/v1', authRouter);
 app.use('/api/v1', planRouter);
+app.use('/api/v1', todayRouter);
 app.use('/api/v1', sessionsRouter);
 app.use('/api/v1', setsRouter);
 app.use('/api/v1', dailyRouter);

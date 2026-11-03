@@ -25,5 +25,8 @@ const SessionSchema = new Schema<ISession>(
   { timestamps: true },
 );
 
+SessionSchema.index({ date: -1, startedAt: -1 });
+SessionSchema.index({ planDayKey: 1, date: -1 });
+
 export const Session = model<ISession>('Session', SessionSchema);
 

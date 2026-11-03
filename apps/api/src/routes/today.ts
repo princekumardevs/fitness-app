@@ -1,0 +1,105 @@
+import { Router } from 'express';
+import { requireAuth } from '../middleware/auth.js';
+import { PlanDay } from '../models/PlanDay.js';
+import { Session } from '../models/Session.js';
+import { SetLog } from '../models/SetLog.js';
+import { Exercise } from '../models/Exercise.js';
+import { suggestNext, getTodayDateIST, getDayKeyFromDate, type ProgressionSuggestion } from '@fitness-app/shared';
+
+export const todayRouter = Router();
+
+// GET /today?date=YYYY-MM-DD
+// High-performance consolidated endpoint: fetches plan, today's sessions, active session, and progression suggestions in a single round-trip
+todayRouter.get('/today', requireAuth, async (req, res) => {
+  try {
+    const dateQuery = typeof req.query['date'] === 'string' ? req.query['date'] : getTodayDateIST();
+    const planKey = getDayKeyFromDate(dateQuery);
+
+    // Parallel fetch: plan days, today's sessions, and latest finished session
+    const [planDays, todaySessions, lastFinishedSession] = await Promise.all([
+      PlanDay.find().sort({ key: 1 }).lean(),
+      Session.find({ date: dateQuery }).sort({ startedAt: -1 }).lean(),
+      Session.findOne({ finishedAt: { $exists: true, $ne: null } }).sort({ date: -1, finishedAt: -1 }).lean(),
+    ]);
+
+    // Active session details
+    const ongoingSession = todaySessions.find((s) => !s.finishedAt);
+    let activeSessionWithSets = null;
+
+    if (ongoingSession) {
+      const sets = await SetLog.find({ sessionId: ongoingSession._id })
+        .sort({ exercise: 1, setIndex: 1 })
+        .lean();
+      activeSessionWithSets = {
+        ...ongoingSession,
+        sets,
+      };
+    }
+
+    // Determine target day items to pre-compute progression suggestions
+    const currentDayKey = ongoingSession?.planDayKey ?? planKey;
+    const currentDay = planDays.find((d) => d.key === currentDayKey);
+    const exerciseItems = currentDay?.items ?? [];
+
+    const suggestions: Record<string, ProgressionSuggestion> = {};
+
+    if (exerciseItems.length > 0) {
+      const exerciseSlugs = exerciseItems.map((item) => item.exercise);
+      const exercises = await Exercise.find({ slug: { $in: exerciseSlugs } }).lean();
+      const exerciseMap = new Map(exercises.map((e) => [e.slug, e]));
+
+      await Promise.all(
+        exerciseItems.map(async (item) => {
+          const exDoc = exerciseMap.get(item.exercise);
+          if (!exDoc) return;
+
+          const lastSet = await SetLog.findOne({ exercise: item.exercise }).sort({ _id: -1 }).lean();
+          let lastSessionSets: Array<{ load?: number; reps?: number; rir?: number; isWarmup?: boolean }> = [];
+
+          if (lastSet) {
+            const allSets = await SetLog.find({
+              sessionId: lastSet.sessionId,
+              exercise: item.exercise,
+            })
+              .sort({ setIndex: 1 })
+              .lean();
+
+            lastSessionSets = allSets.map((s) => ({
+              load: s.load,
+              reps: s.reps,
+              rir: s.rir,
+              isWarmup: s.isWarmup,
+            }));
+          }
+
+          const suggestion = suggestNext({
+            exercise: {
+              slug: exDoc.slug,
+              name: exDoc.name,
+              type: exDoc.type,
+              increment: exDoc.increment || 2.5,
+            },
+            targetSets: item.sets,
+            targetRepMin: item.repMin,
+            targetRepMax: item.repMax,
+            lastSessionSets,
+          });
+
+          suggestions[item.exercise] = suggestion;
+        }),
+      );
+    }
+
+    res.status(200).json({
+      date: dateQuery,
+      planKey: currentDayKey,
+      planDays,
+      todaySessions,
+      lastFinishedSession,
+      activeSession: activeSessionWithSets,
+      suggestions,
+    });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});

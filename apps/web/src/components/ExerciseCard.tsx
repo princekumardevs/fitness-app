@@ -18,7 +18,7 @@ interface ExerciseCardProps {
   onSetLogged?: () => void;
 }
 
-export const ExerciseCard: React.FC<ExerciseCardProps> = ({
+const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
   exerciseSlug,
   targetSets,
   targetRepMin,
@@ -132,3 +132,6 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
     </article>
   );
 };
+
+ExerciseCardComponent.displayName = 'ExerciseCard';
+export const ExerciseCard = React.memo(ExerciseCardComponent);

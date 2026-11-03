@@ -31,6 +31,7 @@ const SetLogSchema = new Schema<ISetLog>(
 
 // Compound index for querying sets by session and exercise
 SetLogSchema.index({ sessionId: 1, exercise: 1, setIndex: 1 });
+SetLogSchema.index({ exercise: 1, updatedAt: -1 });
 
 export const SetLog = model<ISetLog>('SetLog', SetLogSchema);
 
