@@ -1,6 +1,7 @@
 import React from 'react';
 import type { IPlanDay, PlanDayKey } from '@fitness-app/shared';
 import { formatDisplayDate } from '@fitness-app/shared';
+import { Card, Button } from './ui/index.ts';
 
 const ALL_PLAN_KEYS: PlanDayKey[] = ['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7'];
 
@@ -33,17 +34,30 @@ export const TodayView: React.FC<TodayViewProps> = ({
   const isRest = currentPlan.kind === 'rest';
 
   return (
-    <div className="flex flex-col gap-6 w-full max-w-md mx-auto pb-12">
+    <div className="flex flex-col gap-6 w-full max-w-xl mx-auto pb-24 animate-in fade-in duration-150">
       {/* Date & Title Header */}
       <header className="flex flex-col gap-1">
-        <span className="text-sm font-semibold tracking-wide text-indigo-400 uppercase">
-          {formatDisplayDate(dateStr)}
-        </span>
-        <h1 className="text-2xl font-black text-slate-100">Today&apos;s Training</h1>
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-bold tracking-wider text-amber-400/90 uppercase font-mono">
+            {formatDisplayDate(dateStr)}
+          </span>
+          {activeSessionId && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/10 border border-amber-500/30 text-amber-300">
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+              In Progress
+            </span>
+          )}
+        </div>
+        <h1 className="text-2xl md:text-3xl font-black text-slate-100 tracking-tight">
+          Today&apos;s Training
+        </h1>
       </header>
 
       {/* Day Selector (D1–D7) */}
-      <nav aria-label="Plan day selector" className="flex items-center justify-between gap-1 bg-slate-800/80 p-1.5 rounded-xl border border-slate-700/60">
+      <nav
+        aria-label="Plan day selector"
+        className="flex items-center justify-between gap-1 bg-slate-900/90 p-1.5 rounded-2xl border border-slate-800 shadow-inner"
+      >
         {ALL_PLAN_KEYS.map((key) => {
           const isSelected = key === selectedKey;
           return (
@@ -51,12 +65,11 @@ export const TodayView: React.FC<TodayViewProps> = ({
               key={key}
               type="button"
               onClick={() => onSelectKey(key)}
-              className={`flex-1 py-2 text-xs font-bold rounded-lg transition-colors min-h-[44px] flex items-center justify-center ${
-                isSelected
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-700/50'
-              }`}
               aria-pressed={isSelected}
+              className={`flex-1 min-h-[44px] py-2 px-1 text-xs font-bold rounded-xl transition-all duration-150 flex items-center justify-center select-none ${isSelected
+                  ? 'bg-amber-500 text-slate-950 font-black shadow-md shadow-amber-500/20 scale-[1.02]'
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 active:scale-95'
+                }`}
             >
               {key}
             </button>
@@ -66,41 +79,47 @@ export const TodayView: React.FC<TodayViewProps> = ({
 
       {/* Main Card */}
       {isRest ? (
-        <section className="bg-slate-800/70 border border-slate-700/60 rounded-2xl p-6 flex flex-col items-center text-center gap-4">
-          <div className="w-16 h-16 rounded-full bg-indigo-950/60 border border-indigo-500/30 flex items-center justify-center text-2xl">
+        <Card className="p-8 flex flex-col items-center text-center gap-5 border-slate-800/80 bg-slate-900/60">
+          <div className="w-20 h-20 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-3xl shadow-inner">
             🛌
           </div>
-          <div className="flex flex-col gap-1">
-            <h2 className="text-xl font-bold text-slate-100">Rest Day</h2>
-            <p className="text-sm text-slate-400">
-              Recovery is where muscle builds. Eat your protein, stay hydrated, and get quality sleep.
+          <div className="flex flex-col gap-1.5 max-w-sm">
+            <h2 className="text-xl font-black text-slate-100">Rest &amp; Recover</h2>
+            <p className="text-sm text-slate-400 leading-relaxed">
+              Muscles grow during recovery. Hit your protein target, stay hydrated, and get quality sleep tonight.
             </p>
           </div>
+
           {onNavigateToDaily && (
-            <button
-              type="button"
+            <Button
+              variant="primary"
+              size="lg"
               onClick={onNavigateToDaily}
-              className="w-full min-h-[48px] py-3 px-4 bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white font-bold rounded-xl transition shadow-lg shadow-indigo-600/30 flex items-center justify-center gap-2 mt-1"
+              className="w-full mt-2"
             >
               <span>Log Weight &amp; Daily Metrics</span>
               <span aria-hidden="true">→</span>
-            </button>
+            </Button>
           )}
-          <p className="text-xs text-slate-500 mt-1">
-            Need to make up a session? Tap any day above (D1–D6) to train today.
+
+          <p className="text-xs text-slate-500">
+            Need to catch up? Tap any day above (D1–D6) to train today.
           </p>
-        </section>
+        </Card>
       ) : (
-        <section className="bg-slate-800/70 border border-slate-700/60 rounded-2xl p-5 flex flex-col gap-5">
-          <div className="flex items-center justify-between">
-            <div>
-              <span className="text-xs font-bold text-indigo-400 uppercase tracking-wider">
+        <Card className="p-5 md:p-6 flex flex-col gap-5 border-slate-800/80 bg-slate-900/60">
+          {/* Card Title & Exercises Counter */}
+          <div className="flex items-center justify-between pb-4 border-b border-slate-800/80">
+            <div className="flex flex-col">
+              <span className="text-xs font-black text-amber-400 uppercase tracking-widest font-mono">
                 {currentPlan.key}
               </span>
-              <h2 className="text-xl font-bold text-slate-100">{currentPlan.name}</h2>
+              <h2 className="text-xl md:text-2xl font-black text-slate-100 tracking-tight">
+                {currentPlan.name}
+              </h2>
             </div>
-            <span className="text-xs px-2.5 py-1 rounded-full bg-slate-700 text-slate-300 font-semibold">
-              {currentPlan.items.length} exercises
+            <span className="text-xs px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700/60 text-slate-300 font-semibold font-mono tabular-nums">
+              <span className="tabular-nums">{currentPlan.items.length}</span> exercises
             </span>
           </div>
 
@@ -109,31 +128,47 @@ export const TodayView: React.FC<TodayViewProps> = ({
             {currentPlan.items.map((item, idx) => (
               <div
                 key={`${item.exercise}-${idx}`}
-                className="flex items-center justify-between py-2 px-3 rounded-lg bg-slate-900/60 border border-slate-800 text-sm"
+                className="flex items-center justify-between py-3 px-3.5 rounded-xl bg-slate-950/50 border border-slate-800/80 transition-colors hover:border-slate-700/80"
               >
-                <div className="flex flex-col">
-                  <span className="font-medium text-slate-200 capitalize">
-                    {item.exercise.replace(/-/g, ' ')}
-                  </span>
-                  {item.notes && <span className="text-xs text-slate-500">{item.notes}</span>}
+                <div className="flex flex-col gap-0.5">
+                  <div className="flex items-center gap-2">
+                    <span className="w-5 h-5 rounded-md bg-slate-800 border border-slate-700/70 text-[10px] font-mono font-bold text-slate-400 flex items-center justify-center tabular-nums">
+                      {idx + 1}
+                    </span>
+                    <span className="text-sm font-bold text-slate-200 capitalize">
+                      {item.exercise.replace(/-/g, ' ')}
+                    </span>
+                  </div>
+                  {item.notes && (
+                    <span className="text-[11px] text-slate-400 pl-7">{item.notes}</span>
+                  )}
                 </div>
-                <span className="text-xs font-semibold text-slate-400">
-                  {item.sets} × {item.repMin}–{item.repMax}
-                </span>
+
+                <div className="flex flex-col items-end gap-0.5 font-mono">
+                  <span className="text-xs font-bold text-slate-300 tabular-nums">
+                    {item.sets} <span className="text-slate-500 font-normal">×</span> {item.repMin}–{item.repMax}
+                  </span>
+                  {item.restSec && (
+                    <span className="text-[10px] text-slate-500 tabular-nums">
+                      {item.restSec}s rest
+                    </span>
+                  )}
+                </div>
               </div>
             ))}
           </div>
 
-          {/* Action button */}
-          <button
-            type="button"
+          {/* Action Button */}
+          <Button
+            variant="primary"
+            size="lg"
             onClick={() => onStartSession(currentPlan.key)}
-            className="w-full min-h-[48px] py-3.5 px-4 bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white font-bold rounded-xl transition shadow-lg shadow-indigo-600/30 flex items-center justify-center gap-2"
+            className="w-full mt-2 font-black text-base shadow-lg shadow-amber-500/20"
           >
             <span>{activeSessionId ? 'Resume Workout' : 'Start Workout'}</span>
             <span aria-hidden="true">→</span>
-          </button>
-        </section>
+          </Button>
+        </Card>
       )}
     </div>
   );

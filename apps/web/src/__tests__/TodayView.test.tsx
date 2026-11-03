@@ -66,6 +66,6 @@ describe('TodayView', () => {
       />,
     );
 
-    expect(screen.getByText(/Rest Day/i)).toBeTruthy();
+    expect(screen.getByText(/Rest & Recover/i)).toBeTruthy();
   });
 });

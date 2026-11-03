@@ -90,7 +90,7 @@ export const RestTimer: React.FC<RestTimerProps> = ({ seconds, onDismiss }) => {
   return (
     <aside
       aria-label="Rest timer"
-      className="fixed bottom-4 inset-x-3 max-w-sm mx-auto z-40 bg-slate-900/95 backdrop-blur-md border border-amber-500/30 rounded-2xl p-3 shadow-2xl shadow-black/80 flex flex-col gap-2 transition-all duration-150 animate-fadeIn"
+      className="fixed bottom-20 inset-x-3 max-w-sm mx-auto z-40 bg-slate-900/95 backdrop-blur-md border border-amber-500/30 rounded-2xl p-3 shadow-2xl shadow-black/80 flex flex-col gap-2 transition-all duration-150 animate-fadeIn"
     >
       <div className="flex items-center justify-between px-1">
         <div className="flex items-center gap-2">

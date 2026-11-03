@@ -18,6 +18,7 @@ import { ProgressView } from './components/ProgressView.tsx';
 import { RestTimer } from './components/RestTimer.tsx';
 import { DailyView } from './components/DailyView.tsx';
 import { SyncStatusBadge } from './components/SyncStatusBadge.tsx';
+import { TabBar, CardSkeleton } from './components/ui/index.ts';
 import { db } from './db/index.ts';
 import { enqueueOperation } from './db/syncManager.ts';
 import { usePWAInstall } from './hooks/usePWAInstall.ts';
@@ -440,7 +441,7 @@ function MainApp() {
   );
 
   return (
-    <main className="min-h-screen bg-slate-900 text-slate-100 px-4 py-5">
+    <main className="min-h-screen bg-slate-900 text-slate-100 px-4 py-5 pb-28">
       {/* Top App Header & Branding */}
       <div className="max-w-md mx-auto mb-3 flex items-center justify-between border-b border-slate-800/80 pb-3">
         <div className="flex items-center gap-2">
@@ -451,8 +452,8 @@ function MainApp() {
         </div>
         <div className="flex items-center gap-3">
           <SyncStatusBadge />
-          {view === 'session' && mainTab === 'training' && (
-            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-950/70 border border-emerald-500/30 text-emerald-300">
+          {view === 'session' && (
+            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300">
               Live Session
             </span>
           )}
@@ -461,17 +462,17 @@ function MainApp() {
 
       {/* PWA Install Prompt */}
       {canInstall && (
-        <div className="max-w-md mx-auto mb-4 flex items-center justify-between bg-indigo-900/60 border border-indigo-700/60 rounded-xl px-4 py-3 gap-3">
+        <div className="max-w-md mx-auto mb-4 flex items-center justify-between bg-amber-500/10 border border-amber-500/30 rounded-2xl px-4 py-3 gap-3">
           <div className="flex items-center gap-2 flex-1 min-w-0">
             <span className="text-lg" aria-hidden="true">📲</span>
-            <p className="text-xs text-indigo-200 font-medium leading-snug">
+            <p className="text-xs text-amber-200 font-medium leading-snug">
               Install FitTrack as an app for offline access
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <button
               onClick={() => void install()}
-              className="text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-500 px-3 py-1.5 rounded-lg transition min-h-[36px]"
+              className="text-xs font-bold text-slate-950 bg-amber-500 hover:bg-amber-400 px-3 py-1.5 rounded-xl transition min-h-[36px]"
             >
               Install
             </button>
@@ -486,59 +487,10 @@ function MainApp() {
         </div>
       )}
 
-      {/* Main Mode Toggle: Training | Volume | Progress | Weight & Habits */}
-      {view !== 'session' && (
-        <nav aria-label="Main tabs" className="max-w-md mx-auto mb-5 flex p-1 bg-slate-800/90 rounded-xl border border-slate-700/80">
-          <button
-            type="button"
-            onClick={() => setMainTab('training')}
-            className={`flex-1 py-2 text-xs font-bold rounded-lg transition min-h-[44px] flex items-center justify-center ${
-              mainTab === 'training'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            Workout
-          </button>
-          <button
-            type="button"
-            onClick={() => setMainTab('volume')}
-            className={`flex-1 py-2 text-xs font-bold rounded-lg transition min-h-[44px] flex items-center justify-center ${
-              mainTab === 'volume'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            Volume
-          </button>
-          <button
-            type="button"
-            onClick={() => setMainTab('progress')}
-            className={`flex-1 py-2 text-xs font-bold rounded-lg transition min-h-[44px] flex items-center justify-center ${
-              mainTab === 'progress'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            Progress
-          </button>
-          <button
-            type="button"
-            onClick={() => setMainTab('daily')}
-            className={`flex-1 py-2 text-xs font-bold rounded-lg transition min-h-[44px] flex items-center justify-center ${
-              mainTab === 'daily'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            Weight &amp; Habits
-          </button>
-        </nav>
-      )}
-
       {isPlanLoading ? (
-        <div className="flex items-center justify-center py-20 text-slate-400 text-sm">
-          Loading workout plan...
+        <div className="max-w-xl mx-auto space-y-4 pt-4">
+          <CardSkeleton className="h-24" />
+          <CardSkeleton className="h-72" />
         </div>
       ) : mainTab === 'volume' ? (
         <VolumeView
@@ -644,6 +596,45 @@ function MainApp() {
       {restSeconds !== null && (
         <RestTimer seconds={restSeconds} onDismiss={() => setRestSeconds(null)} />
       )}
+
+      {/* Bottom Tab Bar */}
+      <TabBar
+        activeTab={
+          view === 'session'
+            ? 'training'
+            : mainTab === 'volume'
+            ? 'more'
+            : mainTab === 'progress'
+            ? 'progress'
+            : mainTab === 'daily'
+            ? 'daily'
+            : 'today'
+        }
+        onSelectTab={(tab) => {
+          if (tab === 'today') {
+            setView('today');
+            setMainTab('training');
+          } else if (tab === 'training') {
+            if (activeSessionId) {
+              setView('session');
+              setMainTab('training');
+            } else {
+              setView('today');
+              setMainTab('training');
+            }
+          } else if (tab === 'progress') {
+            setView('today');
+            setMainTab('progress');
+          } else if (tab === 'daily') {
+            setView('today');
+            setMainTab('daily');
+          } else if (tab === 'more') {
+            setView('today');
+            setMainTab('volume');
+          }
+        }}
+        hasActiveSession={Boolean(activeSessionId && !activeSessionData?.finishedAt)}
+      />
     </main>
   );
 }
