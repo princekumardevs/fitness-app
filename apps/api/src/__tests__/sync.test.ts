@@ -224,7 +224,8 @@ describe('Sync API (POST /api/v1/sync)', () => {
     expect(res.body.results[0].status).toBe('applied');
 
     const set = await SetLog.findOne({ clientId: 'set-c1' });
-    expect(set).toBeNull();
+    expect(set?.deletedAt).toBeDefined();
+    const activeSet = await SetLog.findOne({ clientId: 'set-c1', deletedAt: { $exists: false } });
+    expect(activeSet).toBeNull();
   });
 });
-

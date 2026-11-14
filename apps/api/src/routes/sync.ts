@@ -59,16 +59,29 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
               existing.planDayKey = op.payload['planDayKey'];
             }
             if ('startedAt' in op.payload) {
-              existing.startedAt = op.payload['startedAt'] ? new Date(op.payload['startedAt'] as string) : undefined;
+              existing.startedAt = op.payload['startedAt']
+                ? new Date(op.payload['startedAt'] as string)
+                : undefined;
             }
             if ('finishedAt' in op.payload) {
-              existing.finishedAt = op.payload['finishedAt'] ? new Date(op.payload['finishedAt'] as string) : undefined;
+              existing.finishedAt = op.payload['finishedAt']
+                ? new Date(op.payload['finishedAt'] as string)
+                : undefined;
             }
             if ('notes' in op.payload) {
-              existing.notes = typeof op.payload['notes'] === 'string' ? op.payload['notes'] : undefined;
+              existing.notes =
+                typeof op.payload['notes'] === 'string' ? op.payload['notes'] : undefined;
             }
             if ('fatigue' in op.payload) {
-              existing.fatigue = typeof op.payload['fatigue'] === 'number' ? op.payload['fatigue'] : undefined;
+              existing.fatigue =
+                typeof op.payload['fatigue'] === 'number' ? op.payload['fatigue'] : undefined;
+            }
+            if ('deletedAt' in op.payload) {
+              if (op.payload['deletedAt'] == null) {
+                existing.deletedAt = undefined;
+              } else {
+                existing.deletedAt = new Date(op.payload['deletedAt'] as string);
+              }
             }
 
             existing.updatedAt = opDate;
@@ -78,8 +91,12 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
             const newSession = await Session.create({
               date: op.payload['date'],
               planDayKey: op.payload['planDayKey'],
-              startedAt: op.payload['startedAt'] ? new Date(op.payload['startedAt'] as string) : undefined,
-              finishedAt: op.payload['finishedAt'] ? new Date(op.payload['finishedAt'] as string) : undefined,
+              startedAt: op.payload['startedAt']
+                ? new Date(op.payload['startedAt'] as string)
+                : undefined,
+              finishedAt: op.payload['finishedAt']
+                ? new Date(op.payload['finishedAt'] as string)
+                : undefined,
               notes: op.payload['notes'] as string | undefined,
               fatigue: op.payload['fatigue'] as number | undefined,
               clientId: op.clientId,
@@ -91,8 +108,8 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
         } else if (op.action === 'delete') {
           const existing = await Session.findOne({ clientId: op.clientId });
           if (existing) {
-            await SetLog.deleteMany({ sessionId: existing._id });
-            await Session.deleteOne({ _id: existing._id });
+            await Session.updateOne({ _id: existing._id }, { $set: { deletedAt: opDate } });
+            await SetLog.updateMany({ sessionId: existing._id }, { $set: { deletedAt: opDate } });
           }
           results.push({ id: op.id, status: 'applied' });
         }
@@ -116,7 +133,11 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
           }
 
           if (!resolvedSessionId) {
-            results.push({ id: op.id, status: 'conflict', error: 'Could not resolve parent session for set' });
+            results.push({
+              id: op.id,
+              status: 'conflict',
+              error: 'Could not resolve parent session for set',
+            });
             continue;
           }
 
@@ -131,7 +152,8 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
             if ('exercise' in op.payload) existing.exercise = op.payload['exercise'] as string;
             if ('setIndex' in op.payload) existing.setIndex = op.payload['setIndex'] as number;
             if ('load' in op.payload) existing.load = op.payload['load'] as number | undefined;
-            if ('loadUnit' in op.payload) existing.loadUnit = (op.payload['loadUnit'] as 'perHand' | 'total') || 'perHand';
+            if ('loadUnit' in op.payload)
+              existing.loadUnit = (op.payload['loadUnit'] as 'perHand' | 'total') || 'perHand';
             if ('reps' in op.payload) existing.reps = op.payload['reps'] as number | undefined;
             if ('rir' in op.payload) existing.rir = op.payload['rir'] as number | undefined;
             if ('isWarmup' in op.payload) existing.isWarmup = Boolean(op.payload['isWarmup']);
@@ -155,7 +177,7 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
             results.push({ id: op.id, status: 'applied' });
           }
         } else if (op.action === 'delete') {
-          await SetLog.deleteOne({ clientId: op.clientId });
+          await SetLog.updateOne({ clientId: op.clientId }, { $set: { deletedAt: opDate } });
           results.push({ id: op.id, status: 'applied' });
         }
       } else if (op.entity === 'daily') {
@@ -173,11 +195,15 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
               continue;
             }
 
-            if ('weightKg' in op.payload) existing.weightKg = op.payload['weightKg'] as number | undefined;
+            if ('weightKg' in op.payload)
+              existing.weightKg = op.payload['weightKg'] as number | undefined;
             if ('steps' in op.payload) existing.steps = op.payload['steps'] as number | undefined;
-            if ('sleepHours' in op.payload) existing.sleepHours = op.payload['sleepHours'] as number | undefined;
-            if ('calories' in op.payload) existing.calories = op.payload['calories'] as number | undefined;
-            if ('proteinG' in op.payload) existing.proteinG = op.payload['proteinG'] as number | undefined;
+            if ('sleepHours' in op.payload)
+              existing.sleepHours = op.payload['sleepHours'] as number | undefined;
+            if ('calories' in op.payload)
+              existing.calories = op.payload['calories'] as number | undefined;
+            if ('proteinG' in op.payload)
+              existing.proteinG = op.payload['proteinG'] as number | undefined;
             if ('note' in op.payload) existing.note = op.payload['note'] as string | undefined;
 
             existing.updatedAt = opDate;
@@ -208,4 +234,3 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
 
   res.status(200).json({ results });
 });
-

@@ -7,33 +7,41 @@ import { Session } from '../models/Session.js';
 
 export const setsRouter = Router();
 
-const createSetSchema = z.object({
+// ─── Zod schemas ────────────────────────────────────────────────────────────
+
+export const createSetSchema = z.object({
   exercise: z.string().min(1, 'Exercise slug is required'),
   setIndex: z.number().int().min(1),
-  load: z.number().optional(),
+  load: z.number().min(0).max(200).optional(),
   loadUnit: z.enum(['perHand', 'total']).default('perHand'),
-  reps: z.number().int().min(0).optional(),
-  rir: z.number().min(0).max(3).optional(),
+  reps: z.number().int().min(1).max(100).optional(),
+  rir: z.number().min(0).max(5).optional(),
   isWarmup: z.boolean().default(false),
   clientId: z.string().min(1, 'clientId is required for idempotency'),
   updatedAt: z.string().datetime().or(z.date()).optional(),
 });
 
-const updateSetSchema = z.object({
+export const updateSetSchema = z.object({
   exercise: z.string().optional(),
   setIndex: z.number().int().min(1).optional(),
-  load: z.number().optional(),
+  load: z.number().min(0).max(200).optional(),
   loadUnit: z.enum(['perHand', 'total']).optional(),
-  reps: z.number().int().min(0).optional(),
-  rir: z.number().min(0).max(3).optional(),
+  reps: z.number().int().min(1).max(100).optional(),
+  rir: z.number().min(0).max(5).optional(),
   isWarmup: z.boolean().optional(),
+});
+
+export const reorderSchema = z.object({
+  exercise: z.string().min(1),
+  order: z.array(z.string()),
 });
 
 function getParam(param: unknown): string {
   return typeof param === 'string' ? param : '';
 }
 
-// POST /sessions/:id/sets — create or idempotently upsert a set
+// ─── POST /sessions/:id/sets — create or idempotently upsert a set ──────────
+
 setsRouter.post('/sessions/:id/sets', requireAuth, async (req, res) => {
   const sessionId = getParam(req.params['id']);
   if (!sessionId || !Types.ObjectId.isValid(sessionId)) {
@@ -53,6 +61,19 @@ setsRouter.post('/sessions/:id/sets', requireAuth, async (req, res) => {
 
     const updatedAt = parsed.data.updatedAt ? new Date(parsed.data.updatedAt) : new Date();
 
+    // Compute order = max existing order + 1 for this session+exercise combo
+    let order = 0;
+    const maxOrderDoc = await SetLog.findOne({
+      sessionId: new Types.ObjectId(sessionId),
+      exercise: parsed.data.exercise,
+      deletedAt: { $exists: false },
+    })
+      .sort({ order: -1 })
+      .lean();
+    if (maxOrderDoc?.order != null) {
+      order = maxOrderDoc.order + 1;
+    }
+
     const setLog = await SetLog.findOneAndUpdate(
       { clientId: parsed.data.clientId },
       {
@@ -60,6 +81,7 @@ setsRouter.post('/sessions/:id/sets', requireAuth, async (req, res) => {
           ...parsed.data,
           sessionId: new Types.ObjectId(sessionId),
           updatedAt,
+          ...(isNew ? { order } : {}),
         },
       },
       { upsert: true, new: true, setDefaultsOnInsert: true },
@@ -71,7 +93,43 @@ setsRouter.post('/sessions/:id/sets', requireAuth, async (req, res) => {
   }
 });
 
-// PATCH /sets/:id — update a set
+// ─── PATCH /sessions/:id/reorder — reorder sets within a session+exercise ───
+
+setsRouter.patch('/sessions/:id/reorder', requireAuth, async (req, res) => {
+  const sessionId = getParam(req.params['id']);
+  if (!sessionId || !Types.ObjectId.isValid(sessionId)) {
+    res.status(400).json({ error: 'Valid session ID is required' });
+    return;
+  }
+
+  const parsed = reorderSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.errors[0]?.message ?? 'Invalid input' });
+    return;
+  }
+
+  try {
+    const { order } = parsed.data;
+    const now = new Date();
+
+    await Promise.all(
+      order.map((setId, index) => {
+        if (!Types.ObjectId.isValid(setId)) return Promise.resolve();
+        return SetLog.updateOne(
+          { _id: new Types.ObjectId(setId) },
+          { $set: { order: index, updatedAt: now } },
+        );
+      }),
+    );
+
+    res.status(200).json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// ─── PATCH /sets/:id — update a set ─────────────────────────────────────────
+
 setsRouter.patch('/sets/:id', requireAuth, async (req, res) => {
   const id = getParam(req.params['id']);
   if (!id || !Types.ObjectId.isValid(id)) {
@@ -108,7 +166,8 @@ setsRouter.patch('/sets/:id', requireAuth, async (req, res) => {
   }
 });
 
-// DELETE /sets/:id — delete a set
+// ─── DELETE /sets/:id — soft delete a set ───────────────────────────────────
+
 setsRouter.delete('/sets/:id', requireAuth, async (req, res) => {
   const id = getParam(req.params['id']);
   if (!id || !Types.ObjectId.isValid(id)) {
@@ -117,8 +176,13 @@ setsRouter.delete('/sets/:id', requireAuth, async (req, res) => {
   }
 
   try {
-    const deleted = await SetLog.findByIdAndDelete(id);
-    if (!deleted) {
+    const updated = await SetLog.findByIdAndUpdate(
+      id,
+      { $set: { deletedAt: new Date() } },
+      { new: true },
+    );
+
+    if (!updated) {
       res.status(404).json({ error: 'Set not found' });
       return;
     }
@@ -129,13 +193,43 @@ setsRouter.delete('/sets/:id', requireAuth, async (req, res) => {
   }
 });
 
-// GET /exercises/:slug/last-sets — fetch sets from the most recent session containing this exercise
+// ─── POST /sets/:id/restore — restore a soft-deleted set ────────────────────
+
+setsRouter.post('/sets/:id/restore', requireAuth, async (req, res) => {
+  const id = getParam(req.params['id']);
+  if (!id || !Types.ObjectId.isValid(id)) {
+    res.status(400).json({ error: 'Valid set ID is required' });
+    return;
+  }
+
+  try {
+    const updated = await SetLog.findByIdAndUpdate(
+      id,
+      { $unset: { deletedAt: '' } },
+      { new: true },
+    );
+
+    if (!updated) {
+      res.status(404).json({ error: 'Set not found' });
+      return;
+    }
+
+    res.status(200).json(updated);
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// ─── GET /exercises/:slug/last-sets ─────────────────────────────────────────
+
 setsRouter.get('/exercises/:slug/last-sets', requireAuth, async (req, res) => {
   const { slug } = req.params;
   const { beforeDate } = req.query;
 
   try {
-    const sessionFilter: Record<string, unknown> = {};
+    const sessionFilter: Record<string, unknown> = {
+      deletedAt: { $exists: false },
+    };
     if (typeof beforeDate === 'string') {
       sessionFilter['date'] = { $lt: beforeDate };
     }
@@ -147,6 +241,7 @@ setsRouter.get('/exercises/:slug/last-sets', requireAuth, async (req, res) => {
       const sets = await SetLog.find({
         sessionId: s._id,
         exercise: slug,
+        deletedAt: { $exists: false },
       }).sort({ setIndex: 1 });
 
       if (sets.length > 0) {

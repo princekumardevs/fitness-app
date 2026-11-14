@@ -114,4 +114,82 @@ describe('Sessions API (/api/v1/sessions)', () => {
 
     expect(getRes.status).toBe(404);
   });
+
+  it('populates lastSetsByExercise from prior sessions excluding the active session', async () => {
+    // 1. Create a prior session on 2026-11-01 and log sets for incline-db-press
+    const priorSessionRes = await request(app)
+      .post('/api/v1/sessions')
+      .set('Cookie', [`token=${authToken}`])
+      .send({ date: '2026-11-01', planDayKey: 'D1' });
+
+    const priorSessionId = priorSessionRes.body._id;
+
+    // Log working sets in the prior session
+    await request(app)
+      .post(`/api/v1/sessions/${priorSessionId}/sets`)
+      .set('Cookie', [`token=${authToken}`])
+      .send({
+        exercise: 'incline-db-press',
+        setIndex: 1,
+        load: 14,
+        loadUnit: 'perHand',
+        reps: 15,
+        rir: 2,
+        isWarmup: false,
+        clientId: 'prior-set-1',
+      });
+
+    await request(app)
+      .post(`/api/v1/sessions/${priorSessionId}/sets`)
+      .set('Cookie', [`token=${authToken}`])
+      .send({
+        exercise: 'incline-db-press',
+        setIndex: 2,
+        load: 14,
+        loadUnit: 'perHand',
+        reps: 13,
+        rir: 1,
+        isWarmup: false,
+        clientId: 'prior-set-2',
+      });
+
+    // 2. Start a new session on 2026-11-08 for Push A (D1)
+    const newSessionRes = await request(app)
+      .post('/api/v1/sessions')
+      .set('Cookie', [`token=${authToken}`])
+      .send({ date: '2026-11-08', planDayKey: 'D1' });
+
+    const newSessionId = newSessionRes.body._id;
+
+    // Log a new set in the current active session
+    await request(app)
+      .post(`/api/v1/sessions/${newSessionId}/sets`)
+      .set('Cookie', [`token=${authToken}`])
+      .send({
+        exercise: 'incline-db-press',
+        setIndex: 1,
+        load: 16,
+        loadUnit: 'perHand',
+        reps: 12,
+        rir: 1,
+        isWarmup: false,
+        clientId: 'active-set-1',
+      });
+
+    // 3. Fetch the new session and inspect lastSetsByExercise
+    const res = await request(app)
+      .get(`/api/v1/sessions/${newSessionId}`)
+      .set('Cookie', [`token=${authToken}`]);
+
+    expect(res.status).toBe(200);
+    expect(res.body.lastSetsByExercise).toBeDefined();
+
+    const priorInfo = res.body.lastSetsByExercise['incline-db-press'];
+    expect(priorInfo).toBeDefined();
+    expect(priorInfo.sessionDate).toBe('2026-11-01');
+    expect(priorInfo.sets).toHaveLength(2);
+    expect(priorInfo.sets[0].load).toBe(14);
+    expect(priorInfo.sets[0].reps).toBe(15);
+    expect(priorInfo.sets[1].reps).toBe(13);
+  });
 });

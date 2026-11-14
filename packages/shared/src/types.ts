@@ -35,8 +35,11 @@ export interface ISession {
   finishedAt?: string;
   notes?: string;
   fatigue?: number; // 1-5
+  clientId?: string;
   createdAt?: string;
   updatedAt?: string;
+  deletedAt?: string;
+  editedAt?: string;
 }
 
 export interface ISetLog {
@@ -47,10 +50,12 @@ export interface ISetLog {
   load?: number;
   loadUnit: 'perHand' | 'total';
   reps?: number;
-  rir?: number; // 0, 1, 2, 3 (3 = 3+)
+  rir?: number; // 0–5
   isWarmup: boolean;
   clientId: string;
   updatedAt: string;
+  deletedAt?: string;
+  order?: number;
 }
 
 export interface IDailyLog {
