@@ -10,9 +10,37 @@ import type {
   ExercisePRs,
   ParseLogResponse,
   IMeasurement,
+  WeeklyRow,
+  TrendBandPoint,
+  WeeklyRatePoint,
+  ProjectionPoint,
+  MaintenanceEstimate,
+  ExerciseDetailResult,
+  EffortAndBalanceSummary,
+  ReadinessScoreResult,
+  DeloadReasonItem,
+  PRTimelineEvent,
+  WeeklyReviewMetrics,
 } from '@fitness-app/shared';
 
 const BASE_URL = '/api/v1';
+
+export interface HistorySessionItem extends ISession {
+  durationMin: number | null;
+  totalHardSets: number;
+  hasPR: boolean;
+}
+
+export interface HistoryResponse {
+  sessions: HistorySessionItem[];
+  nextCursor: string | null;
+}
+
+export type SessionDetailResponse = ISession & {
+  sets: ISetLog[];
+  lastSetsByExercise?: Record<string, { sessionDate: string | null; sets: ISetLog[] }>;
+  previousSession?: (ISession & { sets: ISetLog[] }) | null;
+};
 
 export class ApiError extends Error {
   status: number;
@@ -87,14 +115,51 @@ export const api = {
     return request<ISession[]>(`/sessions${query}`);
   },
 
-  createSession: (data: { date: string; planDayKey: string }) =>
-    request<ISession>('/sessions', {
+  getHistory: (
+    params: {
+      planDay?: string;
+      exercise?: string;
+      from?: string;
+      to?: string;
+      cursor?: string;
+      limit?: number;
+    } = {},
+  ) => {
+    const q = new URLSearchParams();
+    if (params.planDay) q.set('planDay', params.planDay);
+    if (params.exercise) q.set('exercise', params.exercise);
+    if (params.from) q.set('from', params.from);
+    if (params.to) q.set('to', params.to);
+    if (params.cursor) q.set('cursor', params.cursor);
+    if (params.limit) q.set('limit', String(params.limit));
+    const query = q.toString() ? `?${q.toString()}` : '';
+    return request<HistoryResponse>(`/sessions/history${query}`);
+  },
+
+  duplicateSession: (id: string) =>
+    request<ISession & { sets: ISetLog[] }>(`/sessions/${id}/duplicate`, {
+      method: 'POST',
+    }),
+
+  getRecycleBin: () => request<Array<ISession & { setCount: number }>>('/sessions/recycle-bin'),
+
+  restoreSession: (id: string) =>
+    request<ISession>(`/sessions/${id}/restore`, {
+      method: 'POST',
+    }),
+
+  createSession: (data: { date: string; planDayKey: string; notes?: string; clientId?: string }) =>
+    request<
+      ISession & {
+        sets?: ISetLog[];
+        lastSetsByExercise?: Record<string, { sessionDate: string | null; sets: ISetLog[] }>;
+      }
+    >('/sessions', {
       method: 'POST',
       body: JSON.stringify(data),
     }),
 
-  getSession: (id: string) =>
-    request<ISession & { sets: ISetLog[] }>(`/sessions/${id}`),
+  getSession: (id: string) => request<SessionDetailResponse>(`/sessions/${id}`),
 
   updateSession: (id: string, data: Partial<ISession>) =>
     request<ISession>(`/sessions/${id}`, {
@@ -108,10 +173,7 @@ export const api = {
     }),
 
   // Sets
-  createSet: (
-    sessionId: string,
-    data: Omit<ISetLog, '_id' | 'sessionId'>,
-  ) =>
+  createSet: (sessionId: string, data: Omit<ISetLog, '_id' | 'sessionId'>) =>
     request<ISetLog>(`/sessions/${sessionId}/sets`, {
       method: 'POST',
       body: JSON.stringify(data),
@@ -126,6 +188,17 @@ export const api = {
   deleteSet: (id: string) =>
     request<{ ok: boolean }>(`/sets/${id}`, {
       method: 'DELETE',
+    }),
+
+  restoreSet: (id: string) =>
+    request<ISetLog>(`/sets/${id}/restore`, {
+      method: 'POST',
+    }),
+
+  reorderSets: (sessionId: string, exercise: string, order: string[]) =>
+    request<{ ok: boolean }>(`/sessions/${sessionId}/reorder`, {
+      method: 'PATCH',
+      body: JSON.stringify({ exercise, order }),
     }),
 
   getLastSets: (exerciseSlug: string, beforeDate?: string) => {
@@ -161,17 +234,58 @@ export const api = {
   },
 
   getProgression: (exerciseSlug: string) =>
-    request<ProgressionSuggestion>(`/insights/progression?exercise=${encodeURIComponent(exerciseSlug)}`),
+    request<ProgressionSuggestion>(
+      `/insights/progression?exercise=${encodeURIComponent(exerciseSlug)}`,
+    ),
 
   getVolumeInsights: (weekDate?: string) => {
     const query = weekDate ? `?week=${encodeURIComponent(weekDate)}` : '';
     return request<VolumeSummary>(`/insights/volume${query}`);
   },
 
-  getDeloadInsights: () => request<DeloadRecommendation>('/insights/deload'),
+  getDeloadInsights: () =>
+    request<
+      DeloadRecommendation & {
+        structuredReasons?: DeloadReasonItem[];
+        actions?: string[];
+        overallSeverity?: 'none' | 'recommended' | 'critical';
+        formula?: string;
+      }
+    >('/insights/deload'),
+
+  getReadiness: () => request<{ readiness: ReadinessScoreResult | null }>('/insights/readiness'),
+
+  getPRTimeline: () => request<{ events: PRTimelineEvent[] }>('/insights/pr-timeline'),
+
+  getWeeklyReview: (weekDate?: string) => {
+    const query = weekDate ? `?week=${encodeURIComponent(weekDate)}` : '';
+    return request<{ metrics: WeeklyReviewMetrics; summary: string; aiGenerated: boolean }>(
+      `/insights/weekly-review${query}`,
+    );
+  },
 
   getLiftInsights: (exerciseSlug: string) =>
     request<ExercisePRs>(`/insights/lifts?exercise=${encodeURIComponent(exerciseSlug)}`),
+
+  getExerciseDetail: (exerciseSlug: string) =>
+    request<ExerciseDetailResult>(
+      `/insights/exercise-detail?exercise=${encodeURIComponent(exerciseSlug)}`,
+    ),
+
+  getEffortAndBalance: (weekDate?: string) => {
+    const query = weekDate ? `?week=${encodeURIComponent(weekDate)}` : '';
+    return request<EffortAndBalanceSummary>(`/insights/effort-balance${query}`);
+  },
+
+  getWeeklyStats: () =>
+    request<{
+      rows: WeeklyRow[];
+      trendBand: TrendBandPoint[];
+      rateHistory: WeeklyRatePoint[];
+      projection4: ProjectionPoint[] | null;
+      projection8: ProjectionPoint[] | null;
+      maintenance: MaintenanceEstimate | null;
+    }>('/insights/weekly-stats'),
 
   // Quick Log Parser (Gemini)
   parseQuickLog: (text: string) =>

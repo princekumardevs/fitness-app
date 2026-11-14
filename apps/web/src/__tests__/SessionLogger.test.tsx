@@ -1,0 +1,79 @@
+import React from 'react';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { IPlanDay, ISession, ISetLog } from '@fitness-app/shared';
+import { SessionLogger } from '../components/SessionLogger.tsx';
+
+const mockPlanDay: IPlanDay = {
+  key: 'D1',
+  name: 'Push A',
+  kind: 'training',
+  items: [
+    { exercise: 'incline-db-press', sets: 4, repMin: 12, repMax: 20, restSec: 150 },
+    { exercise: 'lateral-raise', sets: 4, repMin: 12, repMax: 20, restSec: 75 },
+  ],
+};
+
+const mockSession: ISession = {
+  _id: 'session-active',
+  date: '2026-11-08',
+  planDayKey: 'D1',
+  startedAt: new Date().toISOString(),
+};
+
+const mockLastSetsByExercise: Record<string, { sessionDate: string | null; sets: ISetLog[] }> = {
+  'incline-db-press': {
+    sessionDate: '2026-11-01',
+    sets: [
+      {
+        sessionId: 'session-prior',
+        exercise: 'incline-db-press',
+        setIndex: 1,
+        load: 14,
+        loadUnit: 'perHand',
+        reps: 15,
+        rir: 2,
+        isWarmup: false,
+        clientId: 'prior-c1',
+        updatedAt: '2026-11-01T10:00:00Z',
+      },
+    ],
+  },
+};
+
+describe('SessionLogger Component', () => {
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+
+  it('renders plan items and displays prior session info on exercise cards', () => {
+    render(
+      <QueryClientProvider client={qc}>
+        <SessionLogger
+          session={mockSession}
+          planDay={mockPlanDay}
+          sets={[]}
+          lastSetsByExercise={mockLastSetsByExercise}
+          onAddSet={vi.fn()}
+          onUpdateSet={vi.fn()}
+          onDeleteSet={vi.fn()}
+          onFinishSession={vi.fn()}
+          onBackToToday={vi.fn()}
+          onTriggerTimer={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+
+    // Check rest times from new plan
+    expect(screen.getByText(/150s rest/i)).toBeDefined();
+    expect(screen.getByText(/75s rest/i)).toBeDefined();
+
+    // Incline DB press has prior session info
+    expect(screen.getByText(/14kg × 15 @ RIR 2/i)).toBeDefined();
+    expect(screen.getByText('2026-11-01')).toBeDefined();
+
+    // Lateral raise has no prior session
+    expect(screen.getByText(/No prior session/i)).toBeDefined();
+  });
+});

@@ -1,6 +1,6 @@
 import React from 'react';
 
-export type TabKey = 'today' | 'training' | 'progress' | 'daily' | 'more';
+export type TabKey = 'today' | 'training' | 'history' | 'progress' | 'daily' | 'more';
 
 export interface TabBarProps {
   activeTab: TabKey;
@@ -54,6 +54,25 @@ export const TabBar: React.FC<TabBarProps> = ({
             strokeLinejoin="round"
             strokeWidth={active ? 2.5 : 2}
             d="M3 6h3m12 0h3M3 18h3m12 0h3M7 4v16m10-16v16M6 9h12M6 15h12"
+          />
+        </svg>
+      ),
+    },
+    {
+      key: 'history',
+      label: 'History',
+      icon: (active) => (
+        <svg
+          className={`w-5 h-5 transition-transform duration-150 ${active ? 'scale-110 text-amber-400' : 'text-slate-400'}`}
+          fill="none"
+          stroke="currentColor"
+          viewBox="0 0 24 24"
+        >
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth={active ? 2.5 : 2}
+            d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
           />
         </svg>
       ),
@@ -153,4 +172,3 @@ export const TabBar: React.FC<TabBarProps> = ({
     </nav>
   );
 };
-

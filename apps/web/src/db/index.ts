@@ -1,4 +1,5 @@
 import Dexie, { type Table } from 'dexie';
+import type { ISetLog } from '@fitness-app/shared';
 
 export interface SyncQueueItem {
   id?: number;
@@ -14,13 +15,21 @@ export interface SyncQueueItem {
 export interface CachedSession {
   clientId: string;
   id?: string;
+  _id?: string;
   date: string;
   planDayKey: string;
   startedAt?: string;
   finishedAt?: string;
   notes?: string;
   fatigue?: number;
+  sets?: ISetLog[];
+  lastSetsByExercise?: Record<string, { sessionDate: string | null; sets: ISetLog[] }>;
   updatedAt: string;
+  deletedAt?: string;
+  editedAt?: string;
+  durationMin?: number | null;
+  totalHardSets?: number;
+  hasPR?: boolean;
 }
 
 export interface CachedSet {
@@ -34,6 +43,8 @@ export interface CachedSet {
   rir?: number;
   isWarmup: boolean;
   updatedAt: string;
+  deletedAt?: string;
+  order?: number;
 }
 
 export interface CachedDailyLog {
@@ -61,8 +72,11 @@ export class FitnessAppDatabase extends Dexie {
       cachedSets: 'clientId, sessionId, exercise',
       cachedDailyLogs: 'date',
     });
+    this.version(2).stores({
+      cachedSessions: 'clientId, date, planDayKey, deletedAt',
+      cachedSets: 'clientId, sessionId, exercise, deletedAt',
+    });
   }
 }
 
 export const db = new FitnessAppDatabase();
-
