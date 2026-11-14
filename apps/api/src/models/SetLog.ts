@@ -1,4 +1,5 @@
 import { Schema, model, Types } from 'mongoose';
+import type { SetStatus, SkipReason } from '@fitness-app/shared';
 
 export interface ISetLog {
   sessionId: Types.ObjectId;
@@ -13,6 +14,11 @@ export interface ISetLog {
   updatedAt: Date;
   deletedAt?: Date; // sparse index — soft delete
   order?: number; // for drag-reorder within session+exercise
+  status?: SetStatus;
+  skipReason?: SkipReason;
+  skipNote?: string;
+  bodyArea?: string;
+  severity?: number; // 1-5
 }
 
 const SetLogSchema = new Schema<ISetLog>(
@@ -29,6 +35,23 @@ const SetLogSchema = new Schema<ISetLog>(
     updatedAt: { type: Date, required: true },
     deletedAt: { type: Date },
     order: { type: Number },
+    status: { type: String, enum: ['done', 'skipped'], default: 'done' },
+    skipReason: {
+      type: String,
+      enum: [
+        'sick',
+        'injury_pain',
+        'fatigue_sleep',
+        'no_time',
+        'travel',
+        'equipment',
+        'motivation',
+        'other',
+      ],
+    },
+    skipNote: { type: String },
+    bodyArea: { type: String },
+    severity: { type: Number, min: 1, max: 5 },
   },
   { timestamps: false },
 );

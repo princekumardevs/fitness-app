@@ -223,4 +223,57 @@ describe('ExerciseCard – prior session display', () => {
     render(<ExerciseCard {...baseProps} exerciseSlug="pull-up-bw" lastSetsInfo={lastSetsInfo} />);
     expect(screen.getByText(/BW × 8, 7 @ RIR 1/i)).toBeDefined();
   });
+
+  it('renders skip button and triggers onSkipExercise when confirmed', () => {
+    const onSkipExercise = vi.fn();
+    render(<ExerciseCard {...baseProps} onSkipExercise={onSkipExercise} />);
+
+    const skipBtn = screen.getByRole('button', { name: /Skip incline db press/i });
+    expect(skipBtn).toBeTruthy();
+  });
+
+  it('renders skipped badge and undo button when exercise is skipped', () => {
+    const onUnskipExercise = vi.fn();
+    render(
+      <ExerciseCard
+        {...baseProps}
+        status="skipped"
+        skipReason="injury_pain"
+        skipNote="Shoulder twinge"
+        onUnskipExercise={onUnskipExercise}
+      />,
+    );
+
+    expect(screen.getByText(/Skipped \(Injury \/ Pain\)/i)).toBeTruthy();
+    expect(screen.getByText(/Shoulder twinge/i)).toBeTruthy();
+
+    const undoBtn = screen.getByRole('button', { name: /Undo skip for incline db press/i });
+    expect(undoBtn).toBeTruthy();
+  });
+
+  it('renders exercise alternative suggestion when skipped for pain or equipment', () => {
+    const alternative = {
+      originalExercise: 'Incline DB Press',
+      primaryMuscle: 'chest',
+      reason: 'injury_pain' as const,
+      suggestedExercises: [
+        { slug: 'flat-db-press', name: 'Flat DB Press', type: 'load' as const },
+        { slug: 'push-up', name: 'Push Up', type: 'bodyweight' as const },
+      ],
+      message: 'Skipped due to pain. Try an alternative for chest with friendlier joint angles:',
+    };
+
+    render(
+      <ExerciseCard
+        {...baseProps}
+        status="skipped"
+        skipReason="injury_pain"
+        alternativeSuggestion={alternative}
+      />,
+    );
+
+    expect(screen.getByRole('region', { name: /Suggested alternatives/i })).toBeTruthy();
+    expect(screen.getByText(/Flat DB Press/i)).toBeTruthy();
+    expect(screen.getByText(/Push Up/i)).toBeTruthy();
+  });
 });

@@ -4,6 +4,7 @@ import type { IPlanDay, ISetLog } from '@fitness-app/shared';
 import { getTodayDateIST } from '@fitness-app/shared';
 import { Card, CardSkeleton, Button } from './ui/index.ts';
 import { SetRow } from './SetRow.tsx';
+import { SkipBottomSheet, type SkipConfirmData, REASON_CONFIG } from './SkipBottomSheet.tsx';
 
 export interface SessionDetailViewProps {
   session: SessionDetailResponse | null;
@@ -26,6 +27,16 @@ export interface SessionDetailViewProps {
   onReorderSets?: (exerciseSlug: string, orderedSetIds: string[]) => void;
   /** Called when the user confirms adding a new exercise to the session */
   onAddExercise?: (exerciseSlug: string) => void;
+  /** Called to unskip a session */
+  onUndoSkipSession?: (sessionId: string) => void;
+  /** Called to skip an exercise */
+  onSkipExercise?: (exerciseSlug: string, data: SkipConfirmData) => void;
+  /** Called to unskip an exercise */
+  onUnskipExercise?: (exerciseSlug: string) => void;
+  /** Called to skip a set */
+  onSkipSet?: (setId: string, data: SkipConfirmData) => void;
+  /** Called to unskip a set */
+  onUnskipSet?: (setId: string) => void;
 }
 
 function formatDateFull(dateStr?: string): string {
@@ -270,9 +281,19 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
   onDeleteSet,
   onReorderSets,
   onAddExercise,
+  onUndoSkipSession,
+  onSkipExercise,
+  onUnskipExercise,
+  onSkipSet,
+  onUnskipSet,
 }) => {
   const [isEditingHeader, setIsEditingHeader] = useState(false);
   const [showAddExercise, setShowAddExercise] = useState(false);
+  const [skipTarget, setSkipTarget] = useState<{
+    level: 'exercise' | 'set';
+    id: string;
+    title: string;
+  } | null>(null);
 
   // Plan day name lookup
   const planDayName = useMemo(() => {
@@ -501,6 +522,47 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
                 </span>
               </div>
             </div>
+
+            {/* Skipped Session Banner */}
+            {session.status === 'skipped' && (
+              <div
+                data-testid="session-detail-skip-banner"
+                className="flex items-center justify-between gap-3 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="text-lg">⏸️</span>
+                  <div className="flex flex-col">
+                    <span className="text-xs font-black">
+                      Workout Skipped:{' '}
+                      {session.skipReason
+                        ? (REASON_CONFIG[session.skipReason]?.label ?? session.skipReason)
+                        : 'Skipped'}
+                    </span>
+                    {session.skipNote && (
+                      <span className="text-[11px] text-slate-400 italic">
+                        &ldquo;{session.skipNote}&rdquo;
+                      </span>
+                    )}
+                    {session.bodyArea && (
+                      <span className="text-[11px] text-rose-300 font-semibold">
+                        Body area: {session.bodyArea} (Severity {session.severity}/5)
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {onUndoSkipSession && session._id && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => onUndoSkipSession(session._id!)}
+                    className="text-xs font-bold border border-amber-500/40 text-amber-300 hover:bg-amber-500/20 min-h-[36px]"
+                  >
+                    Undo Skip
+                  </Button>
+                )}
+              </div>
+            )}
 
             {/* Action Buttons: Duplicate / Edit / Delete */}
             <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-700/60">
@@ -731,17 +793,62 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
 
         {groupedSets.map(({ exerciseSlug, sets }) => {
           const name = exerciseNameMap.get(exerciseSlug) ?? exerciseSlug;
+          const exerciseEntry = session.exercises?.find((e) => e.exercise === exerciseSlug);
+          const isExSkipped = exerciseEntry?.status === 'skipped';
+          const exReasonConfig = exerciseEntry?.skipReason
+            ? REASON_CONFIG[exerciseEntry.skipReason]
+            : null;
 
           return (
             <Card
               key={exerciseSlug}
-              className="flex flex-col gap-2.5 p-4 bg-slate-850 border-slate-700/80"
+              data-testid={`session-detail-exercise-${exerciseSlug}`}
+              className={`flex flex-col gap-2.5 p-4 border-slate-700/80 ${
+                isExSkipped ? 'bg-slate-900/60 opacity-85' : 'bg-slate-850'
+              }`}
             >
               <div className="flex items-center justify-between">
-                <h3 className="text-sm sm:text-base font-black text-slate-100">{name}</h3>
-                <span className="text-xs text-slate-400 font-semibold">
-                  {sets.length} {sets.length === 1 ? 'set' : 'sets'}
-                </span>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-sm sm:text-base font-black text-slate-100">{name}</h3>
+                  {isExSkipped && (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-amber-300 border border-amber-500/30">
+                      {exReasonConfig?.icon ?? '⏸️'} Skipped (
+                      {exReasonConfig?.label ?? exerciseEntry?.skipReason ?? 'Skipped'})
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-slate-400 font-semibold">
+                    {sets.length} {sets.length === 1 ? 'set' : 'sets'}
+                  </span>
+
+                  {isExSkipped
+                    ? onUnskipExercise && (
+                        <button
+                          type="button"
+                          onClick={() => onUnskipExercise(exerciseSlug)}
+                          className="text-xs px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold min-h-[36px]"
+                        >
+                          Undo
+                        </button>
+                      )
+                    : onSkipExercise && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSkipTarget({
+                              level: 'exercise',
+                              id: exerciseSlug,
+                              title: name,
+                            })
+                          }
+                          className="text-xs px-2 py-1 text-slate-400 hover:text-amber-300 min-h-[36px] font-bold"
+                        >
+                          Skip
+                        </button>
+                      )}
+                </div>
               </div>
 
               {/* Sets list */}
@@ -804,6 +911,17 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
                             const id = s._id;
                             if (id && onDeleteSet) onDeleteSet(id);
                           }}
+                          onSkip={
+                            onSkipSet && s._id
+                              ? () =>
+                                  setSkipTarget({
+                                    level: 'set',
+                                    id: s._id!,
+                                    title: `${name} – Set ${s.setIndex}`,
+                                  })
+                              : undefined
+                          }
+                          onUnskip={onUnskipSet && s._id ? () => onUnskipSet(s._id!) : undefined}
                         />
                       </div>
                     </div>
@@ -867,6 +985,23 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
           );
         })}
       </div>
+
+      {/* Skip Bottom Sheet for Exercise or Set */}
+      <SkipBottomSheet
+        isOpen={Boolean(skipTarget)}
+        onClose={() => setSkipTarget(null)}
+        level={skipTarget?.level ?? 'exercise'}
+        title={skipTarget?.title}
+        onConfirm={(data) => {
+          if (!skipTarget) return;
+          if (skipTarget.level === 'exercise' && onSkipExercise) {
+            onSkipExercise(skipTarget.id, data);
+          } else if (skipTarget.level === 'set' && onSkipSet) {
+            onSkipSet(skipTarget.id, data);
+          }
+          setSkipTarget(null);
+        }}
+      />
     </div>
   );
 };

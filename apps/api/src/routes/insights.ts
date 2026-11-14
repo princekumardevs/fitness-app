@@ -17,12 +17,17 @@ import {
   calculatePRTimeline,
   computeWeeklyReviewMetrics,
   getWeekRange,
+  calculateAdherence,
   type DailyWeightEntry,
   type DeloadSession,
   type LiftSessionInput,
   type DailyLogEntry,
   type ExerciseSessionInput,
   type PRTimelineSession,
+  type AdherenceSessionInput,
+  type SessionStatus,
+  type SkipReason,
+  type SetStatus,
 } from '@fitness-app/shared';
 import { generateWeeklyReviewPhrasing } from '../services/gemini.js';
 import { requireAuth } from '../middleware/auth.js';
@@ -102,8 +107,14 @@ insightsRouter.get('/insights/progression', requireAuth, async (req, res) => {
 
     // Lookup last session sets for this exercise
     const lastSet = await SetLog.findOne({ exercise: exerciseSlug }).sort({ _id: -1 });
-    let lastSessionSets: Array<{ load?: number; reps?: number; rir?: number; isWarmup?: boolean }> =
-      [];
+    let lastSessionSets: Array<{
+      load?: number;
+      reps?: number;
+      rir?: number;
+      isWarmup?: boolean;
+      status?: SetStatus;
+    }> = [];
+    let sessionHadSkips = false;
 
     if (lastSet) {
       const sessionSets = await SetLog.find({
@@ -116,7 +127,10 @@ insightsRouter.get('/insights/progression', requireAuth, async (req, res) => {
         reps: s.reps,
         rir: s.rir,
         isWarmup: s.isWarmup,
+        status: s.status as SetStatus | undefined,
       }));
+
+      sessionHadSkips = sessionSets.some((s) => s.status === 'skipped');
     }
 
     const suggestion = suggestNext({
@@ -130,6 +144,7 @@ insightsRouter.get('/insights/progression', requireAuth, async (req, res) => {
       targetRepMin,
       targetRepMax,
       lastSessionSets,
+      sessionHadSkips,
     });
 
     res.status(200).json(suggestion);
@@ -166,6 +181,7 @@ insightsRouter.get('/insights/volume', requireAuth, async (req, res) => {
         exercise: s.exercise,
         rir: s.rir,
         isWarmup: s.isWarmup,
+        status: s.status as SetStatus | undefined,
       })),
       muscleMap,
       undefined,
@@ -181,8 +197,10 @@ insightsRouter.get('/insights/volume', requireAuth, async (req, res) => {
 // GET /insights/deload — evaluates consecutive session performance & fatigue/sleep indicators
 insightsRouter.get('/insights/deload', requireAuth, async (_req, res) => {
   try {
-    // Find the last 2 sessions
-    const sessions = await Session.find().sort({ date: -1, startedAt: -1 }).limit(2);
+    // Find the last 2 non-skipped sessions for performance comparison
+    const sessions = await Session.find({ status: { $ne: 'skipped' } })
+      .sort({ date: -1, startedAt: -1 })
+      .limit(2);
 
     const deloadSessions: DeloadSession[] = [];
     for (const session of sessions) {
@@ -197,8 +215,24 @@ insightsRouter.get('/insights/deload', requireAuth, async (_req, res) => {
         date: session.date,
         fatigue: session.fatigue,
         exerciseReps,
+        status: session.status as SessionStatus | undefined,
+        skipReason: session.skipReason as SkipReason | undefined,
       });
     }
+
+    // Find skipped sessions in the current week (sick/injury) for easy-return suggestion
+    const { weekStart, weekEnd } = getWeekRange();
+    const skippedThisWeek = await Session.find({
+      date: { $gte: weekStart, $lte: weekEnd },
+      status: 'skipped',
+      skipReason: { $in: ['sick', 'injury_pain'] },
+    });
+    const skippedDaysInWeek: DeloadSession[] = skippedThisWeek.map((s) => ({
+      date: s.date,
+      exerciseReps: {},
+      status: 'skipped' as SessionStatus,
+      skipReason: s.skipReason as SkipReason | undefined,
+    }));
 
     // Recent sleep average from last 7 days of daily logs
     const dailyLogs = await DailyLog.find().sort({ date: -1 }).limit(7);
@@ -214,6 +248,7 @@ insightsRouter.get('/insights/deload', requireAuth, async (_req, res) => {
     const recommendation = evaluateDeload({
       recentSessions: deloadSessions,
       recentAvgSleep,
+      skippedDaysInWeek,
     });
 
     const structured = evaluateStructuredDeload({
@@ -709,6 +744,222 @@ insightsRouter.get('/insights/weekly-review', requireAuth, async (req, res) => {
       summary,
       aiGenerated,
     });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// ─── Skip Insights ────────────────────────────────────────────────────────────
+
+// GET /insights/skip-reasons?week=YYYY-MM-DD — count of each skip reason for the week
+insightsRouter.get('/insights/skip-reasons', requireAuth, async (req, res) => {
+  try {
+    const weekParam = typeof req.query['week'] === 'string' ? req.query['week'] : undefined;
+    const { weekStart, weekEnd } = getWeekRange(weekParam);
+
+    // Session-level skips
+    const skippedSessions = await Session.find({
+      date: { $gte: weekStart, $lte: weekEnd },
+      status: 'skipped',
+    });
+
+    // Set-level skips within the week's sessions
+    const allWeekSessions = await Session.find({
+      date: { $gte: weekStart, $lte: weekEnd },
+    });
+    const weekSessionIds = allWeekSessions.map((s) => s._id);
+    const skippedSets =
+      weekSessionIds.length > 0
+        ? await SetLog.find({
+            sessionId: { $in: weekSessionIds },
+            status: 'skipped',
+          })
+        : [];
+
+    const reasonCounts: Record<string, number> = {};
+
+    for (const session of skippedSessions) {
+      const r = session.skipReason as string | undefined;
+      if (r) {
+        reasonCounts[r] = (reasonCounts[r] || 0) + 1;
+      }
+    }
+    for (const set of skippedSets) {
+      const r = set.skipReason as string | undefined;
+      if (r) {
+        reasonCounts[r] = (reasonCounts[r] || 0) + 1;
+      }
+    }
+
+    const breakdown = Object.entries(reasonCounts).map(([reason, count]) => ({ reason, count }));
+    breakdown.sort((a, b) => b.count - a.count);
+
+    res.status(200).json({ weekStart, weekEnd, breakdown });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// GET /insights/most-skipped-exercises — exercises most frequently skipped (set level)
+insightsRouter.get('/insights/most-skipped-exercises', requireAuth, async (_req, res) => {
+  try {
+    const skippedSets = await SetLog.find({ status: 'skipped' });
+
+    const exerciseCounts: Record<string, number> = {};
+    for (const set of skippedSets) {
+      exerciseCounts[set.exercise] = (exerciseCounts[set.exercise] || 0) + 1;
+    }
+
+    // Also count exercise-level skips from sessions
+    const sessionsWithExerciseSkips = await Session.find({
+      'exercises.status': 'skipped',
+    });
+    for (const session of sessionsWithExerciseSkips) {
+      for (const entry of session.exercises ?? []) {
+        if (entry.status === 'skipped') {
+          exerciseCounts[entry.exercise] = (exerciseCounts[entry.exercise] || 0) + 1;
+        }
+      }
+    }
+
+    // Enrich with exercise names
+    const slugs = Object.keys(exerciseCounts);
+    const exercises = slugs.length > 0 ? await Exercise.find({ slug: { $in: slugs } }) : [];
+    const nameMap = new Map(exercises.map((e) => [e.slug, e.name]));
+
+    const result = Object.entries(exerciseCounts)
+      .map(([slug, count]) => ({ slug, name: nameMap.get(slug) ?? slug, count }))
+      .sort((a, b) => b.count - a.count);
+
+    res.status(200).json({ exercises: result });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// GET /insights/planned-vs-completed-sets?week=YYYY-MM-DD — planned vs completed sets per muscle
+insightsRouter.get('/insights/planned-vs-completed-sets', requireAuth, async (req, res) => {
+  try {
+    const weekParam = typeof req.query['week'] === 'string' ? req.query['week'] : undefined;
+    const { weekStart, weekEnd } = getWeekRange(weekParam);
+
+    // Planned sets per exercise from PlanDay
+    const planDays = await PlanDay.find();
+    const plannedByExercise: Record<string, number> = {};
+    for (const day of planDays) {
+      for (const item of day.items) {
+        plannedByExercise[item.exercise] = (plannedByExercise[item.exercise] || 0) + item.sets;
+      }
+    }
+
+    // Completed (non-skipped) sets this week
+    const sessions = await Session.find({
+      date: { $gte: weekStart, $lte: weekEnd },
+      status: { $ne: 'skipped' },
+    });
+    const sessionIds = sessions.map((s) => s._id);
+    const completedSets =
+      sessionIds.length > 0
+        ? await SetLog.find({
+            sessionId: { $in: sessionIds },
+            status: { $ne: 'skipped' },
+            isWarmup: false,
+          })
+        : [];
+
+    const completedByExercise: Record<string, number> = {};
+    for (const set of completedSets) {
+      completedByExercise[set.exercise] = (completedByExercise[set.exercise] || 0) + 1;
+    }
+
+    // Build exercise → muscle map
+    const exercises = await Exercise.find();
+    const muscleMap = new Map(exercises.map((e) => [e.slug, e.primaryMuscle]));
+
+    // Aggregate by muscle
+    const muscleData: Record<string, { planned: number; completed: number }> = {};
+    const allExercises = new Set([
+      ...Object.keys(plannedByExercise),
+      ...Object.keys(completedByExercise),
+    ]);
+    for (const slug of allExercises) {
+      const muscle = muscleMap.get(slug) ?? 'other';
+      if (!muscleData[muscle]) {
+        muscleData[muscle] = { planned: 0, completed: 0 };
+      }
+      muscleData[muscle]!.planned += plannedByExercise[slug] ?? 0;
+      muscleData[muscle]!.completed += completedByExercise[slug] ?? 0;
+    }
+
+    const result = Object.entries(muscleData).map(([muscle, data]) => ({
+      muscle,
+      planned: data.planned,
+      completed: data.completed,
+      completionRate: data.planned > 0 ? Math.round((data.completed / data.planned) * 100) : null,
+    }));
+    result.sort((a, b) => a.muscle.localeCompare(b.muscle));
+
+    res.status(200).json({ weekStart, weekEnd, muscles: result });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// GET /insights/adherence?weeks=N — adherence trend using calculateAdherence()
+insightsRouter.get('/insights/adherence', requireAuth, async (req, res) => {
+  try {
+    const weeksParam =
+      typeof req.query['weeks'] === 'string' ? parseInt(req.query['weeks'], 10) : 8;
+    const weeks = isNaN(weeksParam) || weeksParam < 1 ? 8 : Math.min(weeksParam, 52);
+
+    // Find sessions in the last N weeks
+    const refDate = new Date();
+    const fromDate = new Date(refDate);
+    fromDate.setDate(fromDate.getDate() - weeks * 7);
+    const fromStr = fromDate.toISOString().slice(0, 10);
+
+    const sessions = await Session.find({
+      date: { $gte: fromStr },
+      status: { $in: ['completed', 'skipped'] },
+    }).sort({ date: 1 });
+
+    const adherenceInputs: AdherenceSessionInput[] = sessions.map((s) => ({
+      date: s.date,
+      status: (s.status ?? 'completed') as SessionStatus,
+      skipReason: s.skipReason as SkipReason | undefined,
+    }));
+
+    const adherence = calculateAdherence(adherenceInputs);
+
+    // Also compute per-week breakdown
+    const weeklyBreakdown: Array<{
+      weekStart: string;
+      completed: number;
+      planned: number;
+      excused: number;
+      unexcused: number;
+    }> = [];
+
+    for (let i = 0; i < weeks; i++) {
+      const wEnd = new Date(refDate);
+      wEnd.setDate(wEnd.getDate() - i * 7);
+      const wStart = new Date(wEnd);
+      wStart.setDate(wStart.getDate() - 6);
+      const wStartStr = wStart.toISOString().slice(0, 10);
+      const wEndStr = wEnd.toISOString().slice(0, 10);
+
+      const weekSessions = adherenceInputs.filter((s) => s.date >= wStartStr && s.date <= wEndStr);
+      const weekResult = calculateAdherence(weekSessions);
+      weeklyBreakdown.unshift({
+        weekStart: wStartStr,
+        completed: weekResult.completedSessions,
+        planned: weekResult.plannedSessions,
+        excused: weekResult.excusedSkips,
+        unexcused: weekResult.unexcusedSkips,
+      });
+    }
+
+    res.status(200).json({ ...adherence, weeklyBreakdown });
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });
   }

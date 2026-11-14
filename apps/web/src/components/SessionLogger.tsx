@@ -1,8 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import { useQueries } from '@tanstack/react-query';
-import type { IPlanDay, ISession, ISetLog, ProgressionSuggestion, ParsedSetItem } from '@fitness-app/shared';
+import type {
+  IPlanDay,
+  ISession,
+  ISetLog,
+  IExercise,
+  ProgressionSuggestion,
+  ParsedSetItem,
+} from '@fitness-app/shared';
+import { suggestExerciseAlternative } from '@fitness-app/shared';
 import { ExerciseCard } from './ExerciseCard.tsx';
 import { QuickLogModal } from './QuickLogModal.tsx';
+import { SkipBottomSheet, type SkipConfirmData } from './SkipBottomSheet.tsx';
 import { api } from '../api/client.ts';
 
 interface SessionLoggerProps {
@@ -18,6 +27,12 @@ interface SessionLoggerProps {
   onFinishSession: (fatigue?: number, notes?: string) => void;
   onBackToToday: () => void;
   onTriggerTimer: (restSec: number) => void;
+  onSkipRestOfSession?: (data: SkipConfirmData) => void;
+  onSkipExercise?: (exerciseSlug: string, data: SkipConfirmData) => void;
+  onUnskipExercise?: (exerciseSlug: string) => void;
+  onSkipSet?: (clientId: string, data: SkipConfirmData) => void;
+  onUnskipSet?: (clientId: string) => void;
+  allExercises?: IExercise[];
 }
 
 export const SessionLogger: React.FC<SessionLoggerProps> = ({
@@ -33,9 +48,16 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
   onFinishSession,
   onBackToToday,
   onTriggerTimer,
+  onSkipRestOfSession,
+  onSkipExercise,
+  onUnskipExercise,
+  onSkipSet,
+  onUnskipSet,
+  allExercises = [],
 }) => {
   const [elapsedMinutes, setElapsedMinutes] = useState(0);
   const [showFinishModal, setShowFinishModal] = useState(false);
+  const [showSkipSessionSheet, setShowSkipSessionSheet] = useState(false);
   const [showQuickLog, setShowQuickLog] = useState(false);
   const [fatigueRating, setFatigueRating] = useState<number>(3);
   const [sessionNotes, setSessionNotes] = useState(session.notes ?? '');
@@ -68,6 +90,14 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
     setShowFinishModal(false);
   };
 
+  const handleSkipSessionConfirm = (data: SkipConfirmData) => {
+    if (onSkipRestOfSession) {
+      onSkipRestOfSession(data);
+    }
+    setShowSkipSessionSheet(false);
+    setShowFinishModal(false);
+  };
+
   return (
     <div className="flex flex-col gap-6 w-full max-w-md md:max-w-4xl mx-auto pb-28">
       {/* Session Top Bar */}
@@ -86,16 +116,31 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
             <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
             {planDay.key} • {elapsedMinutes}m
           </span>
-          <h2 className="text-sm sm:text-base font-black text-slate-100 tracking-tight">{planDay.name}</h2>
+          <h2 className="text-sm sm:text-base font-black text-slate-100 tracking-tight">
+            {planDay.name}
+          </h2>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowFinishModal(true)}
-          className="min-h-[44px] px-4 py-2 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white text-xs font-black rounded-xl transition-all duration-150 shadow-md shadow-emerald-600/20 active:scale-95"
-        >
-          Finish
-        </button>
+        <div className="flex items-center gap-2">
+          {onSkipRestOfSession && (
+            <button
+              type="button"
+              onClick={() => setShowSkipSessionSheet(true)}
+              aria-label="Skip rest of workout"
+              className="min-h-[44px] px-3 py-2 bg-slate-800 hover:bg-slate-750 text-slate-300 text-xs font-bold rounded-xl border border-slate-750 transition-colors active:scale-95"
+            >
+              Skip Rest
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setShowFinishModal(true)}
+            className="min-h-[44px] px-4 py-2 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white text-xs font-black rounded-xl transition-all duration-150 shadow-md shadow-emerald-600/20 active:scale-95"
+          >
+            Finish
+          </button>
+        </div>
       </header>
 
       {/* Quick Log Action Bar */}
@@ -116,9 +161,14 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
           const exerciseSets = sets.filter((s) => s.exercise === item.exercise);
           const lastInfo = lastSetsByExercise[item.exercise] ?? null;
           const progression =
-            progressionByExercise?.[item.exercise] ??
-            progressionQueries[idx]?.data ??
-            null;
+            progressionByExercise?.[item.exercise] ?? progressionQueries[idx]?.data ?? null;
+
+          const exerciseEntry = session.exercises?.find((e) => e.exercise === item.exercise);
+          const isSkipped = exerciseEntry?.status === 'skipped';
+          const alternativeSuggestion =
+            isSkipped && allExercises.length > 0
+              ? suggestExerciseAlternative(item.exercise, exerciseEntry?.skipReason, allExercises)
+              : null;
 
           return (
             <ExerciseCard
@@ -136,6 +186,14 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
               onUpdateSet={onUpdateSet}
               onDeleteSet={onDeleteSet}
               onSetLogged={() => onTriggerTimer(item.restSec)}
+              status={exerciseEntry?.status ?? 'done'}
+              skipReason={exerciseEntry?.skipReason}
+              skipNote={exerciseEntry?.skipNote}
+              onSkipExercise={(data) => onSkipExercise?.(item.exercise, data)}
+              onUnskipExercise={() => onUnskipExercise?.(item.exercise)}
+              onSkipSet={onSkipSet}
+              onUnskipSet={onUnskipSet}
+              alternativeSuggestion={alternativeSuggestion}
             />
           );
         })}
@@ -189,25 +247,50 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
             </div>
 
             {/* Actions */}
-            <div className="flex items-center gap-3 mt-1">
-              <button
-                type="button"
-                onClick={() => setShowFinishModal(false)}
-                className="flex-1 min-h-[44px] py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition border border-slate-700/60 active:scale-95"
-              >
-                Continue
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmFinish}
-                className="flex-1 min-h-[44px] py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white text-xs font-black transition shadow-lg shadow-emerald-600/30 active:scale-95"
-              >
-                Save & Finish
-              </button>
+            <div className="flex flex-col gap-2 mt-1">
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowFinishModal(false)}
+                  className="flex-1 min-h-[44px] py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition border border-slate-700/60 active:scale-95"
+                >
+                  Continue
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmFinish}
+                  className="flex-1 min-h-[44px] py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white text-xs font-black transition shadow-lg shadow-emerald-600/30 active:scale-95"
+                >
+                  Save & Finish
+                </button>
+              </div>
+
+              {onSkipRestOfSession && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowFinishModal(false);
+                    setShowSkipSessionSheet(true);
+                  }}
+                  className="w-full min-h-[44px] py-2 text-xs font-bold text-amber-400 hover:text-amber-300 transition-colors"
+                >
+                  Or skip rest of workout instead
+                </button>
+              )}
             </div>
           </div>
         </div>
       )}
+
+      {/* Skip Rest of Session Sheet */}
+      <SkipBottomSheet
+        isOpen={showSkipSessionSheet}
+        onClose={() => setShowSkipSessionSheet(false)}
+        level="session"
+        title={`${planDay.key} – ${planDay.name}`}
+        onConfirm={handleSkipSessionConfirm}
+      />
+
       {/* Quick Log Modal */}
       <QuickLogModal
         isOpen={showQuickLog}

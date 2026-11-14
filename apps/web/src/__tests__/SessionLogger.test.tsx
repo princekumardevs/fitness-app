@@ -76,4 +76,60 @@ describe('SessionLogger Component', () => {
     // Lateral raise has no prior session
     expect(screen.getByText(/No prior session/i)).toBeDefined();
   });
+
+  it('renders Skip Rest button and opens sheet when clicked', () => {
+    const onSkipRestOfSession = vi.fn();
+    render(
+      <QueryClientProvider client={qc}>
+        <SessionLogger
+          session={mockSession}
+          planDay={mockPlanDay}
+          sets={[]}
+          lastSetsByExercise={mockLastSetsByExercise}
+          onAddSet={vi.fn()}
+          onUpdateSet={vi.fn()}
+          onDeleteSet={vi.fn()}
+          onFinishSession={vi.fn()}
+          onBackToToday={vi.fn()}
+          onTriggerTimer={vi.fn()}
+          onSkipRestOfSession={onSkipRestOfSession}
+        />
+      </QueryClientProvider>,
+    );
+
+    const skipRestBtn = screen.getByRole('button', { name: /Skip rest of workout/i });
+    expect(skipRestBtn).toBeTruthy();
+  });
+
+  it('renders skipped exercises with badge when present in session.exercises', () => {
+    const sessionWithSkippedEx: ISession = {
+      ...mockSession,
+      exercises: [
+        {
+          exercise: 'incline-db-press',
+          status: 'skipped',
+          skipReason: 'equipment',
+        },
+      ],
+    };
+
+    render(
+      <QueryClientProvider client={qc}>
+        <SessionLogger
+          session={sessionWithSkippedEx}
+          planDay={mockPlanDay}
+          sets={[]}
+          lastSetsByExercise={mockLastSetsByExercise}
+          onAddSet={vi.fn()}
+          onUpdateSet={vi.fn()}
+          onDeleteSet={vi.fn()}
+          onFinishSession={vi.fn()}
+          onBackToToday={vi.fn()}
+          onTriggerTimer={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByText(/Skipped \(Equipment Issue\)/i)).toBeTruthy();
+  });
 });

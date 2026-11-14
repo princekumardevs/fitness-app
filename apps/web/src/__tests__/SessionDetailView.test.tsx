@@ -429,4 +429,53 @@ describe('SessionDetailView', () => {
     fireEvent.click(confirmBtn);
     expect(onAddExercise).toHaveBeenCalledWith('overhead-tricep-ext');
   });
+
+  it('renders skipped session banner and calls onUndoSkipSession', () => {
+    const onUndoSkipSession = vi.fn();
+    const skippedSession: SessionDetailResponse = {
+      ...mockSession,
+      status: 'skipped',
+      skipReason: 'injury_pain',
+      skipNote: 'Rotator cuff flareup',
+      bodyArea: 'Right shoulder',
+      severity: 4,
+    };
+
+    render(
+      <SessionDetailView
+        session={skippedSession}
+        planDays={mockPlanDays}
+        onUndoSkipSession={onUndoSkipSession}
+        onBack={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId('session-detail-skip-banner')).toBeTruthy();
+    expect(screen.getByText(/Workout Skipped: Injury \/ Pain/i)).toBeTruthy();
+    expect(screen.getByText(/Rotator cuff flareup/i)).toBeTruthy();
+    expect(screen.getByText(/Right shoulder/i)).toBeTruthy();
+
+    const undoBtn = screen.getByRole('button', { name: /Undo Skip/i });
+    fireEvent.click(undoBtn);
+    expect(onUndoSkipSession).toHaveBeenCalledWith('sess-current');
+  });
+
+  it('renders skipped badge on exercise entries', () => {
+    const sessionWithSkippedEx: SessionDetailResponse = {
+      ...mockSession,
+      exercises: [
+        {
+          exercise: 'incline-db-press',
+          status: 'skipped',
+          skipReason: 'equipment',
+        },
+      ],
+    };
+
+    render(
+      <SessionDetailView session={sessionWithSkippedEx} planDays={mockPlanDays} onBack={vi.fn()} />,
+    );
+
+    expect(screen.getByText(/Skipped \(Equipment Issue\)/i)).toBeTruthy();
+  });
 });

@@ -9,6 +9,17 @@ export const setsRouter = Router();
 
 // ─── Zod schemas ────────────────────────────────────────────────────────────
 
+const skipReasonEnum = z.enum([
+  'sick',
+  'injury_pain',
+  'fatigue_sleep',
+  'no_time',
+  'travel',
+  'equipment',
+  'motivation',
+  'other',
+]);
+
 export const createSetSchema = z.object({
   exercise: z.string().min(1, 'Exercise slug is required'),
   setIndex: z.number().int().min(1),
@@ -19,6 +30,11 @@ export const createSetSchema = z.object({
   isWarmup: z.boolean().default(false),
   clientId: z.string().min(1, 'clientId is required for idempotency'),
   updatedAt: z.string().datetime().or(z.date()).optional(),
+  status: z.enum(['done', 'skipped']).default('done'),
+  skipReason: skipReasonEnum.optional(),
+  skipNote: z.string().optional(),
+  bodyArea: z.string().optional(),
+  severity: z.number().int().min(1).max(5).optional(),
 });
 
 export const updateSetSchema = z.object({
@@ -29,6 +45,11 @@ export const updateSetSchema = z.object({
   reps: z.number().int().min(1).max(100).optional(),
   rir: z.number().min(0).max(5).optional(),
   isWarmup: z.boolean().optional(),
+  status: z.enum(['done', 'skipped']).optional(),
+  skipReason: skipReasonEnum.optional().nullable(),
+  skipNote: z.string().optional().nullable(),
+  bodyArea: z.string().optional().nullable(),
+  severity: z.number().int().min(1).max(5).optional().nullable(),
 });
 
 export const reorderSchema = z.object({
@@ -150,6 +171,93 @@ setsRouter.patch('/sets/:id', requireAuth, async (req, res) => {
         $set: {
           ...parsed.data,
           updatedAt: new Date(),
+        },
+      },
+      { new: true },
+    );
+
+    if (!updated) {
+      res.status(404).json({ error: 'Set not found' });
+      return;
+    }
+
+    res.status(200).json(updated);
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// ─── PATCH /sets/:id/skip — skip a set with reason and details ──────────────
+
+const skipSetSchema = z.object({
+  skipReason: skipReasonEnum,
+  skipNote: z.string().optional().nullable(),
+  bodyArea: z.string().optional().nullable(),
+  severity: z.number().int().min(1).max(5).optional().nullable(),
+});
+
+setsRouter.patch('/sets/:id/skip', requireAuth, async (req, res) => {
+  const id = getParam(req.params['id']);
+  if (!id || !Types.ObjectId.isValid(id)) {
+    res.status(400).json({ error: 'Valid set ID is required' });
+    return;
+  }
+
+  const parsed = skipSetSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.errors[0]?.message ?? 'Invalid skip payload' });
+    return;
+  }
+
+  try {
+    const updated = await SetLog.findByIdAndUpdate(
+      id,
+      {
+        $set: {
+          status: 'skipped',
+          skipReason: parsed.data.skipReason,
+          skipNote: parsed.data.skipNote ?? undefined,
+          bodyArea: parsed.data.bodyArea ?? undefined,
+          severity: parsed.data.severity ?? undefined,
+          updatedAt: new Date(),
+        },
+      },
+      { new: true },
+    );
+
+    if (!updated) {
+      res.status(404).json({ error: 'Set not found' });
+      return;
+    }
+
+    res.status(200).json(updated);
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// ─── PATCH /sets/:id/unskip — unskip a set ─────────────────────────────────
+
+setsRouter.patch('/sets/:id/unskip', requireAuth, async (req, res) => {
+  const id = getParam(req.params['id']);
+  if (!id || !Types.ObjectId.isValid(id)) {
+    res.status(400).json({ error: 'Valid set ID is required' });
+    return;
+  }
+
+  try {
+    const updated = await SetLog.findByIdAndUpdate(
+      id,
+      {
+        $set: {
+          status: 'done',
+          updatedAt: new Date(),
+        },
+        $unset: {
+          skipReason: 1,
+          skipNote: 1,
+          bodyArea: 1,
+          severity: 1,
         },
       },
       { new: true },

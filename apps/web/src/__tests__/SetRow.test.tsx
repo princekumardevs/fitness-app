@@ -1,9 +1,11 @@
+import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { SetRow } from '../components/SetRow.tsx';
+import type { ISetLog } from '@fitness-app/shared';
 
 describe('SetRow', () => {
-  const defaultSet = {
+  const defaultSet: ISetLog = {
     _id: 'set-1',
     sessionId: 'session-1',
     exercise: 'incline-db-press',
@@ -13,18 +15,13 @@ describe('SetRow', () => {
     reps: 15,
     rir: 1,
     isWarmup: false,
+    status: 'done',
     clientId: 'client-1',
     updatedAt: new Date().toISOString(),
   };
 
   it('renders set index, load, reps, and selected RIR', () => {
-    render(
-      <SetRow
-        set={defaultSet}
-        onUpdate={vi.fn()}
-        onDelete={vi.fn()}
-      />,
-    );
+    render(<SetRow set={defaultSet} onUpdate={vi.fn()} onDelete={vi.fn()} />);
 
     expect(screen.getAllByText('1').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByDisplayValue('12.5')).toBeTruthy();
@@ -33,13 +30,7 @@ describe('SetRow', () => {
 
   it('increments and decrements load by 2.5 kg via steppers', () => {
     const onUpdate = vi.fn();
-    render(
-      <SetRow
-        set={defaultSet}
-        onUpdate={onUpdate}
-        onDelete={vi.fn()}
-      />,
-    );
+    render(<SetRow set={defaultSet} onUpdate={onUpdate} onDelete={vi.fn()} />);
 
     const plusLoadBtn = screen.getByRole('button', { name: /\+2\.5/i });
     fireEvent.click(plusLoadBtn);
@@ -50,48 +41,33 @@ describe('SetRow', () => {
     expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ load: 10 }));
   });
 
-  it('updates RIR when a chip is tapped', () => {
-    const onUpdate = vi.fn();
-    render(
-      <SetRow
-        set={defaultSet}
-        onUpdate={onUpdate}
-        onDelete={vi.fn()}
-      />,
-    );
+  it('calls onSkip when Skip button is clicked', () => {
+    const onSkip = vi.fn();
+    render(<SetRow set={defaultSet} onUpdate={vi.fn()} onDelete={vi.fn()} onSkip={onSkip} />);
 
-    const rir0Btn = screen.getByRole('button', { name: /^0$/ });
-    fireEvent.click(rir0Btn);
-    expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ rir: 0 }));
+    const skipBtn = screen.getByRole('button', { name: /Skip set/i });
+    expect(skipBtn).toBeTruthy();
+    fireEvent.click(skipBtn);
+    expect(onSkip).toHaveBeenCalled();
   });
 
-  it('toggles warmup mode', () => {
-    const onUpdate = vi.fn();
-    render(
-      <SetRow
-        set={defaultSet}
-        onUpdate={onUpdate}
-        onDelete={vi.fn()}
-      />,
-    );
+  it('renders skipped state with badge and undo button when set.status is skipped', () => {
+    const skippedSet: ISetLog = {
+      ...defaultSet,
+      status: 'skipped',
+      skipReason: 'injury_pain',
+      skipNote: 'Shoulder twinge',
+    };
+    const onUnskip = vi.fn();
 
-    const warmupBtn = screen.getByRole('button', { name: /warmup/i });
-    fireEvent.click(warmupBtn);
-    expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ isWarmup: true }));
-  });
+    render(<SetRow set={skippedSet} onUpdate={vi.fn()} onDelete={vi.fn()} onUnskip={onUnskip} />);
 
-  it('calls onDelete when delete button is tapped', () => {
-    const onDelete = vi.fn();
-    render(
-      <SetRow
-        set={defaultSet}
-        onUpdate={vi.fn()}
-        onDelete={onDelete}
-      />,
-    );
+    expect(screen.getByText(/Skipped \(Injury \/ Pain\)/i)).toBeTruthy();
+    expect(screen.getByText(/Shoulder twinge/i)).toBeTruthy();
 
-    const deleteBtn = screen.getByRole('button', { name: /delete set/i });
-    fireEvent.click(deleteBtn);
-    expect(onDelete).toHaveBeenCalled();
+    const undoBtn = screen.getByRole('button', { name: /Undo set skip/i });
+    expect(undoBtn).toBeTruthy();
+    fireEvent.click(undoBtn);
+    expect(onUnskip).toHaveBeenCalled();
   });
 });

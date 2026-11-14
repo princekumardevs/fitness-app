@@ -13,3 +13,4 @@ export * from './weeklyStats.js';
 export * from './exerciseDetail.js';
 export * from './effortBalance.js';
 export * from './readinessReviews.js';
+export * from './adherence.js';

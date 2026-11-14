@@ -1,16 +1,22 @@
+import type { SessionStatus, SkipReason } from './types.js';
+
 export interface DeloadSession {
   date: string;
   fatigue?: number;
   exerciseReps: Record<string, number>;
+  status?: SessionStatus;
+  skipReason?: SkipReason;
 }
 
 export interface DeloadInput {
   recentSessions: DeloadSession[];
   recentAvgSleep?: number;
+  skippedDaysInWeek?: Array<{ date: string; skipReason?: SkipReason }>;
 }
 
 export interface DeloadRecommendation {
   suggestDeload: boolean;
+  suggestEasyReturn?: boolean;
   reason: string;
   dropCount: number;
   fatigue?: number;
@@ -19,13 +25,43 @@ export interface DeloadRecommendation {
 
 /**
  * Evaluates deload criteria according to PRD §6:
- * If total reps drop on 3 or more exercises across two consecutive sessions
- * AND the user marks fatigue 4 or higher (or sleep under 6 hours), suggest cutting sets by about 40% for a week.
+ * - Excludes skipped sessions from consecutive session comparisons.
+ * - If 2+ skipped days in a week for sick or injury reasons, suggest an easier return week.
+ * - If total reps drop on 3 or more exercises across two consecutive completed sessions
+ *   AND the user marks fatigue 4 or higher (or sleep under 6 hours), suggest cutting sets by ~40% for a week.
  */
 export function evaluateDeload(input: DeloadInput): DeloadRecommendation {
-  const { recentSessions, recentAvgSleep } = input;
+  const { recentSessions, recentAvgSleep, skippedDaysInWeek = [] } = input;
 
-  if (recentSessions.length < 2) {
+  // 1. Check for 2 or more skipped days in a week for sick or injury reasons
+  const sickOrInjurySkips: Array<{ date: string; skipReason?: SkipReason }> = [
+    ...skippedDaysInWeek.filter((s) => s.skipReason === 'sick' || s.skipReason === 'injury_pain'),
+    ...recentSessions
+      .filter(
+        (s) =>
+          s.status === 'skipped' && (s.skipReason === 'sick' || s.skipReason === 'injury_pain'),
+      )
+      .map((s) => ({ date: s.date, skipReason: s.skipReason })),
+  ];
+
+  // Deduplicate by date
+  const uniqueSickOrInjuryDates = new Set(sickOrInjurySkips.map((s) => s.date));
+  const hasMultipleSickInjurySkips = uniqueSickOrInjuryDates.size >= 2;
+
+  // 2. Exclude skipped sessions for consecutive completed performance comparison
+  const completedSessions = recentSessions.filter((s) => s.status !== 'skipped');
+
+  if (hasMultipleSickInjurySkips) {
+    return {
+      suggestDeload: true,
+      suggestEasyReturn: true,
+      reason: `Two or more sessions skipped this week due to sick or injury reasons. Suggest an easier return week: cut working sets by ~30–40% and keep RIR 2–3.`,
+      dropCount: 0,
+      sleepHours: recentAvgSleep,
+    };
+  }
+
+  if (completedSessions.length < 2) {
     return {
       suggestDeload: false,
       reason: 'At least 2 completed sessions required to evaluate fatigue and performance trends.',
@@ -34,7 +70,7 @@ export function evaluateDeload(input: DeloadInput): DeloadRecommendation {
     };
   }
 
-  const [currentSession, previousSession] = recentSessions;
+  const [currentSession, previousSession] = completedSessions;
   if (!currentSession || !previousSession) {
     return {
       suggestDeload: false,
@@ -77,4 +113,3 @@ export function evaluateDeload(input: DeloadInput): DeloadRecommendation {
     sleepHours: recentAvgSleep,
   };
 }
-

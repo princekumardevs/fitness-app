@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useEffect } from 'react';
 import type { HistorySessionItem } from '../api/client.ts';
 import type { IPlanDay } from '@fitness-app/shared';
 import { Card, CardSkeleton, Chip, Button } from './ui/index.ts';
+import { REASON_CONFIG } from './SkipBottomSheet.tsx';
 
 export interface HistoryViewProps {
   sessions: HistorySessionItem[];
@@ -21,6 +22,7 @@ export interface HistoryViewProps {
   onAddPastSession?: () => void;
   onOpenRecycleBin?: () => void;
   recycleBinCount?: number;
+  onUndoSkipSession?: (sessionId: string) => void;
 }
 
 /** Formats YYYY-MM-DD into "Month Year", e.g. "November 2026" */
@@ -351,6 +353,19 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                         </span>
 
                         <div className="flex items-center gap-1.5">
+                          {sess.status === 'skipped' && (
+                            <span
+                              data-testid="skip-badge"
+                              className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-amber-300 border border-amber-500/30 flex items-center gap-1"
+                            >
+                              <span>⏸️</span>
+                              <span>
+                                {sess.skipReason && REASON_CONFIG[sess.skipReason]
+                                  ? `Skipped: ${REASON_CONFIG[sess.skipReason].label}`
+                                  : 'Skipped'}
+                              </span>
+                            </span>
+                          )}
                           {sess.editedAt && (
                             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-700/80 text-slate-300 border border-slate-600/60">
                               Edited

@@ -1,6 +1,12 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { Types } from 'mongoose';
+import {
+  getWeekRange,
+  getDayKeyFromDate,
+  type PlanDayKey,
+  type ISessionExerciseEntry,
+} from '@fitness-app/shared';
 import { requireAuth } from '../middleware/auth.js';
 import { Session } from '../models/Session.js';
 import { SetLog } from '../models/SetLog.js';
@@ -22,14 +28,89 @@ function todayIST(): string {
   return ist.toISOString().slice(0, 10);
 }
 
+const ALL_PLAN_KEYS: PlanDayKey[] = ['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7'];
+
+/**
+ * Shifts the rest of the week by one day starting the day after skipDate.
+ */
+export async function shiftRestOfWeekByOneDay(
+  skipDate: string,
+  skippedPlanDayKey: string,
+): Promise<void> {
+  const { weekEnd } = getWeekRange(skipDate);
+  const [sy, sm, sd] = skipDate.split('-').map(Number);
+  const skipD = new Date(Date.UTC(sy ?? 2026, (sm ?? 1) - 1, sd ?? 1, 12, 0, 0));
+  const [ey, em, ed] = weekEnd.split('-').map(Number);
+  const endD = new Date(Date.UTC(ey ?? 2026, (em ?? 1) - 1, ed ?? 1, 12, 0, 0));
+
+  const skippedIndex = ALL_PLAN_KEYS.indexOf(skippedPlanDayKey as PlanDayKey);
+  const startIndex = skippedIndex >= 0 ? skippedIndex : 0;
+
+  let currentKeyIdx = startIndex;
+  const currentD = new Date(skipD);
+  currentD.setUTCDate(currentD.getUTCDate() + 1);
+
+  while (currentD <= endD) {
+    const nextDateStr = currentD.toISOString().slice(0, 10);
+    const assignedKey = ALL_PLAN_KEYS[currentKeyIdx] ?? 'D7';
+    currentKeyIdx = Math.min(currentKeyIdx + 1, ALL_PLAN_KEYS.length - 1);
+
+    const existing = await Session.findOne({ date: nextDateStr, deletedAt: { $exists: false } });
+    if (!existing) {
+      await Session.create({
+        date: nextDateStr,
+        planDayKey: assignedKey,
+        status: 'planned',
+      });
+    } else if (existing.status === 'planned') {
+      existing.planDayKey = assignedKey;
+      await existing.save();
+    }
+
+    currentD.setUTCDate(currentD.getUTCDate() + 1);
+  }
+}
+
 // ─── Zod schemas ────────────────────────────────────────────────────────────
+
+export const skipReasonEnum = z.enum([
+  'sick',
+  'injury_pain',
+  'fatigue_sleep',
+  'no_time',
+  'travel',
+  'equipment',
+  'motivation',
+  'other',
+]);
+
+export const sessionExerciseEntrySchema = z.object({
+  exercise: z.string().min(1),
+  status: z.enum(['done', 'skipped']),
+  skipReason: skipReasonEnum.optional().nullable(),
+  skipNote: z.string().optional().nullable(),
+  bodyArea: z.string().optional().nullable(),
+  severity: z.number().int().min(1).max(5).optional().nullable(),
+});
 
 export const createSessionSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD'),
   planDayKey: z.string().min(1),
-  startedAt: z.string().datetime().or(z.date()).optional(),
+  status: z.enum(['planned', 'in_progress', 'completed', 'skipped']).optional(),
+  startedAt: z.string().datetime().or(z.date()).optional().nullable(),
+  finishedAt: z.string().datetime().or(z.date()).optional().nullable(),
   notes: z.string().optional(),
   clientId: z.string().optional(),
+  skipReason: skipReasonEnum.optional(),
+  skipNote: z.string().optional(),
+  bodyArea: z.string().optional(),
+  severity: z.number().int().min(1).max(5).optional(),
+  multiDayEnd: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+  shiftRestOfWeek: z.boolean().optional(),
+  exercises: z.array(sessionExerciseEntrySchema).optional(),
 });
 
 export const updateSessionSchema = z.object({
@@ -39,9 +120,21 @@ export const updateSessionSchema = z.object({
     .optional(),
   notes: z.string().optional(),
   fatigue: z.number().min(1).max(5).optional(),
-  startedAt: z.string().datetime().or(z.date()).optional(),
-  finishedAt: z.string().datetime().or(z.date()).optional(),
+  status: z.enum(['planned', 'in_progress', 'completed', 'skipped']).optional(),
+  startedAt: z.string().datetime().or(z.date()).optional().nullable(),
+  finishedAt: z.string().datetime().or(z.date()).optional().nullable(),
   planDayKey: z.string().optional(),
+  skipReason: skipReasonEnum.optional().nullable(),
+  skipNote: z.string().optional().nullable(),
+  bodyArea: z.string().optional().nullable(),
+  severity: z.number().int().min(1).max(5).optional().nullable(),
+  multiDayEnd: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional()
+    .nullable(),
+  shiftRestOfWeek: z.boolean().optional(),
+  exercises: z.array(sessionExerciseEntrySchema).optional(),
 });
 
 export const historyQuerySchema = z.object({
@@ -207,10 +300,60 @@ sessionsRouter.post('/sessions', requireAuth, async (req, res) => {
       deletedAt: { $exists: false },
     });
 
-    const session = await Session.create({
+    let startedAtDate: Date | undefined = undefined;
+    if (parsed.data.startedAt) {
+      startedAtDate = new Date(parsed.data.startedAt);
+    } else if (parsed.data.status !== 'skipped' && parsed.data.status !== 'planned') {
+      startedAtDate = new Date();
+    }
+
+    const sessionPayload: Record<string, unknown> = {
       ...parsed.data,
-      startedAt: parsed.data.startedAt ? new Date(parsed.data.startedAt) : new Date(),
-    });
+      status: parsed.data.status ?? 'in_progress',
+      startedAt: startedAtDate,
+      finishedAt: parsed.data.finishedAt ? new Date(parsed.data.finishedAt) : undefined,
+    };
+
+    const session = await Session.create(sessionPayload);
+
+    // If whole-day skip with shift requested
+    if (parsed.data.status === 'skipped' && parsed.data.shiftRestOfWeek) {
+      await shiftRestOfWeekByOneDay(session.date, session.planDayKey);
+    }
+
+    // If multi-day skip range requested
+    if (
+      parsed.data.status === 'skipped' &&
+      parsed.data.multiDayEnd &&
+      parsed.data.multiDayEnd > session.date
+    ) {
+      const [sy, sm, sd] = session.date.split('-').map(Number);
+      const [ey, em, ed] = parsed.data.multiDayEnd.split('-').map(Number);
+      const curr = new Date(Date.UTC(sy ?? 2026, (sm ?? 1) - 1, (sd ?? 1) + 1, 12, 0, 0));
+      const endD = new Date(Date.UTC(ey ?? 2026, (em ?? 1) - 1, ed ?? 1, 12, 0, 0));
+
+      while (curr <= endD) {
+        const nextDateStr = curr.toISOString().slice(0, 10);
+        const dayKey = getDayKeyFromDate(nextDateStr);
+        await Session.findOneAndUpdate(
+          { date: nextDateStr, deletedAt: { $exists: false } },
+          {
+            $set: {
+              date: nextDateStr,
+              planDayKey: dayKey,
+              status: 'skipped',
+              skipReason: parsed.data.skipReason,
+              skipNote: parsed.data.skipNote,
+              bodyArea: parsed.data.bodyArea,
+              severity: parsed.data.severity,
+              multiDayEnd: parsed.data.multiDayEnd,
+            },
+          },
+          { upsert: true, new: true, setDefaultsOnInsert: true },
+        );
+        curr.setUTCDate(curr.getUTCDate() + 1);
+      }
+    }
 
     const planDay = await PlanDay.findOne({ key: session.planDayKey }).lean();
     const planSlugs = planDay?.items.map((i) => i.exercise) ?? [];
@@ -317,6 +460,8 @@ sessionsRouter.patch('/sessions/:id', requireAuth, async (req, res) => {
     }
     if (parsed.data.finishedAt) {
       updateData['finishedAt'] = new Date(parsed.data.finishedAt);
+    } else if (parsed.data.status === 'skipped') {
+      updateData['finishedAt'] = new Date();
     }
 
     const updated = await Session.findByIdAndUpdate(id, { $set: updateData }, { new: true });
@@ -326,7 +471,112 @@ sessionsRouter.patch('/sessions/:id', requireAuth, async (req, res) => {
       return;
     }
 
+    if (parsed.data.status === 'skipped' && parsed.data.shiftRestOfWeek) {
+      await shiftRestOfWeekByOneDay(updated.date, updated.planDayKey);
+    }
+
+    if (
+      parsed.data.status === 'skipped' &&
+      parsed.data.multiDayEnd &&
+      parsed.data.multiDayEnd > updated.date
+    ) {
+      const [sy, sm, sd] = updated.date.split('-').map(Number);
+      const [ey, em, ed] = parsed.data.multiDayEnd.split('-').map(Number);
+      const curr = new Date(Date.UTC(sy ?? 2026, (sm ?? 1) - 1, (sd ?? 1) + 1, 12, 0, 0));
+      const endD = new Date(Date.UTC(ey ?? 2026, (em ?? 1) - 1, ed ?? 1, 12, 0, 0));
+
+      while (curr <= endD) {
+        const nextDateStr = curr.toISOString().slice(0, 10);
+        const dayKey = getDayKeyFromDate(nextDateStr);
+        await Session.findOneAndUpdate(
+          { date: nextDateStr, deletedAt: { $exists: false } },
+          {
+            $set: {
+              date: nextDateStr,
+              planDayKey: dayKey,
+              status: 'skipped',
+              skipReason: parsed.data.skipReason,
+              skipNote: parsed.data.skipNote,
+              bodyArea: parsed.data.bodyArea,
+              severity: parsed.data.severity,
+              multiDayEnd: parsed.data.multiDayEnd,
+            },
+          },
+          { upsert: true, new: true, setDefaultsOnInsert: true },
+        );
+        curr.setUTCDate(curr.getUTCDate() + 1);
+      }
+    }
+
     res.status(200).json(updated);
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// ─── PATCH /sessions/:id/exercises/:slug — skip or unskip an exercise in session ─
+
+const updateExerciseStatusSchema = z.object({
+  status: z.enum(['done', 'skipped']),
+  skipReason: skipReasonEnum.optional().nullable(),
+  skipNote: z.string().optional().nullable(),
+  bodyArea: z.string().optional().nullable(),
+  severity: z.number().int().min(1).max(5).optional().nullable(),
+});
+
+sessionsRouter.patch('/sessions/:id/exercises/:slug', requireAuth, async (req, res) => {
+  const id = getParam(req.params['id']);
+  const slug = getParam(req.params['slug']);
+  if (!Types.ObjectId.isValid(id) || !slug) {
+    res.status(400).json({ error: 'Valid session ID and exercise slug are required' });
+    return;
+  }
+
+  const parsed = updateExerciseStatusSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.errors[0]?.message ?? 'Invalid payload' });
+    return;
+  }
+
+  try {
+    const session = await Session.findById(id);
+    if (!session) {
+      res.status(404).json({ error: 'Session not found' });
+      return;
+    }
+
+    const exercises = session.exercises ? [...session.exercises] : [];
+    const existingIndex = exercises.findIndex((e) => e.exercise === slug);
+
+    if (parsed.data.status === 'skipped') {
+      const entry: ISessionExerciseEntry = {
+        exercise: slug,
+        status: 'skipped',
+        skipReason: parsed.data.skipReason ?? undefined,
+        skipNote: parsed.data.skipNote ?? undefined,
+        bodyArea: parsed.data.bodyArea ?? undefined,
+        severity: parsed.data.severity ?? undefined,
+      };
+      if (existingIndex >= 0) {
+        exercises[existingIndex] = entry;
+      } else {
+        exercises.push(entry);
+      }
+    } else {
+      if (existingIndex >= 0) {
+        exercises[existingIndex] = {
+          exercise: slug,
+          status: 'done',
+        };
+      }
+    }
+
+    session.exercises = exercises;
+    session.markModified('exercises');
+    session.editedAt = new Date();
+    await session.save();
+
+    res.status(200).json(session);
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });
   }

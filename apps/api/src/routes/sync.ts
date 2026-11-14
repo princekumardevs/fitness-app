@@ -1,6 +1,12 @@
 import { Router } from 'express';
 import { Types } from 'mongoose';
 import { z } from 'zod';
+import type {
+  SessionStatus,
+  SkipReason,
+  SetStatus,
+  ISessionExerciseEntry,
+} from '@fitness-app/shared';
 import { requireAuth } from '../middleware/auth.js';
 import { Session } from '../models/Session.js';
 import { SetLog } from '../models/SetLog.js';
@@ -76,6 +82,36 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
               existing.fatigue =
                 typeof op.payload['fatigue'] === 'number' ? op.payload['fatigue'] : undefined;
             }
+            if ('status' in op.payload && typeof op.payload['status'] === 'string') {
+              existing.status = op.payload['status'] as SessionStatus;
+            }
+            if ('skipReason' in op.payload) {
+              existing.skipReason = op.payload['skipReason'] as SkipReason | undefined;
+            }
+            if ('skipNote' in op.payload) {
+              existing.skipNote =
+                typeof op.payload['skipNote'] === 'string' ? op.payload['skipNote'] : undefined;
+            }
+            if ('bodyArea' in op.payload) {
+              existing.bodyArea =
+                typeof op.payload['bodyArea'] === 'string' ? op.payload['bodyArea'] : undefined;
+            }
+            if ('severity' in op.payload) {
+              existing.severity =
+                typeof op.payload['severity'] === 'number' ? op.payload['severity'] : undefined;
+            }
+            if ('multiDayEnd' in op.payload) {
+              existing.multiDayEnd =
+                typeof op.payload['multiDayEnd'] === 'string'
+                  ? op.payload['multiDayEnd']
+                  : undefined;
+            }
+            if ('shiftRestOfWeek' in op.payload) {
+              existing.shiftRestOfWeek = Boolean(op.payload['shiftRestOfWeek']);
+            }
+            if ('exercises' in op.payload && Array.isArray(op.payload['exercises'])) {
+              existing.exercises = op.payload['exercises'] as ISessionExerciseEntry[];
+            }
             if ('deletedAt' in op.payload) {
               if (op.payload['deletedAt'] == null) {
                 existing.deletedAt = undefined;
@@ -91,6 +127,7 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
             const newSession = await Session.create({
               date: op.payload['date'],
               planDayKey: op.payload['planDayKey'],
+              status: (op.payload['status'] as SessionStatus) || 'planned',
               startedAt: op.payload['startedAt']
                 ? new Date(op.payload['startedAt'] as string)
                 : undefined,
@@ -101,6 +138,13 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
               fatigue: op.payload['fatigue'] as number | undefined,
               clientId: op.clientId,
               updatedAt: opDate,
+              skipReason: op.payload['skipReason'] as SkipReason | undefined,
+              skipNote: op.payload['skipNote'] as string | undefined,
+              bodyArea: op.payload['bodyArea'] as string | undefined,
+              severity: op.payload['severity'] as number | undefined,
+              multiDayEnd: op.payload['multiDayEnd'] as string | undefined,
+              shiftRestOfWeek: Boolean(op.payload['shiftRestOfWeek']),
+              exercises: op.payload['exercises'] as ISessionExerciseEntry[] | undefined,
             });
             sessionClientIdMap.set(op.clientId, newSession._id as Types.ObjectId);
             results.push({ id: op.id, status: 'applied' });
@@ -157,6 +201,24 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
             if ('reps' in op.payload) existing.reps = op.payload['reps'] as number | undefined;
             if ('rir' in op.payload) existing.rir = op.payload['rir'] as number | undefined;
             if ('isWarmup' in op.payload) existing.isWarmup = Boolean(op.payload['isWarmup']);
+            if ('status' in op.payload && typeof op.payload['status'] === 'string') {
+              existing.status = op.payload['status'] as SetStatus;
+            }
+            if ('skipReason' in op.payload) {
+              existing.skipReason = op.payload['skipReason'] as SkipReason | undefined;
+            }
+            if ('skipNote' in op.payload) {
+              existing.skipNote =
+                typeof op.payload['skipNote'] === 'string' ? op.payload['skipNote'] : undefined;
+            }
+            if ('bodyArea' in op.payload) {
+              existing.bodyArea =
+                typeof op.payload['bodyArea'] === 'string' ? op.payload['bodyArea'] : undefined;
+            }
+            if ('severity' in op.payload) {
+              existing.severity =
+                typeof op.payload['severity'] === 'number' ? op.payload['severity'] : undefined;
+            }
 
             existing.updatedAt = opDate;
             await existing.save();
@@ -173,6 +235,11 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
               isWarmup: Boolean(op.payload['isWarmup']),
               clientId: op.clientId,
               updatedAt: opDate,
+              status: (op.payload['status'] as SetStatus) || 'done',
+              skipReason: op.payload['skipReason'] as SkipReason | undefined,
+              skipNote: op.payload['skipNote'] as string | undefined,
+              bodyArea: op.payload['bodyArea'] as string | undefined,
+              severity: op.payload['severity'] as number | undefined,
             });
             results.push({ id: op.id, status: 'applied' });
           }

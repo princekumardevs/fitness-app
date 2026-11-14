@@ -27,10 +27,50 @@ export interface IPlanDay {
   items: IPlanItem[];
 }
 
+export type SessionStatus = 'planned' | 'in_progress' | 'completed' | 'skipped';
+export type ExerciseStatus = 'done' | 'skipped';
+export type SetStatus = 'done' | 'skipped';
+
+export type SkipReason =
+  | 'sick'
+  | 'injury_pain'
+  | 'fatigue_sleep'
+  | 'no_time'
+  | 'travel'
+  | 'equipment'
+  | 'motivation'
+  | 'other';
+
+export const SKIP_REASONS: readonly SkipReason[] = [
+  'sick',
+  'injury_pain',
+  'fatigue_sleep',
+  'no_time',
+  'travel',
+  'equipment',
+  'motivation',
+  'other',
+] as const;
+
+export interface PainDetails {
+  bodyArea?: string;
+  severity?: number; // 1-5
+}
+
+export interface ISessionExerciseEntry {
+  exercise: string; // slug
+  status: ExerciseStatus;
+  skipReason?: SkipReason;
+  skipNote?: string;
+  bodyArea?: string;
+  severity?: number; // 1-5
+}
+
 export interface ISession {
   _id?: string;
   date: string; // YYYY-MM-DD
   planDayKey: string;
+  status?: SessionStatus;
   startedAt?: string;
   finishedAt?: string;
   notes?: string;
@@ -40,6 +80,13 @@ export interface ISession {
   updatedAt?: string;
   deletedAt?: string;
   editedAt?: string;
+  skipReason?: SkipReason;
+  skipNote?: string;
+  bodyArea?: string;
+  severity?: number; // 1-5
+  multiDayEnd?: string; // YYYY-MM-DD optional end date for multi-day skips
+  shiftRestOfWeek?: boolean;
+  exercises?: ISessionExerciseEntry[];
 }
 
 export interface ISetLog {
@@ -56,6 +103,45 @@ export interface ISetLog {
   updatedAt: string;
   deletedAt?: string;
   order?: number;
+  status?: SetStatus;
+  skipReason?: SkipReason;
+  skipNote?: string;
+  bodyArea?: string;
+  severity?: number; // 1-5
+}
+
+/**
+ * Backward compatibility helper for session status.
+ * If status is not explicitly set:
+ * - finishedAt -> 'completed'
+ * - startedAt -> 'in_progress'
+ * - otherwise -> 'planned'
+ */
+export function resolveSessionStatus(session: Partial<ISession>): SessionStatus {
+  if (session.status) return session.status;
+  if (session.finishedAt) return 'completed';
+  if (session.startedAt) return 'in_progress';
+  return 'planned';
+}
+
+/**
+ * Backward compatibility helper for set status.
+ * Defaults to 'done' when status is omitted.
+ */
+export function resolveSetStatus(set: Partial<ISetLog>): SetStatus {
+  return set.status ?? 'done';
+}
+
+/**
+ * Backward compatibility helper for exercise status within a session.
+ * Checks session.exercises entry; defaults to 'done' if omitted.
+ */
+export function resolveExerciseStatus(
+  session: Partial<ISession>,
+  exerciseSlug: string,
+): ExerciseStatus {
+  const match = session.exercises?.find((e) => e.exercise === exerciseSlug);
+  return match?.status ?? 'done';
 }
 
 export interface IDailyLog {

@@ -258,4 +258,31 @@ describe('HistoryView', () => {
     fireEvent.click(binBtn);
     expect(onOpenRecycleBin).toHaveBeenCalledTimes(1);
   });
+
+  it('renders skipped badge and reason on skipped sessions', () => {
+    const sessionsWithSkipped: HistorySessionItem[] = [
+      {
+        _id: 'sess-skip-1',
+        date: '2026-11-12',
+        planDayKey: 'D1',
+        status: 'skipped',
+        skipReason: 'sick',
+        totalHardSets: 0,
+        durationMin: 0,
+        hasPR: false,
+      },
+    ];
+
+    render(
+      <HistoryView
+        sessions={sessionsWithSkipped}
+        planDays={mockPlanDays}
+        isLoading={false}
+        onSelectSession={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId('skip-badge')).toBeTruthy();
+    expect(screen.getByText(/Skipped: Sick \/ Illness/i)).toBeTruthy();
+  });
 });

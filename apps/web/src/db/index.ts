@@ -1,5 +1,11 @@
 import Dexie, { type Table } from 'dexie';
-import type { ISetLog } from '@fitness-app/shared';
+import type {
+  ISetLog,
+  SessionStatus,
+  SetStatus,
+  SkipReason,
+  ISessionExerciseEntry,
+} from '@fitness-app/shared';
 
 export interface SyncQueueItem {
   id?: number;
@@ -18,6 +24,7 @@ export interface CachedSession {
   _id?: string;
   date: string;
   planDayKey: string;
+  status?: SessionStatus;
   startedAt?: string;
   finishedAt?: string;
   notes?: string;
@@ -30,6 +37,13 @@ export interface CachedSession {
   durationMin?: number | null;
   totalHardSets?: number;
   hasPR?: boolean;
+  skipReason?: SkipReason;
+  skipNote?: string;
+  bodyArea?: string;
+  severity?: number;
+  multiDayEnd?: string;
+  shiftRestOfWeek?: boolean;
+  exercises?: ISessionExerciseEntry[];
 }
 
 export interface CachedSet {
@@ -45,6 +59,11 @@ export interface CachedSet {
   updatedAt: string;
   deletedAt?: string;
   order?: number;
+  status?: SetStatus;
+  skipReason?: SkipReason;
+  skipNote?: string;
+  bodyArea?: string;
+  severity?: number;
 }
 
 export interface CachedDailyLog {
@@ -75,6 +94,10 @@ export class FitnessAppDatabase extends Dexie {
     this.version(2).stores({
       cachedSessions: 'clientId, date, planDayKey, deletedAt',
       cachedSets: 'clientId, sessionId, exercise, deletedAt',
+    });
+    this.version(3).stores({
+      cachedSessions: 'clientId, date, planDayKey, deletedAt, status',
+      cachedSets: 'clientId, sessionId, exercise, deletedAt, status',
     });
   }
 }

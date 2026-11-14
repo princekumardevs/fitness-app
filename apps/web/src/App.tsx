@@ -16,12 +16,17 @@ import {
   type IDailyLog,
   type ProgressionSuggestion,
   type IMeasurement,
+  checkPainSkipWarnings,
+  type PainWarning,
+  type PainLogItem,
 } from '@fitness-app/shared';
 import { api, ApiError } from './api/client.ts';
 import { TodayView } from './components/TodayView.tsx';
 import { RestTimer } from './components/RestTimer.tsx';
 import { SyncStatusBadge } from './components/SyncStatusBadge.tsx';
 import { TabBar, CardSkeleton, UndoSnackbar, ConfirmDialog } from './components/ui/index.ts';
+import { type SkipConfirmData } from './components/SkipBottomSheet.tsx';
+import { CATALOG_EXERCISES } from './constants/exercises.ts';
 import { db } from './db/index.ts';
 import { enqueueOperation } from './db/syncManager.ts';
 import { usePWAInstall } from './hooks/usePWAInstall.ts';
@@ -105,6 +110,11 @@ function MainApp() {
   const [restoringSessionId, setRestoringSessionId] = useState<string | null>(null);
   // UndoSnackbar for set deletes in history
   const [undoSetId, setUndoSetId] = useState<string | null>(null);
+  // UndoSnackbar for skip actions
+  const [undoSnackbarInfo, setUndoSnackbarInfo] = useState<{
+    message: string;
+    onUndo: () => void | Promise<void>;
+  } | null>(null);
 
   // Daily log state
   const [selectedDailyDate, setSelectedDailyDate] = useState<string>(() => todayDate);
@@ -147,6 +157,39 @@ function MainApp() {
   });
 
   const ongoingTodaySession = todaySessions.find((s) => !s.finishedAt);
+
+  // Today's session matching selected day key
+  const todaySessionForSelectedKey = todaySessions.find((s) => s.planDayKey === selectedKey);
+  const isTodaySkipped = todaySessionForSelectedKey?.status === 'skipped';
+  const todaySkipReason = todaySessionForSelectedKey?.skipReason;
+  const todaySkipNote = todaySessionForSelectedKey?.skipNote;
+
+  // Query recent 14 days of sessions to compute 14-day pain warnings
+  const { data: recentSessionsForPain = [] } = useQuery({
+    queryKey: ['recent-sessions-pain', todayDate],
+    queryFn: async () => {
+      const fromD = new Date(todayDate);
+      fromD.setDate(fromD.getDate() - 14);
+      return api.getSessions(fromD.toISOString().slice(0, 10), todayDate);
+    },
+    enabled: isAuthenticated,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const painWarnings: PainWarning[] = useMemo(() => {
+    const painLogs: PainLogItem[] = [];
+    for (const s of recentSessionsForPain) {
+      if (s.skipReason === 'injury_pain' || s.bodyArea) {
+        painLogs.push({
+          date: s.date,
+          skipReason: s.skipReason,
+          bodyArea: s.bodyArea,
+          severity: s.severity,
+        });
+      }
+    }
+    return checkPainSkipWarnings(painLogs, todayDate);
+  }, [recentSessionsForPain, todayDate]);
 
   useEffect(() => {
     if (ongoingTodaySession?._id && !activeSessionId && view === 'session') {
@@ -561,6 +604,175 @@ function MainApp() {
     mutationFn: (setId: string) => api.deleteSet(setId),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['session', activeSessionId] });
+    },
+  });
+
+  // ─── Skip Mutations ────────────────────────────────────────────────────────
+
+  const skipDayMutation = useMutation({
+    mutationFn: async (data: SkipConfirmData) => {
+      return api.skipDay({
+        date: todayDate,
+        planDayKey: selectedKey,
+        skipReason: data.skipReason,
+        skipNote: data.skipNote,
+        bodyArea: data.bodyArea,
+        severity: data.severity,
+        shiftRestOfWeek: data.shiftRestOfWeek,
+        multiDayEnd: data.multiDayEnd,
+      });
+    },
+    onSuccess: (session) => {
+      qc.invalidateQueries({ queryKey: ['sessions'] });
+      qc.invalidateQueries({ queryKey: ['history'] });
+      qc.invalidateQueries({ queryKey: ['insights'] });
+      setUndoSnackbarInfo({
+        message: 'Day marked as skipped',
+        onUndo: async () => {
+          if (session._id) {
+            await api.updateSession(session._id, { status: 'planned' });
+            qc.invalidateQueries({ queryKey: ['sessions'] });
+            qc.invalidateQueries({ queryKey: ['history'] });
+            qc.invalidateQueries({ queryKey: ['insights'] });
+          }
+        },
+      });
+    },
+  });
+
+  const undoSkipDayMutation = useMutation({
+    mutationFn: async (sessionId: string) => {
+      return api.updateSession(sessionId, { status: 'planned' });
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['sessions'] });
+      qc.invalidateQueries({ queryKey: ['history'] });
+      qc.invalidateQueries({ queryKey: ['insights'] });
+    },
+  });
+
+  const skipSessionMutation = useMutation({
+    mutationFn: async (data: SkipConfirmData) => {
+      if (!activeSessionId) throw new Error('No active session to skip');
+      return api.skipSession(activeSessionId, {
+        skipReason: data.skipReason,
+        skipNote: data.skipNote,
+        bodyArea: data.bodyArea,
+        severity: data.severity,
+        shiftRestOfWeek: data.shiftRestOfWeek,
+        multiDayEnd: data.multiDayEnd,
+      });
+    },
+    onSuccess: () => {
+      const skippedId = activeSessionId;
+      setView('today');
+      setActiveSessionId(null);
+      qc.invalidateQueries({ queryKey: ['sessions'] });
+      qc.invalidateQueries({ queryKey: ['history'] });
+      qc.invalidateQueries({ queryKey: ['insights'] });
+      setUndoSnackbarInfo({
+        message: 'Workout rest marked as skipped',
+        onUndo: async () => {
+          if (skippedId) {
+            await api.updateSession(skippedId, { status: 'in_progress' });
+            setActiveSessionId(skippedId);
+            setView('session');
+            qc.invalidateQueries({ queryKey: ['sessions'] });
+            qc.invalidateQueries({ queryKey: ['history'] });
+            qc.invalidateQueries({ queryKey: ['insights'] });
+          }
+        },
+      });
+    },
+  });
+
+  const skipExerciseMutation = useMutation({
+    mutationFn: async ({
+      sessionId,
+      exerciseSlug,
+      data,
+    }: {
+      sessionId: string;
+      exerciseSlug: string;
+      data: SkipConfirmData;
+    }) => {
+      return api.skipExercise(sessionId, exerciseSlug, {
+        skipReason: data.skipReason,
+        skipNote: data.skipNote,
+        bodyArea: data.bodyArea,
+        severity: data.severity,
+      });
+    },
+    onSuccess: (_session, vars) => {
+      qc.invalidateQueries({ queryKey: ['session', vars.sessionId] });
+      qc.invalidateQueries({ queryKey: ['sessions'] });
+      qc.invalidateQueries({ queryKey: ['insights'] });
+    },
+  });
+
+  const unskipExerciseMutation = useMutation({
+    mutationFn: async ({
+      sessionId,
+      exerciseSlug,
+    }: {
+      sessionId: string;
+      exerciseSlug: string;
+    }) => {
+      return api.unskipExercise(sessionId, exerciseSlug);
+    },
+    onSuccess: (_session, vars) => {
+      qc.invalidateQueries({ queryKey: ['session', vars.sessionId] });
+      qc.invalidateQueries({ queryKey: ['sessions'] });
+      qc.invalidateQueries({ queryKey: ['insights'] });
+    },
+  });
+
+  const skipSetMutation = useMutation({
+    mutationFn: async ({ setId, data }: { setId: string; data: SkipConfirmData }) => {
+      return api.skipSet(setId, {
+        skipReason: data.skipReason,
+        skipNote: data.skipNote,
+        bodyArea: data.bodyArea,
+        severity: data.severity,
+      });
+    },
+    onSuccess: () => {
+      if (activeSessionId) {
+        qc.invalidateQueries({ queryKey: ['session', activeSessionId] });
+      }
+      if (selectedHistorySessionId) {
+        qc.invalidateQueries({ queryKey: ['session', selectedHistorySessionId] });
+      }
+      qc.invalidateQueries({ queryKey: ['insights'] });
+    },
+  });
+
+  const unskipSetMutation = useMutation({
+    mutationFn: async (setId: string) => {
+      return api.unskipSet(setId);
+    },
+    onSuccess: () => {
+      if (activeSessionId) {
+        qc.invalidateQueries({ queryKey: ['session', activeSessionId] });
+      }
+      if (selectedHistorySessionId) {
+        qc.invalidateQueries({ queryKey: ['session', selectedHistorySessionId] });
+      }
+      qc.invalidateQueries({ queryKey: ['insights'] });
+    },
+  });
+
+  const undoSkipSessionMutation = useMutation({
+    mutationFn: async (sessionId: string) => {
+      return api.updateSession(sessionId, { status: 'completed' });
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['sessions'] });
+      qc.invalidateQueries({ queryKey: ['history'] });
+      qc.invalidateQueries({ queryKey: ['insights'] });
+      if (selectedHistorySessionId) {
+        qc.invalidateQueries({ queryKey: ['session', selectedHistorySessionId] });
+      }
     },
   });
 
@@ -1222,6 +1434,26 @@ function MainApp() {
                   });
                 }
               }}
+              onUndoSkipSession={(id) => undoSkipSessionMutation.mutate(id)}
+              onSkipExercise={(exerciseSlug, data) => {
+                if (selectedHistorySessionId) {
+                  skipExerciseMutation.mutate({
+                    sessionId: selectedHistorySessionId,
+                    exerciseSlug,
+                    data,
+                  });
+                }
+              }}
+              onUnskipExercise={(exerciseSlug) => {
+                if (selectedHistorySessionId) {
+                  unskipExerciseMutation.mutate({
+                    sessionId: selectedHistorySessionId,
+                    exerciseSlug,
+                  });
+                }
+              }}
+              onSkipSet={(setId, data) => skipSetMutation.mutate({ setId, data })}
+              onUnskipSet={(setId) => unskipSetMutation.mutate(setId)}
             />
           ) : (
             <HistoryView
@@ -1245,6 +1477,7 @@ function MainApp() {
               onAddPastSession={() => setShowAddPastSession(true)}
               onOpenRecycleBin={() => setIsViewingRecycleBin(true)}
               recycleBinCount={recycleBinSessions.length}
+              onUndoSkipSession={(id) => undoSkipSessionMutation.mutate(id)}
             />
           )}
 
@@ -1348,6 +1581,15 @@ function MainApp() {
           }
           onNavigateToDaily={() => setMainTab('daily')}
           readiness={readinessData?.readiness ?? null}
+          isSkipped={isTodaySkipped}
+          skipReason={todaySkipReason}
+          skipNote={todaySkipNote}
+          onSkipDay={(data) => skipDayMutation.mutate(data)}
+          onUndoSkipDay={() =>
+            todaySessionForSelectedKey?._id &&
+            undoSkipDayMutation.mutate(todaySessionForSelectedKey._id)
+          }
+          painWarnings={painWarnings}
         />
       ) : (
         currentPlanDay &&
@@ -1418,6 +1660,30 @@ function MainApp() {
               onFinishSession={(fatigue, notes) => finishSessionMutation.mutate({ fatigue, notes })}
               onBackToToday={() => setView('today')}
               onTriggerTimer={(sec) => setRestSeconds(sec)}
+              onSkipRestOfSession={(data) => skipSessionMutation.mutate(data)}
+              onSkipExercise={(exerciseSlug, data) => {
+                if (activeSessionId) {
+                  skipExerciseMutation.mutate({ sessionId: activeSessionId, exerciseSlug, data });
+                }
+              }}
+              onUnskipExercise={(exerciseSlug) => {
+                if (activeSessionId) {
+                  unskipExerciseMutation.mutate({ sessionId: activeSessionId, exerciseSlug });
+                }
+              }}
+              onSkipSet={(clientId, data) => {
+                const s = activeSessionData.sets.find((x) => x.clientId === clientId);
+                if (s?._id) {
+                  skipSetMutation.mutate({ setId: s._id, data });
+                }
+              }}
+              onUnskipSet={(clientId) => {
+                const s = activeSessionData.sets.find((x) => x.clientId === clientId);
+                if (s?._id) {
+                  unskipSetMutation.mutate(s._id);
+                }
+              }}
+              allExercises={CATALOG_EXERCISES}
             />
           </React.Suspense>
         )
@@ -1426,6 +1692,18 @@ function MainApp() {
       {/* Docked Floating Rest Timer */}
       {restSeconds !== null && (
         <RestTimer seconds={restSeconds} onDismiss={() => setRestSeconds(null)} />
+      )}
+
+      {/* Undo Snackbar for Skip Actions */}
+      {undoSnackbarInfo && (
+        <UndoSnackbar
+          message={undoSnackbarInfo.message}
+          onUndo={async () => {
+            await undoSnackbarInfo.onUndo();
+            setUndoSnackbarInfo(null);
+          }}
+          onDismiss={() => setUndoSnackbarInfo(null)}
+        />
       )}
 
       {/* Bottom Tab Bar */}

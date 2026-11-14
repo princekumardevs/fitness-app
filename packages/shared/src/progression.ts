@@ -1,3 +1,5 @@
+import type { SetStatus } from './types.js';
+
 export interface ProgressionInput {
   exercise: {
     slug: string;
@@ -13,7 +15,9 @@ export interface ProgressionInput {
     reps?: number;
     rir?: number;
     isWarmup?: boolean;
+    status?: SetStatus;
   }>;
+  sessionHadSkips?: boolean;
 }
 
 export interface ProgressionSuggestion {
@@ -27,8 +31,26 @@ export interface ProgressionSuggestion {
 export function suggestNext(input: ProgressionInput): ProgressionSuggestion {
   const { exercise, targetSets, targetRepMin, targetRepMax, lastSessionSets = [] } = input;
 
-  // Filter for valid working sets (exclude warm-ups)
-  const workingSets = lastSessionSets.filter((s) => !s.isWarmup && (s.reps ?? 0) > 0);
+  const hasSkippedSets = lastSessionSets.some((s) => s.status === 'skipped');
+  const sessionHadSkips = input.sessionHadSkips || hasSkippedSets;
+
+  // Filter for valid working sets (exclude warm-ups and skipped sets)
+  const workingSets = lastSessionSets.filter(
+    (s) => !s.isWarmup && s.status !== 'skipped' && (s.reps ?? 0) > 0,
+  );
+
+  // If session had skips, ignore skipped work and do not suggest a progression change
+  if (sessionHadSkips && workingSets.length > 0) {
+    const currentLoad = workingSets[0]?.load;
+    const loadText = currentLoad !== undefined ? `${currentLoad}kg` : 'current load';
+    return {
+      suggestedLoad: currentLoad,
+      suggestedRepsMin: targetRepMin,
+      suggestedRepsMax: targetRepMax,
+      action: 'beat_reps',
+      reason: `Prior session had skipped work — no progression suggested based on incomplete data. Repeat ${loadText} for ${targetRepMin}–${targetRepMax} reps.`,
+    };
+  }
 
   // 1. Initial baseline when no prior working sets exist
   if (workingSets.length === 0) {
@@ -45,11 +67,7 @@ export function suggestNext(input: ProgressionInput): ProgressionSuggestion {
   const allHitMax =
     workingSets.length >= targetSets &&
     workingSets.every(
-      (s) =>
-        (s.reps ?? 0) >= targetRepMax &&
-        s.rir !== undefined &&
-        s.rir !== null &&
-        s.rir <= 2,
+      (s) => (s.reps ?? 0) >= targetRepMax && s.rir !== undefined && s.rir !== null && s.rir <= 2,
     );
 
   if (allHitMax) {
@@ -81,7 +99,9 @@ export function suggestNext(input: ProgressionInput): ProgressionSuggestion {
 
     if (exercise.type === 'bodyweight') {
       return {
-        suggestedLoad: workingSets[0]?.load ? workingSets[0].load + (exercise.increment || 2.5) : undefined,
+        suggestedLoad: workingSets[0]?.load
+          ? workingSets[0].load + (exercise.increment || 2.5)
+          : undefined,
         suggestedRepsMin: targetRepMin,
         suggestedRepsMax: targetRepMax,
         action: 'increase_load',

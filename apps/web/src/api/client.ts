@@ -21,6 +21,7 @@ import type {
   DeloadReasonItem,
   PRTimelineEvent,
   WeeklyReviewMetrics,
+  SkipReason,
 } from '@fitness-app/shared';
 
 const BASE_URL = '/api/v1';
@@ -148,7 +149,7 @@ export const api = {
       method: 'POST',
     }),
 
-  createSession: (data: { date: string; planDayKey: string; notes?: string; clientId?: string }) =>
+  createSession: (data: Partial<ISession> & { date: string; planDayKey: string }) =>
     request<
       ISession & {
         sets?: ISetLog[];
@@ -157,6 +158,77 @@ export const api = {
     >('/sessions', {
       method: 'POST',
       body: JSON.stringify(data),
+    }),
+
+  skipSession: (
+    id: string,
+    data: {
+      skipReason: SkipReason;
+      skipNote?: string;
+      bodyArea?: string;
+      severity?: number;
+      multiDayEnd?: string;
+      shiftRestOfWeek?: boolean;
+    },
+  ) =>
+    request<ISession>(`/sessions/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ ...data, status: 'skipped' }),
+    }),
+
+  skipDay: (data: {
+    date: string;
+    planDayKey: string;
+    skipReason: SkipReason;
+    skipNote?: string;
+    bodyArea?: string;
+    severity?: number;
+    multiDayEnd?: string;
+    shiftRestOfWeek?: boolean;
+  }) =>
+    request<ISession>('/sessions', {
+      method: 'POST',
+      body: JSON.stringify({ ...data, status: 'skipped' }),
+    }),
+
+  skipExercise: (
+    sessionId: string,
+    exerciseSlug: string,
+    data: {
+      skipReason: SkipReason;
+      skipNote?: string;
+      bodyArea?: string;
+      severity?: number;
+    },
+  ) =>
+    request<ISession>(`/sessions/${sessionId}/exercises/${exerciseSlug}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ ...data, status: 'skipped' }),
+    }),
+
+  unskipExercise: (sessionId: string, exerciseSlug: string) =>
+    request<ISession>(`/sessions/${sessionId}/exercises/${exerciseSlug}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status: 'done' }),
+    }),
+
+  skipSet: (
+    id: string,
+    data: {
+      skipReason: SkipReason;
+      skipNote?: string;
+      bodyArea?: string;
+      severity?: number;
+    },
+  ) =>
+    request<ISetLog>(`/sets/${id}/skip`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+
+  unskipSet: (id: string) =>
+    request<ISetLog>(`/sets/${id}/unskip`, {
+      method: 'PATCH',
     }),
 
   getSession: (id: string) => request<SessionDetailResponse>(`/sessions/${id}`),
