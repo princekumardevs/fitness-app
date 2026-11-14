@@ -40,10 +40,27 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
   if (lastSetsInfo && lastSetsInfo.sets.length > 0) {
     const workingSets = lastSetsInfo.sets.filter((s) => !s.isWarmup);
     const setsToShow = workingSets.length > 0 ? workingSets : lastSetsInfo.sets;
-    const repsSummary = setsToShow.map((s) => s.reps ?? '-').join(', ');
-    const loadStr = setsToShow[0]?.load !== undefined ? `${setsToShow[0].load}kg` : '';
+    const sameLoad = setsToShow.every((s) => s.load === setsToShow[0]?.load);
     const rirStr = setsToShow[0]?.rir !== undefined ? ` @ RIR ${setsToShow[0].rir}` : '';
-    lastSessionSummary = `${loadStr} × ${repsSummary}${rirStr}`;
+
+    if (sameLoad) {
+      const loadVal = setsToShow[0]?.load;
+      const loadStr =
+        loadVal !== undefined && loadVal > 0 ? `${loadVal}kg` : loadVal === 0 ? 'BW' : '';
+      const repsSummary = setsToShow.map((s) => s.reps ?? '-').join(', ');
+      lastSessionSummary = loadStr
+        ? `${loadStr} × ${repsSummary}${rirStr}`
+        : `${repsSummary} reps${rirStr}`;
+    } else {
+      lastSessionSummary =
+        setsToShow
+          .map((s) => {
+            const lStr =
+              s.load !== undefined && s.load > 0 ? `${s.load}kg` : s.load === 0 ? 'BW' : '';
+            return lStr ? `${lStr} × ${s.reps ?? '-'}` : `${s.reps ?? '-'}`;
+          })
+          .join(', ') + rirStr;
+    }
   }
 
   return (
@@ -61,14 +78,24 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
 
         <div className="flex items-center justify-between text-xs text-slate-400">
           <span className="font-medium">
-            Target: <strong className="text-slate-200">{targetSets} sets</strong> × {targetRepMin}–{targetRepMax} reps
+            Target: <strong className="text-slate-200">{targetSets} sets</strong> × {targetRepMin}–
+            {targetRepMax} reps
           </span>
         </div>
 
         {/* Last session numbers */}
-        <div className="flex items-center gap-2 text-xs text-slate-300 bg-slate-900/80 px-3 py-2 rounded-xl border border-slate-700/70 mt-1">
-          <span className="font-black text-amber-400 uppercase text-[10px] tracking-wider">Last</span>
-          <span className="tabular-nums font-medium">{lastSessionSummary}</span>
+        <div className="flex items-center justify-between text-xs text-slate-300 bg-slate-900/80 px-3 py-2 rounded-xl border border-slate-700/70 mt-1">
+          <div className="flex items-center gap-2">
+            <span className="font-black text-amber-400 uppercase text-[10px] tracking-wider">
+              Last
+            </span>
+            <span className="tabular-nums font-medium">{lastSessionSummary}</span>
+          </div>
+          {lastSetsInfo?.sessionDate && (
+            <span className="text-[11px] text-slate-400 font-medium tabular-nums">
+              {lastSetsInfo.sessionDate}
+            </span>
+          )}
         </div>
 
         {/* Progression Guidance Banner */}
@@ -79,21 +106,25 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
               progression.action === 'increase_load'
                 ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200'
                 : progression.action === 'non_load_progression'
-                ? 'bg-amber-950/40 border-amber-500/40 text-amber-200'
-                : progression.action === 'initial'
-                ? 'bg-slate-900/90 border-slate-700/70 text-slate-200'
-                : 'bg-amber-950/30 border-amber-500/30 text-amber-200'
+                  ? 'bg-amber-950/40 border-amber-500/40 text-amber-200'
+                  : progression.action === 'initial'
+                    ? 'bg-slate-900/90 border-slate-700/70 text-slate-200'
+                    : 'bg-amber-950/30 border-amber-500/30 text-amber-200'
             }`}
           >
             <div className="flex items-center gap-1.5 font-black text-xs">
               {progression.action === 'non_load_progression' ? (
                 <span>💡 Variation / Intensity Technique</span>
               ) : progression.action === 'initial' ? (
-                <span>🎯 First session — Target: {targetRepMin}–{targetRepMax} reps</span>
+                <span>
+                  🎯 First session — Target: {targetRepMin}–{targetRepMax} reps
+                </span>
               ) : (
                 <span>
                   🎯 Target:{' '}
-                  {progression.suggestedLoad !== undefined ? `${progression.suggestedLoad}kg × ` : ''}
+                  {progression.suggestedLoad !== undefined
+                    ? `${progression.suggestedLoad}kg × `
+                    : ''}
                   {progression.suggestedRepsMin === progression.suggestedRepsMax
                     ? `${progression.suggestedRepsMin} reps`
                     : `${progression.suggestedRepsMin}–${progression.suggestedRepsMax} reps`}

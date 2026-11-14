@@ -2,8 +2,11 @@ import { GoogleGenAI } from '@google/genai';
 import {
   buildGeminiLogPrompt,
   normalizeParsedSets,
+  buildWeeklyReviewPrompt,
+  generateWeeklyReviewSummary,
   type ParseLogResponse,
   type ExerciseSummary,
+  type WeeklyReviewMetrics,
 } from '@fitness-app/shared';
 
 export async function parseWorkoutTextWithGemini(
@@ -62,6 +65,46 @@ export async function parseWorkoutTextWithGemini(
       raw: text,
       sets: [],
       warnings: [message],
+    };
+  }
+}
+
+export async function generateWeeklyReviewPhrasing(
+  metrics: WeeklyReviewMetrics,
+  apiKey: string = process.env['GEMINI_API_KEY'] || '',
+): Promise<{ summary: string; aiGenerated: boolean }> {
+  if (!apiKey) {
+    return {
+      summary: generateWeeklyReviewSummary(metrics),
+      aiGenerated: false,
+    };
+  }
+
+  try {
+    const ai = new GoogleGenAI({ apiKey });
+    const prompt = buildWeeklyReviewPrompt(metrics);
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-2.5-flash',
+      contents: prompt,
+    });
+
+    const responseText = response.text?.trim() || '';
+    if (!responseText) {
+      return {
+        summary: generateWeeklyReviewSummary(metrics),
+        aiGenerated: false,
+      };
+    }
+
+    return {
+      summary: responseText,
+      aiGenerated: true,
+    };
+  } catch {
+    return {
+      summary: generateWeeklyReviewSummary(metrics),
+      aiGenerated: false,
     };
   }
 }

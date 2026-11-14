@@ -1,11 +1,23 @@
 import React from 'react';
-import type { IDailyLog, WeightTrendPoint, IMeasurement } from '@fitness-app/shared';
+import type {
+  IDailyLog,
+  WeightTrendPoint,
+  IMeasurement,
+  TrendBandPoint,
+  ProjectionPoint,
+  WeeklyRow,
+  MaintenanceEstimate,
+  WeeklyReviewMetrics,
+} from '@fitness-app/shared';
 import { formatDisplayDate } from '@fitness-app/shared';
 import { WeightStatsCard } from './WeightStatsCard.tsx';
 import { WeightChart } from './WeightChart.tsx';
 import { DailyLogForm } from './DailyLogForm.tsx';
 import { MeasurementsSection } from './MeasurementsSection.tsx';
 import { ExportSection } from './ExportSection.tsx';
+import { WeeklyStatsTable } from './WeeklyStatsTable.tsx';
+import { MaintenanceCard } from './MaintenanceCard.tsx';
+import { WeeklyReviewCard } from './WeeklyReviewCard.tsx';
 
 interface DailyViewProps {
   selectedDate: string;
@@ -19,6 +31,18 @@ interface DailyViewProps {
   measurementHistory?: IMeasurement[];
   onSaveMeasurement?: (data: Partial<IMeasurement>) => void;
   isSavingMeasurement?: boolean;
+  // ── Batch A additions ──────────────────────────────────────────────────────
+  /** Trend band points (MA ± 0.125 kg corridor). */
+  trendBand?: TrendBandPoint[];
+  /** 4-week projection from the last moving average. */
+  projection4?: ProjectionPoint[] | null;
+  /** Weekly summary table rows. */
+  weeklyRows?: WeeklyRow[];
+  /** Adaptive maintenance estimate (requires ≥3 qualifying weeks). */
+  maintenance?: MaintenanceEstimate | null;
+  // ── Batch D additions ──────────────────────────────────────────────────────
+  weeklyReview?: { metrics: WeeklyReviewMetrics; summary: string; aiGenerated: boolean } | null;
+  isReviewLoading?: boolean;
 }
 
 function shiftDateString(dateStr: string, deltaDays: number): string {
@@ -42,7 +66,22 @@ export const DailyView: React.FC<DailyViewProps> = ({
   measurementHistory = [],
   onSaveMeasurement,
   isSavingMeasurement,
+  trendBand,
+  projection4,
+  weeklyRows = [],
+  maintenance = null,
+  weeklyReview = null,
+  isReviewLoading = false,
 }) => {
+  const lastDate =
+    [...(trendBand ?? [])].reverse().find((p) => p.movingAverage !== null)?.date ??
+    weightPoints[weightPoints.length - 1]?.date;
+
+  // Count qualifying weeks for maintenance progress indicator
+  const qualifyingWeeks = weeklyRows.filter(
+    (r) => r.calAvg !== null && r.weightAvg !== null && r.daysLogged >= 4,
+  ).length;
+
   return (
     <div className="flex flex-col gap-6 w-full max-w-xl mx-auto pb-24 animate-in fade-in duration-150">
       {/* Page header */}
@@ -50,9 +89,7 @@ export const DailyView: React.FC<DailyViewProps> = ({
         <span className="text-xs font-black tracking-widest text-amber-400/90 uppercase font-mono">
           Weight &amp; Habits
         </span>
-        <h1 className="text-2xl md:text-3xl font-black text-slate-100 tracking-tight">
-          Daily Log
-        </h1>
+        <h1 className="text-2xl md:text-3xl font-black text-slate-100 tracking-tight">Daily Log</h1>
       </header>
 
       {/* Date Navigator */}
@@ -70,7 +107,9 @@ export const DailyView: React.FC<DailyViewProps> = ({
           <span className="text-[11px] font-black text-amber-400/80 uppercase tracking-widest font-mono">
             {formatDisplayDate(selectedDate)}
           </span>
-          <span className="text-sm font-bold text-slate-300 tabular-nums font-mono">{selectedDate}</span>
+          <span className="text-sm font-bold text-slate-300 tabular-nums font-mono">
+            {selectedDate}
+          </span>
         </div>
 
         <button
@@ -91,8 +130,13 @@ export const DailyView: React.FC<DailyViewProps> = ({
         status={latestWeightInfo?.status}
       />
 
-      {/* Weight Trend Chart */}
-      <WeightChart points={weightPoints} />
+      {/* Weight Trend Chart — now with trend band + 4-week projection */}
+      <WeightChart
+        points={weightPoints}
+        trendBand={trendBand}
+        projection={projection4}
+        lastDate={lastDate}
+      />
 
       {/* Daily Metrics Form */}
       <DailyLogForm
@@ -101,6 +145,22 @@ export const DailyView: React.FC<DailyViewProps> = ({
         onSave={onSaveDailyLog}
         isSaving={isSaving}
       />
+
+      {/* ── Batch D: Weekly Coaching Review ───────────────────────────────── */}
+      {weeklyReview && (
+        <WeeklyReviewCard
+          metrics={weeklyReview.metrics}
+          summary={weeklyReview.summary}
+          aiGenerated={weeklyReview.aiGenerated}
+          isLoading={isReviewLoading}
+        />
+      )}
+
+      {/* ── Batch A: Weekly Summary Table ───────────────────────────────────── */}
+      {weeklyRows.length > 0 && <WeeklyStatsTable rows={weeklyRows} />}
+
+      {/* ── Batch A: Adaptive Maintenance Card ──────────────────────────────── */}
+      <MaintenanceCard maintenance={maintenance} weeksAvailable={qualifyingWeeks} />
 
       {/* Body Measurements */}
       <MeasurementsSection

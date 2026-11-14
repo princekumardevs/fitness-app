@@ -4,7 +4,13 @@ import { PlanDay } from '../models/PlanDay.js';
 import { Session } from '../models/Session.js';
 import { SetLog } from '../models/SetLog.js';
 import { Exercise } from '../models/Exercise.js';
-import { suggestNext, getTodayDateIST, getDayKeyFromDate, type ProgressionSuggestion } from '@fitness-app/shared';
+import {
+  suggestNext,
+  getTodayDateIST,
+  getDayKeyFromDate,
+  type ProgressionSuggestion,
+} from '@fitness-app/shared';
+import { computeLastSetsByExercise } from '../services/sessionHelper.js';
 
 export const todayRouter = Router();
 
@@ -19,27 +25,34 @@ todayRouter.get('/today', requireAuth, async (req, res) => {
     const [planDays, todaySessions, lastFinishedSession] = await Promise.all([
       PlanDay.find().sort({ key: 1 }).lean(),
       Session.find({ date: dateQuery }).sort({ startedAt: -1 }).lean(),
-      Session.findOne({ finishedAt: { $exists: true, $ne: null } }).sort({ date: -1, finishedAt: -1 }).lean(),
+      Session.findOne({ finishedAt: { $exists: true, $ne: null } })
+        .sort({ date: -1, finishedAt: -1 })
+        .lean(),
     ]);
 
     // Active session details
     const ongoingSession = todaySessions.find((s) => !s.finishedAt);
     let activeSessionWithSets = null;
 
-    if (ongoingSession) {
-      const sets = await SetLog.find({ sessionId: ongoingSession._id })
-        .sort({ exercise: 1, setIndex: 1 })
-        .lean();
-      activeSessionWithSets = {
-        ...ongoingSession,
-        sets,
-      };
-    }
-
     // Determine target day items to pre-compute progression suggestions
     const currentDayKey = ongoingSession?.planDayKey ?? planKey;
     const currentDay = planDays.find((d) => d.key === currentDayKey);
     const exerciseItems = currentDay?.items ?? [];
+
+    if (ongoingSession) {
+      const sets = await SetLog.find({ sessionId: ongoingSession._id })
+        .sort({ exercise: 1, setIndex: 1 })
+        .lean();
+      const planSlugs = exerciseItems.map((i) => i.exercise);
+      const setSlugs = sets.map((s) => s.exercise);
+      const allSlugs = Array.from(new Set([...planSlugs, ...setSlugs]));
+      const lastSetsByExercise = await computeLastSetsByExercise(ongoingSession._id, allSlugs);
+      activeSessionWithSets = {
+        ...ongoingSession,
+        sets,
+        lastSetsByExercise,
+      };
+    }
 
     const suggestions: Record<string, ProgressionSuggestion> = {};
 
@@ -53,8 +66,15 @@ todayRouter.get('/today', requireAuth, async (req, res) => {
           const exDoc = exerciseMap.get(item.exercise);
           if (!exDoc) return;
 
-          const lastSet = await SetLog.findOne({ exercise: item.exercise }).sort({ _id: -1 }).lean();
-          let lastSessionSets: Array<{ load?: number; reps?: number; rir?: number; isWarmup?: boolean }> = [];
+          const lastSet = await SetLog.findOne({ exercise: item.exercise })
+            .sort({ _id: -1 })
+            .lean();
+          let lastSessionSets: Array<{
+            load?: number;
+            reps?: number;
+            rir?: number;
+            isWarmup?: boolean;
+          }> = [];
 
           if (lastSet) {
             const allSets = await SetLog.find({

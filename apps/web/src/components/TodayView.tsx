@@ -1,7 +1,8 @@
 import React from 'react';
-import type { IPlanDay, PlanDayKey } from '@fitness-app/shared';
+import type { IPlanDay, PlanDayKey, ReadinessScoreResult } from '@fitness-app/shared';
 import { formatDisplayDate } from '@fitness-app/shared';
 import { Card, Button } from './ui/index.ts';
+import { ReadinessCard } from './ReadinessCard.tsx';
 
 const ALL_PLAN_KEYS: PlanDayKey[] = ['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7'];
 
@@ -13,6 +14,7 @@ interface TodayViewProps {
   onStartSession: (key: PlanDayKey) => void;
   activeSessionId?: string | null;
   onNavigateToDaily?: () => void;
+  readiness?: ReadinessScoreResult | null;
 }
 
 export const TodayView: React.FC<TodayViewProps> = ({
@@ -23,6 +25,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
   onStartSession,
   activeSessionId,
   onNavigateToDaily,
+  readiness = null,
 }) => {
   const currentPlan = planDays.find((p) => p.key === selectedKey) ?? {
     key: selectedKey,
@@ -53,6 +56,9 @@ export const TodayView: React.FC<TodayViewProps> = ({
         </h1>
       </header>
 
+      {/* Daily Readiness (Batch D) */}
+      <ReadinessCard readiness={readiness} />
+
       {/* Day Selector (D1–D7) */}
       <nav
         aria-label="Plan day selector"
@@ -66,10 +72,11 @@ export const TodayView: React.FC<TodayViewProps> = ({
               type="button"
               onClick={() => onSelectKey(key)}
               aria-pressed={isSelected}
-              className={`flex-1 min-h-[44px] py-2 px-1 text-xs font-bold rounded-xl transition-all duration-150 flex items-center justify-center select-none ${isSelected
+              className={`flex-1 min-h-[44px] py-2 px-1 text-xs font-bold rounded-xl transition-all duration-150 flex items-center justify-center select-none ${
+                isSelected
                   ? 'bg-amber-500 text-slate-950 font-black shadow-md shadow-amber-500/20 scale-[1.02]'
                   : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 active:scale-95'
-                }`}
+              }`}
             >
               {key}
             </button>
@@ -86,17 +93,13 @@ export const TodayView: React.FC<TodayViewProps> = ({
           <div className="flex flex-col gap-1.5 max-w-sm">
             <h2 className="text-xl font-black text-slate-100">Rest &amp; Recover</h2>
             <p className="text-sm text-slate-400 leading-relaxed">
-              Muscles grow during recovery. Hit your protein target, stay hydrated, and get quality sleep tonight.
+              Muscles grow during recovery. Hit your protein target, stay hydrated, and get quality
+              sleep tonight.
             </p>
           </div>
 
           {onNavigateToDaily && (
-            <Button
-              variant="primary"
-              size="lg"
-              onClick={onNavigateToDaily}
-              className="w-full mt-2"
-            >
+            <Button variant="primary" size="lg" onClick={onNavigateToDaily} className="w-full mt-2">
               <span>Log Weight &amp; Daily Metrics</span>
               <span aria-hidden="true">→</span>
             </Button>
@@ -146,7 +149,8 @@ export const TodayView: React.FC<TodayViewProps> = ({
 
                 <div className="flex flex-col items-end gap-0.5 font-mono">
                   <span className="text-xs font-bold text-slate-300 tabular-nums">
-                    {item.sets} <span className="text-slate-500 font-normal">×</span> {item.repMin}–{item.repMax}
+                    {item.sets} <span className="text-slate-500 font-normal">×</span> {item.repMin}–
+                    {item.repMax}
                   </span>
                   {item.restSec && (
                     <span className="text-[10px] text-slate-500 tabular-nums">

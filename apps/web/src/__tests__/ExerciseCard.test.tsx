@@ -112,3 +112,115 @@ describe('ExerciseCard – progression suggestion banner', () => {
   });
 });
 
+describe('ExerciseCard – prior session display', () => {
+  it('renders "No prior session" when lastSetsInfo is null', () => {
+    render(<ExerciseCard {...baseProps} lastSetsInfo={null} />);
+    expect(screen.getByText(/No prior session/i)).toBeDefined();
+  });
+
+  it('renders prior session load, reps, RIR, and date for uniform load', () => {
+    const lastSetsInfo = {
+      sessionDate: '2026-11-08',
+      sets: [
+        {
+          sessionId: 's1',
+          exercise: 'incline-db-press',
+          setIndex: 1,
+          load: 12.5,
+          loadUnit: 'perHand' as const,
+          reps: 15,
+          rir: 1,
+          isWarmup: false,
+          clientId: 'c1',
+          updatedAt: '2026-11-08T10:00:00Z',
+        },
+        {
+          sessionId: 's1',
+          exercise: 'incline-db-press',
+          setIndex: 2,
+          load: 12.5,
+          loadUnit: 'perHand' as const,
+          reps: 14,
+          rir: 1,
+          isWarmup: false,
+          clientId: 'c2',
+          updatedAt: '2026-11-08T10:05:00Z',
+        },
+      ],
+    };
+
+    render(<ExerciseCard {...baseProps} lastSetsInfo={lastSetsInfo} />);
+    expect(screen.getByText(/12\.5kg × 15, 14 @ RIR 1/i)).toBeDefined();
+    expect(screen.getByText('2026-11-08')).toBeDefined();
+  });
+
+  it('filters out warmup sets and renders only working sets', () => {
+    const lastSetsInfo = {
+      sessionDate: '2026-11-08',
+      sets: [
+        {
+          sessionId: 's1',
+          exercise: 'incline-db-press',
+          setIndex: 1,
+          load: 5,
+          loadUnit: 'perHand' as const,
+          reps: 12,
+          isWarmup: true,
+          clientId: 'c-warmup',
+          updatedAt: '2026-11-08T09:55:00Z',
+        },
+        {
+          sessionId: 's1',
+          exercise: 'incline-db-press',
+          setIndex: 2,
+          load: 15,
+          loadUnit: 'perHand' as const,
+          reps: 12,
+          rir: 2,
+          isWarmup: false,
+          clientId: 'c-work',
+          updatedAt: '2026-11-08T10:00:00Z',
+        },
+      ],
+    };
+
+    render(<ExerciseCard {...baseProps} lastSetsInfo={lastSetsInfo} />);
+    expect(screen.getByText(/15kg × 12 @ RIR 2/i)).toBeDefined();
+    expect(screen.queryByText(/\b5kg/i)).toBeNull();
+  });
+
+  it('renders BW for bodyweight exercises with load 0', () => {
+    const lastSetsInfo = {
+      sessionDate: '2026-11-08',
+      sets: [
+        {
+          sessionId: 's1',
+          exercise: 'pull-up-bw',
+          setIndex: 1,
+          load: 0,
+          loadUnit: 'total' as const,
+          reps: 8,
+          rir: 1,
+          isWarmup: false,
+          clientId: 'c1',
+          updatedAt: '2026-11-08T10:00:00Z',
+        },
+        {
+          sessionId: 's1',
+          exercise: 'pull-up-bw',
+          setIndex: 2,
+          load: 0,
+          loadUnit: 'total' as const,
+          reps: 7,
+          rir: 1,
+          isWarmup: false,
+          clientId: 'c2',
+          updatedAt: '2026-11-08T10:05:00Z',
+        },
+      ],
+    };
+
+    render(<ExerciseCard {...baseProps} exerciseSlug="pull-up-bw" lastSetsInfo={lastSetsInfo} />);
+    expect(screen.getByText(/BW × 8, 7 @ RIR 1/i)).toBeDefined();
+  });
+});
