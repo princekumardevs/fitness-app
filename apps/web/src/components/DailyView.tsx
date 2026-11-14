@@ -31,7 +31,6 @@ interface DailyViewProps {
   measurementHistory?: IMeasurement[];
   onSaveMeasurement?: (data: Partial<IMeasurement>) => void;
   isSavingMeasurement?: boolean;
-  // ── Batch A additions ──────────────────────────────────────────────────────
   /** Trend band points (MA ± 0.125 kg corridor). */
   trendBand?: TrendBandPoint[];
   /** 4-week projection from the last moving average. */
@@ -40,7 +39,6 @@ interface DailyViewProps {
   weeklyRows?: WeeklyRow[];
   /** Adaptive maintenance estimate (requires ≥3 qualifying weeks). */
   maintenance?: MaintenanceEstimate | null;
-  // ── Batch D additions ──────────────────────────────────────────────────────
   weeklyReview?: { metrics: WeeklyReviewMetrics; summary: string; aiGenerated: boolean } | null;
   isReviewLoading?: boolean;
 }
@@ -86,28 +84,66 @@ export const DailyView: React.FC<DailyViewProps> = ({
     <div className="flex flex-col gap-6 w-full max-w-xl mx-auto pb-24 animate-in fade-in duration-150">
       {/* Page header */}
       <header className="flex flex-col gap-1">
-        <span className="text-xs font-black tracking-widest text-amber-400/90 uppercase font-mono">
+        <span
+          className="font-semibold uppercase tracking-[0.08em]"
+          style={{
+            fontSize: 'var(--text-overline)',
+            color: 'var(--color-muted)',
+            fontFamily: 'var(--font-mono)',
+          }}
+        >
           Weight &amp; Habits
         </span>
-        <h1 className="text-2xl md:text-3xl font-black text-slate-100 tracking-tight">Daily Log</h1>
+        <h1
+          className="font-bold tracking-tight"
+          style={{ fontSize: 'var(--text-h1)', color: 'var(--color-text)' }}
+        >
+          Daily Log
+        </h1>
       </header>
 
       {/* Date Navigator */}
-      <div className="flex items-center justify-between bg-slate-900/90 border border-slate-800 rounded-2xl p-2 shadow-inner">
+      <div
+        className="flex items-center justify-between p-2 rounded-md"
+        style={{
+          background: 'var(--color-surface-raised)',
+          border: '1px solid var(--color-border)',
+        }}
+      >
         <button
           type="button"
           aria-label="Previous Day"
           onClick={() => onSelectDate(shiftDateString(selectedDate, -1))}
-          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-300 hover:text-white hover:bg-slate-800/70 active:scale-95 transition text-lg font-bold"
+          className="flex items-center justify-center font-bold text-lg hover:opacity-70 active:opacity-50 transition-opacity"
+          style={{
+            minHeight: 'var(--tap-min)',
+            minWidth: 'var(--tap-min)',
+            color: 'var(--color-text)',
+            transitionDuration: 'var(--duration-fast)',
+          }}
         >
           ←
         </button>
 
         <div className="flex flex-col items-center">
-          <span className="text-[11px] font-black text-amber-400/80 uppercase tracking-widest font-mono">
+          <span
+            className="font-semibold uppercase tracking-[0.08em]"
+            style={{
+              fontSize: 'var(--text-overline)',
+              color: 'var(--color-muted)',
+              fontFamily: 'var(--font-mono)',
+            }}
+          >
             {formatDisplayDate(selectedDate)}
           </span>
-          <span className="text-sm font-bold text-slate-300 tabular-nums font-mono">
+          <span
+            className="font-semibold tabular-nums"
+            style={{
+              fontFamily: 'var(--font-mono)',
+              fontSize: 'var(--text-sm)',
+              color: 'var(--color-text)',
+            }}
+          >
             {selectedDate}
           </span>
         </div>
@@ -116,7 +152,13 @@ export const DailyView: React.FC<DailyViewProps> = ({
           type="button"
           aria-label="Next Day"
           onClick={() => onSelectDate(shiftDateString(selectedDate, 1))}
-          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-300 hover:text-white hover:bg-slate-800/70 active:scale-95 transition text-lg font-bold"
+          className="flex items-center justify-center font-bold text-lg hover:opacity-70 active:opacity-50 transition-opacity"
+          style={{
+            minHeight: 'var(--tap-min)',
+            minWidth: 'var(--tap-min)',
+            color: 'var(--color-text)',
+            transitionDuration: 'var(--duration-fast)',
+          }}
         >
           →
         </button>
@@ -130,7 +172,7 @@ export const DailyView: React.FC<DailyViewProps> = ({
         status={latestWeightInfo?.status}
       />
 
-      {/* Weight Trend Chart — now with trend band + 4-week projection */}
+      {/* Weight Trend Chart — with trend band + 4-week projection */}
       <WeightChart
         points={weightPoints}
         trendBand={trendBand}
@@ -146,7 +188,7 @@ export const DailyView: React.FC<DailyViewProps> = ({
         isSaving={isSaving}
       />
 
-      {/* ── Batch D: Weekly Coaching Review ───────────────────────────────── */}
+      {/* Weekly Coaching Review */}
       {weeklyReview && (
         <WeeklyReviewCard
           metrics={weeklyReview.metrics}
@@ -156,10 +198,10 @@ export const DailyView: React.FC<DailyViewProps> = ({
         />
       )}
 
-      {/* ── Batch A: Weekly Summary Table ───────────────────────────────────── */}
+      {/* Weekly Summary Table */}
       {weeklyRows.length > 0 && <WeeklyStatsTable rows={weeklyRows} />}
 
-      {/* ── Batch A: Adaptive Maintenance Card ──────────────────────────────── */}
+      {/* Adaptive Maintenance Card */}
       <MaintenanceCard maintenance={maintenance} weeksAvailable={qualifyingWeeks} />
 
       {/* Body Measurements */}

@@ -23,11 +23,7 @@ export const REASON_CONFIG: Record<
   SkipReason,
   { label: string; icon: string; description: string }
 > = {
-  sick: {
-    label: 'Sick / Illness',
-    icon: '🤒',
-    description: 'Fever, cold, bug, or medical need',
-  },
+  sick: { label: 'Sick / Illness', icon: '🤒', description: 'Fever, cold, bug, or medical need' },
   injury_pain: {
     label: 'Injury / Pain',
     icon: '🩹',
@@ -38,16 +34,8 @@ export const REASON_CONFIG: Record<
     icon: '😴',
     description: 'Exhausted, under-recovered, or sleep deficit',
   },
-  no_time: {
-    label: 'No Time / Busy',
-    icon: '⏱️',
-    description: 'Work, family, or schedule crunch',
-  },
-  travel: {
-    label: 'Travel',
-    icon: '✈️',
-    description: 'On the road or away from routine',
-  },
+  no_time: { label: 'No Time / Busy', icon: '⏱️', description: 'Work, family, or schedule crunch' },
+  travel: { label: 'Travel', icon: '✈️', description: 'On the road or away from routine' },
   equipment: {
     label: 'Equipment Issue',
     icon: '🏋️',
@@ -58,11 +46,7 @@ export const REASON_CONFIG: Record<
     icon: '🧠',
     description: 'Mental break or needing a reset',
   },
-  other: {
-    label: 'Other Reason',
-    icon: '📝',
-    description: 'Personal or unspecified reason',
-  },
+  other: { label: 'Other Reason', icon: '📝', description: 'Personal or unspecified reason' },
 };
 
 const COMMON_BODY_AREAS = [
@@ -76,6 +60,12 @@ const COMMON_BODY_AREAS = [
   'Ankle',
 ];
 
+/**
+ * Skip bottom sheet — DESIGN.md spec:
+ * - surface-raised background, top corners radius-lg, drag handle
+ * - Focus trap, Escape or backdrop tap to close
+ * - Reason rows: 48px tall, 1px border separated
+ */
 export const SkipBottomSheet: React.FC<SkipBottomSheetProps> = ({
   isOpen,
   onClose,
@@ -91,7 +81,6 @@ export const SkipBottomSheet: React.FC<SkipBottomSheetProps> = ({
   const [isMultiDay, setIsMultiDay] = useState(false);
   const [multiDayEnd, setMultiDayEnd] = useState('');
 
-  // Close on Escape key
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -101,7 +90,6 @@ export const SkipBottomSheet: React.FC<SkipBottomSheetProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
-  // Reset form when reopened
   useEffect(() => {
     if (isOpen) {
       setSelectedReason('fatigue_sleep');
@@ -119,21 +107,16 @@ export const SkipBottomSheet: React.FC<SkipBottomSheetProps> = ({
   const handleConfirm = () => {
     const data: SkipConfirmData = {
       skipReason: selectedReason,
-      skipNote: skipNote.trim() ? skipNote.trim() : undefined,
+      skipNote: skipNote.trim() || undefined,
     };
-
     if (selectedReason === 'injury_pain') {
       data.bodyArea = bodyArea.trim() || 'General';
       data.severity = severity;
     }
-
     if (level === 'day') {
       data.shiftRestOfWeek = shiftRestOfWeek;
-      if (isMultiDay && multiDayEnd) {
-        data.multiDayEnd = multiDayEnd;
-      }
+      if (isMultiDay && multiDayEnd) data.multiDayEnd = multiDayEnd;
     }
-
     onConfirm(data);
     onClose();
   };
@@ -157,100 +140,166 @@ export const SkipBottomSheet: React.FC<SkipBottomSheetProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="skip-sheet-title"
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-150 p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
+      style={{ background: 'rgba(0,0,0,0.6)' }}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full sm:max-w-lg max-h-[90vh] bg-slate-900 border border-slate-700/80 rounded-t-3xl sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-in slide-in-from-bottom duration-200">
-        {/* Handle bar for mobile bottom sheet */}
-        <div className="w-12 h-1.5 bg-slate-700/70 rounded-full mx-auto mt-3 mb-1 sm:hidden shrink-0" />
+      <div
+        className="w-full sm:max-w-lg max-h-[90vh] flex flex-col overflow-hidden"
+        style={{
+          background: 'var(--color-surface-raised)',
+          border: '1px solid var(--color-border)',
+          borderTopLeftRadius: 'var(--radius-lg)',
+          borderTopRightRadius: 'var(--radius-lg)',
+          borderBottomLeftRadius: '0',
+          borderBottomRightRadius: '0',
+        }}
+        // sm: all corners rounded
+      >
+        {/* Drag handle */}
+        <div
+          className="w-10 h-1 mx-auto mt-3 mb-1 shrink-0 sm:hidden"
+          style={{ background: 'var(--color-border)', borderRadius: 'var(--radius-full)' }}
+          aria-hidden="true"
+        />
 
-        {/* Sheet Header */}
-        <header className="flex items-center justify-between px-5 pt-3 pb-3 border-b border-slate-800 shrink-0">
-          <div className="flex items-center gap-2.5">
-            <span className="text-xl">⏸️</span>
-            <div>
-              <h2 id="skip-sheet-title" className="text-base font-black text-slate-100">
-                {getHeaderTitle()}
-              </h2>
-              <p className="text-[11px] text-slate-400">
-                Select a reason so your streaks &amp; volume stay accurate
-              </p>
-            </div>
+        {/* Header */}
+        <header
+          className="flex items-center justify-between px-5 pt-3 pb-3 shrink-0"
+          style={{ borderBottom: '1px solid var(--color-border)' }}
+        >
+          <div className="flex flex-col gap-0.5">
+            <h2
+              id="skip-sheet-title"
+              style={{ fontSize: 'var(--text-h3)', fontWeight: 600, color: 'var(--color-text)' }}
+            >
+              {getHeaderTitle()}
+            </h2>
+            <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}>
+              Select a reason so your streaks &amp; volume stay accurate
+            </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close skip sheet"
-            className="w-11 h-11 rounded-xl text-slate-400 hover:text-slate-100 hover:bg-slate-800 flex items-center justify-center text-lg font-bold transition-colors"
+            className="flex items-center justify-center hover:opacity-70 active:opacity-50 transition-opacity"
+            style={{
+              minHeight: 'var(--tap-min)',
+              minWidth: 'var(--tap-min)',
+              color: 'var(--color-muted)',
+              transitionDuration: 'var(--duration-fast)',
+            }}
           >
             ✕
           </button>
         </header>
 
-        {/* Scrollable Content */}
+        {/* Scrollable content */}
         <div className="flex flex-col gap-4 p-5 overflow-y-auto">
-          {/* Reason Selection Grid */}
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-bold text-slate-300">Choose Reason</label>
-            <div className="grid grid-cols-2 gap-2">
-              {(Object.keys(REASON_CONFIG) as SkipReason[]).map((reasonKey) => {
-                const config = REASON_CONFIG[reasonKey];
-                const isSelected = selectedReason === reasonKey;
-                return (
-                  <button
-                    key={reasonKey}
-                    type="button"
-                    onClick={() => setSelectedReason(reasonKey)}
-                    className={`min-h-[48px] p-2.5 rounded-xl border flex items-center gap-2 text-left transition-all active:scale-[0.98] ${
-                      isSelected
-                        ? 'bg-amber-500/20 border-amber-500 text-amber-200 shadow-sm'
-                        : 'bg-slate-800/70 border-slate-700/70 text-slate-300 hover:bg-slate-800'
-                    }`}
-                  >
-                    <span className="text-xl shrink-0">{config.icon}</span>
-                    <div className="flex flex-col leading-tight min-w-0">
-                      <span className="text-xs font-bold truncate">{config.label}</span>
-                      <span className="text-[10px] text-slate-400 truncate">
-                        {config.description}
-                      </span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+          {/* Reason rows — 48px each, 1px border separated */}
+          <div
+            className="flex flex-col"
+            style={{ border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)' }}
+          >
+            {(Object.keys(REASON_CONFIG) as SkipReason[]).map((reasonKey, idx, arr) => {
+              const config = REASON_CONFIG[reasonKey];
+              const isSelected = selectedReason === reasonKey;
+              return (
+                <button
+                  key={reasonKey}
+                  type="button"
+                  onClick={() => setSelectedReason(reasonKey)}
+                  aria-pressed={isSelected}
+                  className="flex items-center gap-3 text-left hover:opacity-80 active:opacity-60 transition-opacity"
+                  style={{
+                    minHeight: '48px',
+                    padding: '0 var(--space-4)',
+                    background: isSelected ? 'var(--color-primary)' : 'transparent',
+                    color: isSelected ? 'var(--color-on-primary)' : 'var(--color-text)',
+                    borderBottom: idx < arr.length - 1 ? '1px solid var(--color-border)' : 'none',
+                    transitionDuration: 'var(--duration-fast)',
+                  }}
+                >
+                  <span className="text-lg shrink-0" aria-hidden="true">
+                    {config.icon}
+                  </span>
+                  <div className="flex flex-col leading-tight min-w-0">
+                    <span className="font-semibold text-sm truncate">{config.label}</span>
+                    <span
+                      className="text-xs truncate"
+                      style={{
+                        color: isSelected ? 'var(--color-on-primary)' : 'var(--color-muted)',
+                        opacity: 0.9,
+                      }}
+                    >
+                      {config.description}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
           </div>
 
-          {/* Pain / Injury specific fields */}
+          {/* Pain / Injury fields */}
           {selectedReason === 'injury_pain' && (
-            <div className="flex flex-col gap-3 p-3.5 rounded-2xl bg-rose-950/20 border border-rose-500/30 animate-in fade-in duration-150">
-              <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-bold text-rose-200 flex items-center justify-between">
-                  <span>Body Area / Joint</span>
-                  <span className="text-[10px] text-rose-300/80 font-normal">
-                    Tracked for 14-day safety
-                  </span>
+            <div
+              className="flex flex-col gap-3 p-4"
+              style={{
+                background: 'var(--color-surface)',
+                border: '1px solid var(--color-border)',
+                borderRadius: 'var(--radius-md)',
+              }}
+            >
+              <div className="flex flex-col gap-1">
+                <label
+                  className="font-semibold"
+                  style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
+                >
+                  Body Area / Joint
                 </label>
                 <input
                   type="text"
                   placeholder="e.g. Left shoulder, Right knee..."
                   value={bodyArea}
                   onChange={(e) => setBodyArea(e.target.value)}
-                  className="min-h-[44px] px-3 bg-slate-900 border border-slate-700 rounded-xl text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-rose-400"
+                  className="focus:outline-2 focus:outline-offset-2"
+                  style={{
+                    minHeight: 'var(--control-height)',
+                    padding: '0 var(--space-4)',
+                    background: 'var(--color-surface-raised)',
+                    border: '1px solid var(--color-border)',
+                    borderRadius: 'var(--radius-md)',
+                    color: 'var(--color-text)',
+                    fontSize: '16px',
+                  }}
                 />
-                {/* Quick chip suggestions */}
-                <div className="flex flex-wrap gap-1.5 pt-1">
+                <div className="flex flex-wrap gap-2 pt-1">
                   {COMMON_BODY_AREAS.map((area) => (
                     <button
                       key={area}
                       type="button"
                       onClick={() => setBodyArea(area)}
-                      className={`text-[10px] px-2 py-1 rounded-lg border font-semibold transition-colors min-h-[32px] ${
-                        bodyArea.toLowerCase() === area.toLowerCase()
-                          ? 'bg-rose-500/30 border-rose-400 text-rose-200'
-                          : 'bg-slate-800/80 border-slate-700 text-slate-300 hover:border-slate-600'
-                      }`}
+                      className="text-xs font-semibold px-3 hover:opacity-70 active:opacity-50 transition-opacity"
+                      style={{
+                        minHeight: 'var(--tap-min)',
+                        border:
+                          bodyArea.toLowerCase() === area.toLowerCase()
+                            ? '1px solid var(--color-primary)'
+                            : '1px solid var(--color-border)',
+                        borderRadius: 'var(--radius-full)',
+                        background:
+                          bodyArea.toLowerCase() === area.toLowerCase()
+                            ? 'var(--color-primary)'
+                            : 'var(--color-surface)',
+                        color:
+                          bodyArea.toLowerCase() === area.toLowerCase()
+                            ? 'var(--color-on-primary)'
+                            : 'var(--color-muted)',
+                        transitionDuration: 'var(--duration-fast)',
+                      }}
                     >
                       {area}
                     </button>
@@ -258,33 +307,31 @@ export const SkipBottomSheet: React.FC<SkipBottomSheetProps> = ({
                 </div>
               </div>
 
-              {/* Severity scale 1-5 */}
-              <div className="flex flex-col gap-1.5">
-                <div className="flex items-center justify-between text-xs">
-                  <label className="font-bold text-rose-200">Pain Severity (1–5)</label>
-                  <span className="text-[11px] font-bold text-rose-300">
-                    {severity === 1
-                      ? '1 - Mild discomfort'
-                      : severity === 2
-                        ? '2 - Annoying ache'
-                        : severity === 3
-                          ? '3 - Moderate pain'
-                          : severity === 4
-                            ? '4 - Sharp / intense'
-                            : '5 - Severe / can’t lift'}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5">
+              <div className="flex flex-col gap-1">
+                <label
+                  className="font-semibold"
+                  style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
+                >
+                  Pain Severity (1–5)
+                </label>
+                <div className="flex items-center gap-2">
                   {[1, 2, 3, 4, 5].map((lvl) => (
                     <button
                       key={lvl}
                       type="button"
                       onClick={() => setSeverity(lvl)}
-                      className={`flex-1 min-h-[44px] rounded-xl font-black text-sm transition-all active:scale-95 ${
-                        severity === lvl
-                          ? 'bg-rose-500 text-slate-950 shadow-md shadow-rose-500/30'
-                          : 'bg-slate-800 text-slate-300 hover:bg-slate-750 border border-slate-700'
-                      }`}
+                      aria-pressed={severity === lvl}
+                      className="flex-1 flex items-center justify-center font-semibold active:scale-[0.98] transition-[transform,background,color]"
+                      style={{
+                        minHeight: 'var(--control-height)',
+                        background:
+                          severity === lvl ? 'var(--color-danger)' : 'var(--color-surface)',
+                        color: severity === lvl ? 'var(--color-on-danger)' : 'var(--color-text)',
+                        border: '1px solid var(--color-border)',
+                        borderRadius: 'var(--radius-md)',
+                        fontFamily: 'var(--font-mono)',
+                        transitionDuration: 'var(--duration-fast)',
+                      }}
                     >
                       {lvl}
                     </button>
@@ -294,60 +341,95 @@ export const SkipBottomSheet: React.FC<SkipBottomSheetProps> = ({
             </div>
           )}
 
-          {/* Whole Day Options */}
+          {/* Whole-day scheduling options */}
           {level === 'day' && (
-            <div className="flex flex-col gap-3 p-3.5 rounded-2xl bg-slate-800/60 border border-slate-700/70">
-              <label className="text-xs font-bold text-slate-200">Schedule Adjustments</label>
-
-              {/* Radio: Skip only vs Shift week */}
+            <div
+              className="flex flex-col gap-3 p-4"
+              style={{
+                background: 'var(--color-surface)',
+                border: '1px solid var(--color-border)',
+                borderRadius: 'var(--radius-md)',
+              }}
+            >
+              <label
+                className="font-semibold"
+                style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
+              >
+                Schedule Adjustments
+              </label>
               <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShiftRestOfWeek(false)}
-                  className={`min-h-[44px] p-2.5 rounded-xl border text-xs font-bold flex flex-col items-center justify-center text-center transition-all ${
-                    !shiftRestOfWeek
-                      ? 'bg-amber-500/20 border-amber-500 text-amber-200'
-                      : 'bg-slate-900 border-slate-700/80 text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  <span>Skip Only</span>
-                  <span className="text-[10px] font-normal opacity-80">Keep rest of week</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShiftRestOfWeek(true)}
-                  className={`min-h-[44px] p-2.5 rounded-xl border text-xs font-bold flex flex-col items-center justify-center text-center transition-all ${
-                    shiftRestOfWeek
-                      ? 'bg-amber-500/20 border-amber-500 text-amber-200'
-                      : 'bg-slate-900 border-slate-700/80 text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  <span>Shift Week</span>
-                  <span className="text-[10px] font-normal opacity-80">Push rest by 1 day</span>
-                </button>
+                {[
+                  { val: false, label: 'Skip Only', sub: 'Keep rest of week' },
+                  { val: true, label: 'Shift Week', sub: 'Push rest by 1 day' },
+                ].map(({ val, label, sub }) => (
+                  <button
+                    key={String(val)}
+                    type="button"
+                    onClick={() => setShiftRestOfWeek(val)}
+                    aria-pressed={shiftRestOfWeek === val}
+                    className="flex flex-col items-center justify-center gap-0.5 p-3 active:scale-[0.98] transition-[transform,background,color]"
+                    style={{
+                      minHeight: '56px',
+                      border: '1px solid var(--color-border)',
+                      borderRadius: 'var(--radius-md)',
+                      background:
+                        shiftRestOfWeek === val ? 'var(--color-primary)' : 'var(--color-surface)',
+                      color:
+                        shiftRestOfWeek === val ? 'var(--color-on-primary)' : 'var(--color-text)',
+                      transitionDuration: 'var(--duration-fast)',
+                    }}
+                  >
+                    <span className="text-sm font-semibold">{label}</span>
+                    <span
+                      className="text-xs"
+                      style={{
+                        color:
+                          shiftRestOfWeek === val
+                            ? 'var(--color-on-primary)'
+                            : 'var(--color-muted)',
+                        opacity: 0.9,
+                      }}
+                    >
+                      {sub}
+                    </span>
+                  </button>
+                ))}
               </div>
 
-              {/* Optional multi-day range */}
-              <div className="pt-2 border-t border-slate-700/60 flex flex-col gap-2">
+              <div
+                className="flex flex-col gap-2"
+                style={{ paddingTop: 'var(--space-2)', borderTop: '1px solid var(--color-border)' }}
+              >
                 <label className="flex items-center gap-2 cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={isMultiDay}
                     onChange={(e) => setIsMultiDay(e.target.checked)}
-                    className="w-4 h-4 rounded text-amber-500 focus:ring-0 bg-slate-900 border-slate-700 cursor-pointer"
+                    className="w-4 h-4"
+                    style={{ accentColor: 'var(--color-primary)' }}
                   />
-                  <span className="text-xs font-medium text-slate-300">
-                    Skip multiple days (e.g., travel or sick leave)
+                  <span style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}>
+                    Skip multiple days (e.g. travel or sick leave)
                   </span>
                 </label>
                 {isMultiDay && (
-                  <div className="flex items-center gap-2 pl-6 animate-in fade-in">
-                    <span className="text-xs text-slate-400">Through:</span>
+                  <div className="flex items-center gap-2 pl-6">
+                    <span style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}>
+                      Through:
+                    </span>
                     <input
                       type="date"
                       value={multiDayEnd}
                       onChange={(e) => setMultiDayEnd(e.target.value)}
-                      className="min-h-[44px] px-3 bg-slate-900 border border-slate-700 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-amber-400"
+                      style={{
+                        minHeight: 'var(--control-height)',
+                        padding: '0 var(--space-4)',
+                        background: 'var(--color-surface-raised)',
+                        border: '1px solid var(--color-border)',
+                        borderRadius: 'var(--radius-md)',
+                        color: 'var(--color-text)',
+                        fontSize: '16px',
+                      }}
                     />
                   </div>
                 )}
@@ -355,35 +437,44 @@ export const SkipBottomSheet: React.FC<SkipBottomSheetProps> = ({
             </div>
           )}
 
-          {/* Optional Note */}
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-bold text-slate-300">Optional Note</label>
+          {/* Optional note */}
+          <div className="flex flex-col gap-1">
+            <label
+              className="font-semibold"
+              style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
+            >
+              Optional Note
+            </label>
             <input
               type="text"
               placeholder="Add details, symptoms, or why you're skipping..."
               value={skipNote}
               onChange={(e) => setSkipNote(e.target.value)}
-              className="min-h-[44px] px-3 bg-slate-800/80 border border-slate-700 rounded-xl text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-400"
+              style={{
+                minHeight: 'var(--control-height)',
+                padding: '0 var(--space-4)',
+                background: 'var(--color-surface)',
+                border: '1px solid var(--color-border)',
+                borderRadius: 'var(--radius-md)',
+                color: 'var(--color-text)',
+                fontSize: '16px',
+              }}
             />
           </div>
         </div>
 
-        {/* Footer Actions */}
-        <footer className="flex items-center gap-3 p-4 border-t border-slate-800 bg-slate-900/90 shrink-0">
-          <Button
-            variant="ghost"
-            size="md"
-            onClick={onClose}
-            className="flex-1 min-h-[44px] text-xs font-bold"
-          >
+        {/* Footer actions */}
+        <footer
+          className="flex items-center gap-3 p-4 shrink-0"
+          style={{
+            borderTop: '1px solid var(--color-border)',
+            background: 'var(--color-surface-raised)',
+          }}
+        >
+          <Button variant="ghost" size="md" onClick={onClose} fullWidth>
             Cancel
           </Button>
-          <Button
-            variant="primary"
-            size="md"
-            onClick={handleConfirm}
-            className="flex-1 min-h-[44px] text-xs font-black shadow-lg shadow-amber-500/20"
-          >
+          <Button variant="primary" size="md" onClick={handleConfirm} fullWidth>
             Confirm Skip
           </Button>
         </footer>

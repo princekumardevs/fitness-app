@@ -24,16 +24,13 @@ interface WeightChartProps {
 }
 
 /**
- * WeightChart
- *
- * Displays:
- *  1. Daily weight scatter (grey line)
- *  2. 7-day moving average (amber line)
- *  3. ±0.125 kg lean-bulk corridor (soft amber shaded area) — only when
- *     trendBand is provided and has at least one point with MA data.
- *     Formula: band = MA ± 0.125 kg (target rate 0.25 kg/wk ± half a week)
- *  4. Linear projection as a dashed amber line — shown only when projection
- *     is provided, clearly separated from real data with a reference line.
+ * WeightChart — DESIGN.md spec:
+ * - Lines in primary at 2px (7-day average solid line).
+ * - Raw daily points: small dots in muted.
+ * - Projection: accent dashed line.
+ * - Targets/corridors: surface-raised band with dashed edge.
+ * - Minimal gridlines (border), labels in data-sm and muted.
+ * - Tooltips: surface-raised with a 1px border, data typography.
  */
 export const WeightChart: React.FC<WeightChartProps> = ({
   points,
@@ -44,18 +41,28 @@ export const WeightChart: React.FC<WeightChartProps> = ({
   if (points.length === 0) {
     return (
       <Card className="p-8 flex flex-col items-center text-center gap-3">
-        <div className="w-14 h-14 rounded-2xl bg-slate-800 border border-slate-700 flex items-center justify-center text-2xl">
+        <div
+          className="w-12 h-12 rounded-full flex items-center justify-center text-2xl"
+          style={{
+            background: 'var(--color-surface-raised)',
+            border: '1px solid var(--color-border)',
+          }}
+        >
           📉
         </div>
-        <p className="text-sm font-bold text-slate-300">No weight history yet</p>
-        <p className="text-xs text-slate-500 max-w-xs leading-relaxed">
-          Log your morning bodyweight in the form below to track your lean bulk trend.
+        <p
+          className="font-semibold"
+          style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
+        >
+          No weight history yet
+        </p>
+        <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)', maxWidth: '280px' }}>
+          Log your morning bodyweight to track your 7-day average and trend.
         </p>
       </Card>
     );
   }
 
-  // ── Build chart data ────────────────────────────────────────────────────────
   // Real data points
   const realData = (trendBand ?? points).map((p) => {
     const [, m, d] = p.date.split('-');
@@ -69,7 +76,7 @@ export const WeightChart: React.FC<WeightChartProps> = ({
     };
   });
 
-  // Projection points (virtual dates after real data ends)
+  // Projection points
   const projData = projection
     ? projection.map((pp) => ({
         date: `+${pp.weekOffset}w`,
@@ -97,35 +104,59 @@ export const WeightChart: React.FC<WeightChartProps> = ({
   const minVal = validWeights.length > 0 ? Math.floor(Math.min(...validWeights) - 1) : 58;
   const maxVal = validWeights.length > 0 ? Math.ceil(Math.max(...validWeights) + 1) : 62;
 
-  // Show band only if at least one point has band data
   const hasBand = realData.some((d) => d.bandLow !== undefined);
-  // Show projection only if provided and non-empty
   const hasProjection = projData.length > 0;
 
   return (
     <Card className="p-5 flex flex-col gap-3">
       <div className="flex items-center justify-between">
-        <h3 className="text-xs font-black text-slate-400 uppercase tracking-widest font-mono">
+        <h3
+          className="font-semibold uppercase tracking-[0.08em]"
+          style={{
+            fontSize: 'var(--text-overline)',
+            color: 'var(--color-muted)',
+            fontFamily: 'var(--font-mono)',
+          }}
+        >
           Weight &amp; 7-Day Trend
         </h3>
-        <span className="text-[11px] font-bold text-slate-500 tabular-nums font-mono">
+        <span
+          className="font-semibold tabular-nums"
+          style={{
+            fontFamily: 'var(--font-mono)',
+            fontSize: 'var(--text-overline)',
+            color: 'var(--color-muted)',
+          }}
+        >
           {points.length} entries
         </span>
       </div>
 
       {/* Legend row */}
-      <div className="flex items-center gap-4 flex-wrap text-[11px] font-semibold text-slate-400">
+      <div
+        className="flex items-center gap-4 flex-wrap"
+        style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}
+      >
         <span className="flex items-center gap-1.5">
-          <span className="w-3 h-0.5 bg-slate-400 rounded inline-block" />
+          <span
+            className="w-2 h-2 rounded-full inline-block"
+            style={{ background: 'var(--color-muted)' }}
+          />
           Daily
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="w-3 h-0.5 bg-amber-400 rounded inline-block" />
+          <span className="w-3 h-0.5 inline-block" style={{ background: 'var(--color-primary)' }} />
           7-Day Avg
         </span>
         {hasBand && (
           <span className="flex items-center gap-1.5">
-            <span className="w-3 h-2 rounded bg-amber-400/20 border border-amber-400/30 inline-block" />
+            <span
+              className="w-3 h-2 rounded-sm inline-block"
+              style={{
+                background: 'var(--color-surface-raised)',
+                border: '1px dashed var(--color-border)',
+              }}
+            />
             ±0.125 kg corridor
           </span>
         )}
@@ -133,7 +164,7 @@ export const WeightChart: React.FC<WeightChartProps> = ({
           <span className="flex items-center gap-1.5">
             <span
               className="w-3 inline-block"
-              style={{ height: 0, borderTop: '2px dashed #f59e0b' }}
+              style={{ height: 0, borderTop: '2px dashed var(--color-accent)' }}
             />
             Projection
           </span>
@@ -143,22 +174,22 @@ export const WeightChart: React.FC<WeightChartProps> = ({
       <div className="w-full h-56">
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={allData} margin={{ top: 4, right: 8, left: -24, bottom: 0 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
+            <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" vertical={false} />
             <XAxis
               dataKey="date"
-              stroke="#475569"
+              stroke="var(--color-border)"
               fontSize={10}
               tickLine={false}
               axisLine={false}
-              tick={{ fill: '#64748b' }}
+              tick={{ fill: 'var(--color-muted)', fontFamily: 'var(--font-mono)' }}
             />
             <YAxis
               domain={[minVal, maxVal]}
-              stroke="#475569"
+              stroke="var(--color-border)"
               fontSize={10}
               tickLine={false}
               axisLine={false}
-              tick={{ fill: '#64748b' }}
+              tick={{ fill: 'var(--color-muted)', fontFamily: 'var(--font-mono)' }}
               tickFormatter={(v) => `${v}`}
             />
             <Tooltip
@@ -168,32 +199,47 @@ export const WeightChart: React.FC<WeightChartProps> = ({
                     projected?: number;
                   };
                   return (
-                    <div className="bg-slate-900 border border-slate-700/80 p-3 rounded-xl shadow-2xl text-xs flex flex-col gap-1.5">
-                      <span className="font-bold text-slate-300 font-mono">{data?.fullDate}</span>
+                    <div
+                      className="p-3 rounded-md flex flex-col gap-1.5 text-xs"
+                      style={{
+                        background: 'var(--color-surface-raised)',
+                        border: '1px solid var(--color-border)',
+                        color: 'var(--color-text)',
+                        fontFamily: 'var(--font-mono)',
+                      }}
+                    >
+                      <span className="font-semibold" style={{ color: 'var(--color-muted)' }}>
+                        {data?.fullDate}
+                      </span>
                       {data?.weight != null && (
-                        <span className="text-slate-300">
+                        <div>
                           Daily:{' '}
-                          <span className="font-black text-slate-100 tabular-nums">
-                            {data.weight} kg
-                          </span>
-                        </span>
+                          <span className="font-semibold tabular-nums">{data.weight} kg</span>
+                        </div>
                       )}
                       {data?.movingAvg != null && (
-                        <span className="text-amber-400">
+                        <div>
                           7-Day Avg:{' '}
-                          <span className="font-black tabular-nums">{data.movingAvg} kg</span>
-                        </span>
+                          <span
+                            className="font-semibold tabular-nums"
+                            style={{ color: 'var(--color-text)' }}
+                          >
+                            {data.movingAvg} kg
+                          </span>
+                        </div>
                       )}
                       {data.bandLow != null && data.bandHigh != null && (
-                        <span className="text-amber-400/60 text-[10px]">
+                        <div
+                          style={{ color: 'var(--color-muted)', fontSize: 'var(--text-overline)' }}
+                        >
                           Corridor: {data.bandLow}–{data.bandHigh} kg
-                        </span>
+                        </div>
                       )}
                       {data.projected != null && (
-                        <span className="text-amber-300">
+                        <div style={{ color: 'var(--color-accent)' }}>
                           Projected:{' '}
-                          <span className="font-black tabular-nums">{data.projected} kg</span>
-                        </span>
+                          <span className="font-semibold tabular-nums">{data.projected} kg</span>
+                        </div>
                       )}
                     </div>
                   );
@@ -202,14 +248,14 @@ export const WeightChart: React.FC<WeightChartProps> = ({
               }}
             />
 
-            {/* ── Trend band (shaded corridor ± 0.125 kg) ── */}
+            {/* Shaded Corridor */}
             {hasBand && (
               <Area
                 type="monotone"
                 dataKey="bandHigh"
                 stroke="none"
-                fill="#f59e0b"
-                fillOpacity={0.08}
+                fill="var(--color-surface-raised)"
+                fillOpacity={0.6}
                 connectNulls
                 activeDot={false}
                 dot={false}
@@ -222,7 +268,7 @@ export const WeightChart: React.FC<WeightChartProps> = ({
                 type="monotone"
                 dataKey="bandLow"
                 stroke="none"
-                fill="#0f172a" // fill back to background to cut out the lower area
+                fill="var(--color-surface)"
                 fillOpacity={1}
                 connectNulls
                 activeDot={false}
@@ -232,53 +278,53 @@ export const WeightChart: React.FC<WeightChartProps> = ({
               />
             )}
 
-            {/* ── Divider line between real data and projection ── */}
+            {/* Divider line between real data and projection */}
             {hasProjection && lastDate && (
               <ReferenceLine
                 x={(() => {
                   const [, m, d] = lastDate.split('-');
                   return `${m}/${d}`;
                 })()}
-                stroke="#334155"
+                stroke="var(--color-border)"
                 strokeDasharray="4 2"
               />
             )}
 
-            {/* ── Daily weight (grey dots) ── */}
+            {/* Daily weight (muted dots) */}
             <Line
               type="monotone"
               dataKey="weight"
               name="Daily"
-              stroke="#64748b"
-              strokeWidth={1.5}
-              dot={{ r: 3, fill: '#64748b', strokeWidth: 0 }}
-              activeDot={{ r: 5, fill: '#94a3b8' }}
+              stroke="var(--color-border)"
+              strokeWidth={1}
+              dot={{ r: 3, fill: 'var(--color-muted)', strokeWidth: 0 }}
+              activeDot={{ r: 4, fill: 'var(--color-text)' }}
               connectNulls
             />
 
-            {/* ── 7-day moving average (amber) ── */}
+            {/* 7-day moving average (solid primary at 2px) */}
             <Line
               type="monotone"
               dataKey="movingAvg"
               name="7-Day Avg"
-              stroke="#f59e0b"
-              strokeWidth={2.5}
+              stroke="var(--color-primary)"
+              strokeWidth={2}
               dot={false}
-              activeDot={{ r: 5, fill: '#f59e0b' }}
+              activeDot={{ r: 5, fill: 'var(--color-primary)' }}
               connectNulls
             />
 
-            {/* ── Projection (dashed amber) ── */}
+            {/* Projection (dashed accent) */}
             {hasProjection && (
               <Line
                 type="monotone"
                 dataKey="projected"
                 name="Projection"
-                stroke="#f59e0b"
+                stroke="var(--color-accent)"
                 strokeWidth={2}
-                strokeDasharray="6 4"
-                dot={{ r: 3, fill: '#f59e0b', strokeWidth: 0 }}
-                activeDot={{ r: 5, fill: '#fcd34d' }}
+                strokeDasharray="4 4"
+                dot={{ r: 3, fill: 'var(--color-accent)', strokeWidth: 0 }}
+                activeDot={{ r: 4, fill: 'var(--color-text)' }}
                 connectNulls
               />
             )}
@@ -288,9 +334,10 @@ export const WeightChart: React.FC<WeightChartProps> = ({
 
       {/* Corridor explanation */}
       {hasBand && (
-        <p className="text-[10px] text-slate-600 leading-relaxed">
-          Shaded corridor = 7-day average ± 0.125 kg (lean-bulk target: +0.25 kg/wk). Stay inside
-          the band for optimal lean gains.
+        <p
+          style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)', lineHeight: 1.4 }}
+        >
+          Shaded corridor = 7-day average ± 0.125 kg (lean-bulk target: +0.25 kg/wk).
         </p>
       )}
     </Card>

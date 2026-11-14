@@ -12,6 +12,7 @@ import { suggestExerciseAlternative } from '@fitness-app/shared';
 import { ExerciseCard } from './ExerciseCard.tsx';
 import { QuickLogModal } from './QuickLogModal.tsx';
 import { SkipBottomSheet, type SkipConfirmData } from './SkipBottomSheet.tsx';
+import { Button } from './ui/Button.tsx';
 import { api } from '../api/client.ts';
 
 interface SessionLoggerProps {
@@ -62,7 +63,6 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
   const [fatigueRating, setFatigueRating] = useState<number>(3);
   const [sessionNotes, setSessionNotes] = useState(session.notes ?? '');
 
-  // Fetch progression guidance for each exercise in this workout
   const progressionQueries = useQueries({
     queries: planDay.items.map((item) => ({
       queryKey: ['progression', item.exercise],
@@ -71,19 +71,34 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
     })),
   });
 
-  // Live session elapsed timer
+  // Live elapsed timer
   useEffect(() => {
     const start = session.startedAt ? new Date(session.startedAt).getTime() : Date.now();
     const updateElapsed = () => {
-      const now = Date.now();
-      const mins = Math.max(0, Math.floor((now - start) / 60000));
-      setElapsedMinutes(mins);
+      setElapsedMinutes(Math.max(0, Math.floor((Date.now() - start) / 60000)));
     };
-
     updateElapsed();
     const interval = setInterval(updateElapsed, 30000);
     return () => clearInterval(interval);
   }, [session.startedAt]);
+
+  // Keep screen awake during session if supported (DESIGN.md)
+  useEffect(() => {
+    let wakeLock: WakeLockSentinel | null = null;
+    if ('wakeLock' in navigator) {
+      navigator.wakeLock
+        .request('screen')
+        .then((lock) => {
+          wakeLock = lock;
+        })
+        .catch(() => {});
+    }
+    return () => {
+      if (wakeLock) {
+        wakeLock.release().catch(() => {});
+      }
+    };
+  }, []);
 
   const handleConfirmFinish = () => {
     onFinishSession(fatigueRating, sessionNotes);
@@ -91,78 +106,104 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
   };
 
   const handleSkipSessionConfirm = (data: SkipConfirmData) => {
-    if (onSkipRestOfSession) {
-      onSkipRestOfSession(data);
-    }
+    if (onSkipRestOfSession) onSkipRestOfSession(data);
     setShowSkipSessionSheet(false);
     setShowFinishModal(false);
   };
 
   return (
     <div className="flex flex-col gap-6 w-full max-w-md md:max-w-4xl mx-auto pb-28">
-      {/* Session Top Bar */}
-      <header className="flex items-center justify-between bg-slate-900/95 backdrop-blur-md sticky top-0 pt-safe py-3.5 z-20 border-b border-slate-800/80 px-1">
+      {/* ── Session top bar (sticky) ───────────────────────────────── */}
+      <header
+        className="sticky top-0 z-20 flex items-center justify-between pt-safe py-3 px-1"
+        style={{
+          background: 'var(--color-background)',
+          borderBottom: '1px solid var(--color-border)',
+        }}
+      >
+        {/* Back */}
         <button
           type="button"
           onClick={onBackToToday}
-          className="text-xs font-bold text-slate-400 hover:text-slate-100 min-h-[44px] px-3 rounded-xl hover:bg-slate-800/80 transition-colors duration-150 flex items-center gap-1.5 active:scale-95"
+          className="flex items-center gap-1 font-semibold hover:opacity-70 active:opacity-50 transition-opacity"
+          style={{
+            minHeight: 'var(--tap-min)',
+            minWidth: 'var(--tap-min)',
+            padding: '0 var(--space-3)',
+            color: 'var(--color-muted)',
+            fontSize: 'var(--text-sm)',
+            transitionDuration: 'var(--duration-fast)',
+          }}
         >
-          <span className="text-sm">←</span>
+          <span>←</span>
           <span>Today</span>
         </button>
 
+        {/* Plan day + elapsed */}
         <div className="flex flex-col items-center">
-          <span className="text-[11px] font-black text-amber-400 uppercase tracking-wider tabular-nums flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
-            {planDay.key} • {elapsedMinutes}m
+          <span
+            className="font-semibold tracking-[0.08em] uppercase"
+            style={{
+              fontSize: 'var(--text-overline)',
+              color: 'var(--color-muted)',
+              fontVariantNumeric: 'tabular-nums',
+            }}
+          >
+            {planDay.key} · {elapsedMinutes}m
           </span>
-          <h2 className="text-sm sm:text-base font-black text-slate-100 tracking-tight">
+          <h2
+            className="font-semibold tracking-tight"
+            style={{ fontSize: 'var(--text-h3)', color: 'var(--color-text)' }}
+          >
             {planDay.name}
           </h2>
         </div>
 
+        {/* Actions */}
         <div className="flex items-center gap-2">
           {onSkipRestOfSession && (
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={() => setShowSkipSessionSheet(true)}
               aria-label="Skip rest of workout"
-              className="min-h-[44px] px-3 py-2 bg-slate-800 hover:bg-slate-750 text-slate-300 text-xs font-bold rounded-xl border border-slate-750 transition-colors active:scale-95"
             >
               Skip Rest
-            </button>
+            </Button>
           )}
-
-          <button
-            type="button"
-            onClick={() => setShowFinishModal(true)}
-            className="min-h-[44px] px-4 py-2 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white text-xs font-black rounded-xl transition-all duration-150 shadow-md shadow-emerald-600/20 active:scale-95"
-          >
+          <Button variant="primary" size="sm" onClick={() => setShowFinishModal(true)}>
             Finish
-          </button>
+          </Button>
         </div>
       </header>
 
-      {/* Quick Log Action Bar */}
-      <div className="flex items-center justify-between px-1">
+      {/* ── Quick Log ─────────────────────────────────────────────── */}
+      <div className="px-1">
         <button
           type="button"
           onClick={() => setShowQuickLog(true)}
-          className="w-full min-h-[44px] py-2.5 px-4 bg-slate-800/90 hover:bg-slate-700/80 active:bg-slate-800 border border-amber-500/30 rounded-2xl text-xs font-bold text-amber-300 hover:text-amber-200 transition-all duration-150 flex items-center justify-center gap-2 shadow-lg shadow-black/20 active:scale-[0.99]"
+          className="w-full font-semibold hover:opacity-80 active:opacity-60 transition-opacity"
+          style={{
+            minHeight: 'var(--control-height)',
+            border: '1px solid var(--color-border)',
+            borderRadius: 'var(--radius-md)',
+            background: 'var(--color-surface)',
+            color: 'var(--color-text)',
+            fontSize: 'var(--text-sm)',
+            transitionDuration: 'var(--duration-fast)',
+          }}
         >
-          <span className="text-base text-amber-400">✨</span>
-          <span>Quick Log with AI (Gemini)</span>
+          Quick Log with AI (Gemini)
         </button>
       </div>
 
-      {/* Exercise Cards: 1 col on mobile, 2 cols on tablet/desktop */}
+      {/* ── Exercise cards ────────────────────────────────────────── */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {planDay.items.map((item, idx) => {
           const exerciseSets = sets.filter((s) => s.exercise === item.exercise);
           const lastInfo = lastSetsByExercise[item.exercise] ?? null;
           const progression =
             progressionByExercise?.[item.exercise] ?? progressionQueries[idx]?.data ?? null;
-
           const exerciseEntry = session.exercises?.find((e) => e.exercise === item.exercise);
           const isSkipped = exerciseEntry?.status === 'skipped';
           const alternativeSuggestion =
@@ -199,22 +240,42 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
         })}
       </div>
 
-      {/* Finish Session Modal */}
+      {/* ── Finish session modal ───────────────────────────────────── */}
       {showFinishModal && (
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 bg-slate-950/80 backdrop-blur-md z-50 flex items-center justify-center p-4 animate-fadeIn"
+          aria-labelledby="finish-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ background: 'rgba(0,0,0,0.6)' }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowFinishModal(false);
+          }}
         >
-          <div className="bg-slate-850 border border-slate-700/80 rounded-2xl p-6 w-full max-w-sm flex flex-col gap-5 shadow-2xl shadow-black">
-            <h3 className="text-lg font-black text-slate-100 text-center tracking-tight">
-              Complete Workout 🎉
+          <div
+            className="w-full max-w-sm flex flex-col gap-5"
+            style={{
+              background: 'var(--color-surface-raised)',
+              border: '1px solid var(--color-border)',
+              borderRadius: 'var(--radius-lg)',
+              padding: 'var(--space-6)',
+            }}
+          >
+            <h3
+              id="finish-modal-title"
+              className="text-center font-semibold"
+              style={{ fontSize: 'var(--text-h3)', color: 'var(--color-text)' }}
+            >
+              Complete Workout
             </h3>
 
-            {/* Fatigue Rating (1-5) */}
+            {/* Fatigue rating */}
             <div className="flex flex-col gap-2">
-              <label className="text-xs font-bold text-slate-300">
-                Fatigue Rating (1 = fresh, 5 = wiped out)
+              <label
+                className="font-semibold"
+                style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
+              >
+                Fatigue (1 = fresh, 5 = wiped out)
               </label>
               <div className="flex items-center gap-2">
                 {[1, 2, 3, 4, 5].map((lvl) => (
@@ -222,11 +283,20 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
                     key={lvl}
                     type="button"
                     onClick={() => setFatigueRating(lvl)}
-                    className={`flex-1 min-h-[44px] py-2 rounded-xl text-sm font-black tabular-nums transition-all duration-150 active:scale-95 ${
-                      fatigueRating === lvl
-                        ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
-                        : 'bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700/60'
-                    }`}
+                    aria-pressed={fatigueRating === lvl}
+                    className="flex-1 flex items-center justify-center font-semibold active:scale-[0.98] transition-[transform,background,color]"
+                    style={{
+                      minHeight: 'var(--control-height)',
+                      background:
+                        fatigueRating === lvl ? 'var(--color-primary)' : 'var(--color-surface)',
+                      color:
+                        fatigueRating === lvl ? 'var(--color-on-primary)' : 'var(--color-text)',
+                      border: '1px solid var(--color-border)',
+                      borderRadius: 'var(--radius-md)',
+                      fontFamily: 'var(--font-mono)',
+                      fontSize: 'var(--text-h3)',
+                      transitionDuration: 'var(--duration-fast)',
+                    }}
                   >
                     {lvl}
                   </button>
@@ -234,37 +304,50 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
               </div>
             </div>
 
-            {/* Session Notes */}
-            <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-bold text-slate-300">Session Notes</label>
+            {/* Session notes */}
+            <div className="flex flex-col gap-1">
+              <label
+                className="font-semibold"
+                style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
+              >
+                Session Notes
+              </label>
               <textarea
                 value={sessionNotes}
                 onChange={(e) => setSessionNotes(e.target.value)}
                 placeholder="How did the session feel? Any PRs or tweaks?"
                 rows={3}
-                className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl p-3 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500 resize-none transition-colors"
+                className="resize-none"
+                style={{
+                  padding: 'var(--space-3) var(--space-4)',
+                  background: 'var(--color-surface)',
+                  border: '1px solid var(--color-border)',
+                  borderRadius: 'var(--radius-md)',
+                  color: 'var(--color-text)',
+                  fontSize: '16px',
+                  lineHeight: 1.5,
+                }}
               />
             </div>
 
+            {/* Divider */}
+            <div style={{ height: '1px', background: 'var(--color-border)' }} />
+
             {/* Actions */}
-            <div className="flex flex-col gap-2 mt-1">
+            <div className="flex flex-col gap-2">
               <div className="flex items-center gap-3">
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="md"
+                  fullWidth
                   onClick={() => setShowFinishModal(false)}
-                  className="flex-1 min-h-[44px] py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition border border-slate-700/60 active:scale-95"
                 >
                   Continue
-                </button>
-                <button
-                  type="button"
-                  onClick={handleConfirmFinish}
-                  className="flex-1 min-h-[44px] py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white text-xs font-black transition shadow-lg shadow-emerald-600/30 active:scale-95"
-                >
-                  Save & Finish
-                </button>
+                </Button>
+                <Button variant="primary" size="md" fullWidth onClick={handleConfirmFinish}>
+                  Save &amp; Finish
+                </Button>
               </div>
-
               {onSkipRestOfSession && (
                 <button
                   type="button"
@@ -272,7 +355,13 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
                     setShowFinishModal(false);
                     setShowSkipSessionSheet(true);
                   }}
-                  className="w-full min-h-[44px] py-2 text-xs font-bold text-amber-400 hover:text-amber-300 transition-colors"
+                  className="w-full font-semibold hover:opacity-70 active:opacity-50 transition-opacity"
+                  style={{
+                    minHeight: 'var(--tap-min)',
+                    color: 'var(--color-muted)',
+                    fontSize: 'var(--text-sm)',
+                    transitionDuration: 'var(--duration-fast)',
+                  }}
                 >
                   Or skip rest of workout instead
                 </button>
@@ -282,7 +371,7 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
         </div>
       )}
 
-      {/* Skip Rest of Session Sheet */}
+      {/* ── Skip session sheet ─────────────────────────────────────── */}
       <SkipBottomSheet
         isOpen={showSkipSessionSheet}
         onClose={() => setShowSkipSessionSheet(false)}
@@ -291,14 +380,12 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
         onConfirm={handleSkipSessionConfirm}
       />
 
-      {/* Quick Log Modal */}
+      {/* ── Quick Log Modal ────────────────────────────────────────── */}
       <QuickLogModal
         isOpen={showQuickLog}
         onClose={() => setShowQuickLog(false)}
         onConfirmSets={(parsedSets) => {
-          if (onAddParsedSets) {
-            onAddParsedSets(parsedSets);
-          }
+          if (onAddParsedSets) onAddParsedSets(parsedSets);
         }}
       />
     </div>

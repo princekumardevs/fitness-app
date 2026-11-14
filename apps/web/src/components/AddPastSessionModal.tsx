@@ -82,50 +82,89 @@ export const AddPastSessionModal: React.FC<AddPastSessionModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-150">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      style={{ background: 'rgba(0,0,0,0.6)' }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="modal-title"
-        className="w-full max-w-md bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden flex flex-col"
+        className="w-full max-w-md flex flex-col overflow-hidden"
+        style={{
+          background: 'var(--color-surface-raised)',
+          border: '1px solid var(--color-border)',
+          borderRadius: 'var(--radius-lg)',
+        }}
       >
         {/* Modal Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800">
+        <div
+          className="flex items-center justify-between px-5 py-3"
+          style={{ borderBottom: '1px solid var(--color-border)' }}
+        >
           <h2
             id="modal-title"
-            className="text-base font-bold text-slate-100 flex items-center gap-2"
+            className="font-semibold flex items-center gap-2"
+            style={{ fontSize: 'var(--text-h3)', color: 'var(--color-text)' }}
           >
             <span>Log Past Workout</span>
-            <span className="text-amber-400">📝</span>
+            <span aria-hidden="true">📝</span>
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 min-h-[44px] min-w-[44px] flex items-center justify-center transition-colors text-base"
+            className="flex items-center justify-center hover:opacity-70 active:opacity-50 transition-opacity"
+            style={{
+              minHeight: 'var(--tap-min)',
+              minWidth: 'var(--tap-min)',
+              color: 'var(--color-muted)',
+              transitionDuration: 'var(--duration-fast)',
+            }}
           >
             ✕
           </button>
         </div>
 
         {/* Modal Form */}
-        <form onSubmit={handleSubmit} className="p-5 flex flex-col gap-4 text-xs">
+        <form onSubmit={handleSubmit} className="p-5 flex flex-col gap-4">
           {error && (
-            <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 font-semibold">
+            <div
+              className="p-3 rounded-md font-semibold text-xs leading-relaxed"
+              style={{
+                background: 'var(--color-surface)',
+                border: '1px solid var(--color-danger)',
+                color: 'var(--color-danger)',
+              }}
+            >
               {error}
             </div>
           )}
 
           {isDuplicateDate && !error && (
-            <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 font-semibold flex items-center gap-1.5">
+            <div
+              className="p-3 rounded-md font-semibold text-xs leading-relaxed flex items-center gap-1.5"
+              style={{
+                background: 'var(--color-surface)',
+                border: '1px solid var(--color-border)',
+                color: 'var(--color-muted)',
+              }}
+            >
               <span>⚠️</span>
               <span>A workout is already logged for this date. You can still save.</span>
             </div>
           )}
 
           {/* Date Picker */}
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="past-session-date" className="font-semibold text-slate-300">
+          <div className="flex flex-col gap-1">
+            <label
+              htmlFor="past-session-date"
+              className="font-semibold"
+              style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
+            >
               Workout Date
             </label>
             <input
@@ -141,14 +180,25 @@ export const AddPastSessionModal: React.FC<AddPastSessionModalProps> = ({
                   setError('');
                 }
               }}
-              className="bg-slate-950 border border-slate-700/80 rounded-xl px-3 py-2 text-slate-100 font-semibold min-h-[44px] focus:outline-none focus:border-amber-500"
-              required
+              className="rounded-md px-3 font-medium focus:outline-none"
+              style={{
+                height: 'var(--control-height)',
+                background: 'var(--color-surface)',
+                border: '1px solid var(--color-border)',
+                color: 'var(--color-text)',
+                fontSize: '16px',
+              }}
             />
           </div>
 
-          {/* Plan Day Selector Chips */}
+          {/* Plan Day selector */}
           <div className="flex flex-col gap-1.5">
-            <label className="font-semibold text-slate-300">Plan Day</label>
+            <span
+              className="font-semibold"
+              style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
+            >
+              Plan Day
+            </span>
             <div className="grid grid-cols-2 gap-2">
               {planDays.map((pd) => {
                 const isSelected = planDayKey === pd.key;
@@ -157,44 +207,55 @@ export const AddPastSessionModal: React.FC<AddPastSessionModalProps> = ({
                     key={pd.key}
                     type="button"
                     onClick={() => setPlanDayKey(pd.key)}
-                    className={`p-2.5 rounded-xl text-left font-bold transition-all duration-150 min-h-[44px] flex flex-col justify-center border ${
-                      isSelected
-                        ? 'bg-amber-500/15 border-amber-500 text-amber-300 shadow-sm'
-                        : 'bg-slate-800/80 border-slate-700/60 text-slate-300 hover:bg-slate-800'
-                    }`}
+                    className="p-2.5 rounded-md font-semibold flex flex-col text-left transition-[transform,opacity] active:scale-98"
+                    style={{
+                      minHeight: 'var(--control-height)',
+                      background: isSelected ? 'var(--color-primary)' : 'var(--color-surface)',
+                      color: isSelected ? 'var(--color-on-primary)' : 'var(--color-text)',
+                      border: isSelected
+                        ? '1px solid var(--color-primary)'
+                        : '1px solid var(--color-border)',
+                      transitionDuration: 'var(--duration-fast)',
+                    }}
                   >
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-900 font-mono">
-                        {pd.key}
-                      </span>
-                      <span className="text-xs truncate">{pd.name}</span>
-                    </div>
+                    <span style={{ fontSize: 'var(--text-sm)', fontFamily: 'var(--font-mono)' }}>
+                      {pd.key}
+                    </span>
+                    <span
+                      style={{
+                        fontSize: 'var(--text-overline)',
+                        color: isSelected ? 'var(--color-on-primary)' : 'var(--color-muted)',
+                      }}
+                    >
+                      {pd.name}
+                    </span>
                   </button>
                 );
               })}
             </div>
           </div>
 
-          {/* Prefill from plan checkbox */}
-          <div className="flex items-center gap-2.5 pt-1">
+          {/* Prefill from plan toggle */}
+          <label className="flex items-center gap-2 cursor-pointer select-none">
             <input
-              id="prefill-checkbox"
               type="checkbox"
               checked={prefillFromPlan}
               onChange={(e) => setPrefillFromPlan(e.target.checked)}
-              className="w-4 h-4 rounded text-amber-500 bg-slate-950 border-slate-700 focus:ring-amber-500 min-h-[24px] min-w-[24px]"
+              className="w-4 h-4"
+              style={{ accentColor: 'var(--color-primary)' }}
             />
-            <label
-              htmlFor="prefill-checkbox"
-              className="font-medium text-slate-300 select-none cursor-pointer"
-            >
+            <span style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}>
               Prefill exercises from plan
-            </label>
-          </div>
+            </span>
+          </label>
 
-          {/* Notes */}
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="past-session-notes" className="font-semibold text-slate-300">
+          {/* Optional notes */}
+          <div className="flex flex-col gap-1">
+            <label
+              htmlFor="past-session-notes"
+              className="font-semibold"
+              style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
+            >
               Notes (optional)
             </label>
             <textarea
@@ -202,28 +263,32 @@ export const AddPastSessionModal: React.FC<AddPastSessionModalProps> = ({
               rows={2}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="How did the workout feel? Any notes..."
-              className="bg-slate-950 border border-slate-700/80 rounded-xl p-3 text-slate-100 font-medium placeholder-slate-500 focus:outline-none focus:border-amber-500 resize-none text-xs"
+              placeholder="Add notes about your workout..."
+              className="rounded-md p-3 focus:outline-none resize-none"
+              style={{
+                background: 'var(--color-surface)',
+                border: '1px solid var(--color-border)',
+                color: 'var(--color-text)',
+                fontSize: '16px',
+              }}
             />
           </div>
 
-          {/* Modal Actions */}
-          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-800">
+          {/* Actions */}
+          <div
+            className="flex items-center justify-end gap-2 pt-3"
+            style={{ borderTop: '1px solid var(--color-border)' }}
+          >
             <Button
               type="button"
-              variant="ghost"
+              variant="secondary"
+              size="md"
               onClick={onClose}
               disabled={isSubmitting}
-              className="min-h-[44px]"
             >
               Cancel
             </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              isLoading={isSubmitting}
-              className="min-h-[44px]"
-            >
+            <Button type="submit" variant="primary" size="md" isLoading={isSubmitting}>
               Save Workout
             </Button>
           </div>

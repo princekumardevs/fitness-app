@@ -127,30 +127,44 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   };
 
   return (
-    <div className="flex flex-col gap-5 w-full max-w-md md:max-w-2xl mx-auto pb-28 pt-2 px-3 sm:px-4">
+    <div className="flex flex-col gap-6 w-full max-w-md md:max-w-2xl mx-auto pb-28 pt-2 px-3 sm:px-4 animate-in fade-in duration-150">
       {/* Header bar */}
       <header className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl sm:text-2xl font-black text-slate-100 tracking-tight flex items-center gap-2">
+          <h1
+            className="font-bold tracking-tight flex items-center gap-2"
+            style={{ fontSize: 'var(--text-h1)', color: 'var(--color-text)' }}
+          >
             <span>Workout History</span>
-            <span className="text-amber-400 text-lg">📜</span>
+            <span className="text-lg">📜</span>
           </h1>
-          <p className="text-xs text-slate-400 mt-0.5">Review past workouts, PRs, and volume</p>
+          <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}>
+            Review past workouts, PRs, and volume
+          </p>
         </div>
 
         <div className="flex items-center gap-2">
           {onOpenRecycleBin && (
             <Button
-              variant="ghost"
+              variant="secondary"
               size="sm"
               onClick={onOpenRecycleBin}
               aria-label="Open Recycle Bin"
-              className="flex items-center gap-1.5 text-xs font-bold text-slate-400 hover:text-slate-200 border border-slate-700/80 hover:bg-slate-800 min-h-[44px]"
+              className="flex items-center gap-1.5"
             >
               <span>🗑️</span>
               <span className="hidden sm:inline">Recycle Bin</span>
               {recycleBinCount > 0 && (
-                <span className="text-[10px] bg-rose-500/20 text-rose-300 border border-rose-500/40 px-1.5 py-0.5 rounded-full font-mono">
+                <span
+                  className="px-1.5 py-0.5 rounded-sm font-semibold tabular-nums"
+                  style={{
+                    fontFamily: 'var(--font-mono)',
+                    fontSize: 'var(--text-overline)',
+                    background: 'var(--color-surface-raised)',
+                    border: '1px solid var(--color-border)',
+                    color: 'var(--color-text)',
+                  }}
+                >
                   {recycleBinCount}
                 </span>
               )}
@@ -162,7 +176,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               variant="primary"
               size="sm"
               onClick={onAddPastSession}
-              className="flex items-center gap-1.5 shadow-md shadow-amber-500/10 min-h-[44px]"
+              className="flex items-center gap-1.5"
             >
               <span>+</span>
               <span>Log Past Workout</span>
@@ -172,18 +186,27 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       </header>
 
       {/* Filter Card */}
-      <Card className="flex flex-col gap-3.5 p-3.5 sm:p-4 bg-slate-900/90 border-slate-800">
+      <Card className="flex flex-col gap-4 p-4">
         {/* Plan Day Chips */}
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+            <span
+              className="font-semibold uppercase tracking-[0.08em]"
+              style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)' }}
+            >
               Filter by Day
             </span>
             {hasActiveFilters && (
               <button
                 type="button"
                 onClick={handleClearFilters}
-                className="text-xs text-amber-400 hover:text-amber-300 font-semibold min-h-[32px] px-2"
+                className="font-semibold hover:opacity-70 transition-opacity"
+                style={{
+                  fontSize: 'var(--text-sm)',
+                  color: 'var(--color-muted)',
+                  minHeight: '32px',
+                  transitionDuration: 'var(--duration-fast)',
+                }}
               >
                 Clear all
               </button>
@@ -194,7 +217,6 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               active={!selectedPlanDay}
               onClick={() => onSelectPlanDay?.('')}
               data-testid="filter-chip-all"
-              className="text-xs font-bold min-h-[44px] min-w-[52px]"
             >
               All
             </Chip>
@@ -204,7 +226,6 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                 active={selectedPlanDay === pd.key}
                 onClick={() => onSelectPlanDay?.(pd.key)}
                 data-testid={`filter-chip-${pd.key}`}
-                className="text-xs font-bold min-h-[44px] min-w-[52px]"
               >
                 {pd.key}
               </Chip>
@@ -213,12 +234,16 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         </div>
 
         {/* Exercise Dropdown + Date Range */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 border-t border-slate-800/80">
+        <div
+          className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3"
+          style={{ borderTop: '1px solid var(--color-border)' }}
+        >
           {/* Exercise Dropdown */}
           <div className="flex flex-col gap-1">
             <label
               htmlFor="history-exercise-select"
-              className="text-[11px] font-semibold text-slate-400"
+              className="font-semibold"
+              style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
             >
               Filter by Exercise
             </label>
@@ -227,7 +252,14 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               aria-label="Filter by Exercise"
               value={selectedExercise}
               onChange={(e) => onSelectExercise?.(e.target.value)}
-              className="w-full min-h-[44px] px-3 bg-slate-800/90 border border-slate-700/80 rounded-xl text-xs sm:text-sm text-slate-200 focus:outline-none focus:border-amber-400 transition-colors"
+              className="w-full rounded-md px-3 font-medium focus:outline-none"
+              style={{
+                height: 'var(--control-height)',
+                background: 'var(--color-surface-raised)',
+                border: '1px solid var(--color-border)',
+                color: 'var(--color-text)',
+                fontSize: '16px',
+              }}
             >
               <option value="">All Exercises</option>
               {exercises.map((ex) => (
@@ -240,7 +272,12 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 
           {/* Date Range Inputs */}
           <div className="flex flex-col gap-1">
-            <span className="text-[11px] font-semibold text-slate-400">Date Range</span>
+            <span
+              className="font-semibold"
+              style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
+            >
+              Date Range
+            </span>
             <div className="flex items-center gap-2">
               <input
                 type="date"
@@ -252,9 +289,16 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                     to: dateRange.to ?? '',
                   })
                 }
-                className="flex-1 min-h-[44px] px-2.5 bg-slate-800/90 border border-slate-700/80 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-amber-400"
+                className="flex-1 rounded-md px-2.5 font-medium focus:outline-none"
+                style={{
+                  height: 'var(--control-height)',
+                  background: 'var(--color-surface-raised)',
+                  border: '1px solid var(--color-border)',
+                  color: 'var(--color-text)',
+                  fontSize: '16px',
+                }}
               />
-              <span className="text-slate-500 text-xs">to</span>
+              <span style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}>to</span>
               <input
                 type="date"
                 aria-label="To date"
@@ -265,7 +309,14 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                     to: e.target.value,
                   })
                 }
-                className="flex-1 min-h-[44px] px-2.5 bg-slate-800/90 border border-slate-700/80 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-amber-400"
+                className="flex-1 rounded-md px-2.5 font-medium focus:outline-none"
+                style={{
+                  height: 'var(--control-height)',
+                  background: 'var(--color-surface-raised)',
+                  border: '1px solid var(--color-border)',
+                  color: 'var(--color-text)',
+                  fontSize: '16px',
+                }}
               />
             </div>
           </div>
@@ -283,30 +334,45 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 
       {/* Empty State */}
       {!isLoading && sessions.length === 0 && (
-        <div className="flex flex-col items-center justify-center p-8 bg-slate-900/60 border border-slate-800/80 rounded-2xl text-center gap-3">
-          <div className="w-12 h-12 rounded-full bg-slate-800/80 flex items-center justify-center text-2xl">
+        <div
+          className="flex flex-col items-center justify-center p-8 rounded-lg text-center gap-3"
+          style={{
+            background: 'var(--color-surface)',
+            border: '1px solid var(--color-border)',
+          }}
+        >
+          <div
+            className="w-12 h-12 rounded-full flex items-center justify-center text-2xl"
+            style={{
+              background: 'var(--color-surface-raised)',
+              border: '1px solid var(--color-border)',
+            }}
+          >
             🏋️
           </div>
           <div className="flex flex-col gap-1">
-            <h3 className="text-base font-bold text-slate-200">No workout history found</h3>
-            <p className="text-xs text-slate-400 max-w-xs">
+            <h3
+              className="font-semibold"
+              style={{ fontSize: 'var(--text-h3)', color: 'var(--color-text)' }}
+            >
+              No workout history found
+            </h3>
+            <p
+              className="max-w-xs leading-relaxed"
+              style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}
+            >
               {hasActiveFilters
                 ? 'Try adjusting your filters or date range to see past workouts.'
                 : 'Complete workouts or log past sessions to see your full history here.'}
             </p>
           </div>
           {hasActiveFilters ? (
-            <Button variant="ghost" size="sm" onClick={handleClearFilters} className="min-h-[44px]">
+            <Button variant="secondary" size="sm" onClick={handleClearFilters}>
               Reset filters
             </Button>
           ) : (
             onAddPastSession && (
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={onAddPastSession}
-                className="min-h-[44px]"
-              >
+              <Button variant="primary" size="sm" onClick={onAddPastSession}>
                 Log Past Workout
               </Button>
             )
@@ -319,7 +385,10 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         <div className="flex flex-col gap-6">
           {groupedSessions.map((group) => (
             <section key={group.month} className="flex flex-col gap-3">
-              <h2 className="text-xs font-black text-amber-400/90 tracking-wider uppercase px-1">
+              <h2
+                className="font-semibold uppercase tracking-[0.08em] px-1"
+                style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)' }}
+              >
                 {group.month}
               </h2>
 
@@ -344,11 +413,19 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                           if (sess._id) onSelectSession(sess._id);
                         }
                       }}
-                      className="group bg-slate-850 hover:bg-slate-800/90 active:bg-slate-800 border border-slate-700/70 hover:border-slate-600 rounded-2xl p-4 transition-all duration-150 cursor-pointer shadow-md shadow-black/20 flex flex-col gap-2 min-h-[44px] select-none"
+                      className="group rounded-lg p-4 flex flex-col gap-2 min-h-[44px] select-none cursor-pointer transition-[transform,opacity] active:scale-[0.99]"
+                      style={{
+                        background: 'var(--color-surface)',
+                        border: '1px solid var(--color-border)',
+                        transitionDuration: 'var(--duration-fast)',
+                      }}
                     >
                       {/* Top row: Date + Badges */}
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-slate-300 group-hover:text-amber-300 transition-colors">
+                        <span
+                          className="font-semibold"
+                          style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
+                        >
                           {dateFormatted}
                         </span>
 
@@ -356,7 +433,12 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                           {sess.status === 'skipped' && (
                             <span
                               data-testid="skip-badge"
-                              className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-amber-300 border border-amber-500/30 flex items-center gap-1"
+                              className="font-semibold px-2 py-0.5 rounded-sm flex items-center gap-1"
+                              style={{
+                                fontSize: 'var(--text-overline)',
+                                border: '1px dashed var(--color-border)',
+                                color: 'var(--color-muted)',
+                              }}
                             >
                               <span>⏸️</span>
                               <span>
@@ -367,20 +449,36 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                             </span>
                           )}
                           {sess.editedAt && (
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-700/80 text-slate-300 border border-slate-600/60">
+                            <span
+                              className="font-semibold px-2 py-0.5 rounded-sm uppercase tracking-[0.08em]"
+                              style={{
+                                fontSize: 'var(--text-overline)',
+                                background: 'var(--color-surface-raised)',
+                                border: '1px solid var(--color-border)',
+                                color: 'var(--color-muted)',
+                              }}
+                            >
                               Edited
                             </span>
                           )}
                           {sess.hasPR && (
                             <span
                               data-testid="pr-badge"
-                              className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 flex items-center gap-1"
+                              className="font-semibold px-2 py-0.5 rounded-sm flex items-center gap-1 uppercase tracking-[0.08em]"
+                              style={{
+                                fontSize: 'var(--text-overline)',
+                                background: 'var(--color-primary)',
+                                color: 'var(--color-on-primary)',
+                              }}
                             >
                               <span>🏆</span>
                               <span>PR</span>
                             </span>
                           )}
-                          <span className="text-slate-500 group-hover:text-slate-300 transition-colors text-sm">
+                          <span
+                            className="transition-colors text-sm"
+                            style={{ color: 'var(--color-muted)' }}
+                          >
                             →
                           </span>
                         </div>
@@ -389,13 +487,34 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                       {/* Middle row: Plan day & stats */}
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
-                          <span className="text-xs font-black px-2 py-0.5 rounded-md bg-slate-800 text-amber-400 border border-slate-700">
+                          <span
+                            className="font-semibold px-2 py-0.5 rounded-sm uppercase"
+                            style={{
+                              fontFamily: 'var(--font-mono)',
+                              fontSize: 'var(--text-overline)',
+                              background: 'var(--color-surface-raised)',
+                              border: '1px solid var(--color-border)',
+                              color: 'var(--color-text)',
+                            }}
+                          >
                             {sess.planDayKey}
                           </span>
-                          <span className="text-sm font-black text-slate-100">{planDayName}</span>
+                          <span
+                            className="font-semibold"
+                            style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
+                          >
+                            {planDayName}
+                          </span>
                         </div>
 
-                        <div className="flex items-center gap-2 text-xs font-semibold text-slate-400 tabular-nums">
+                        <div
+                          className="flex items-center gap-2 font-semibold tabular-nums"
+                          style={{
+                            fontFamily: 'var(--font-mono)',
+                            fontSize: 'var(--text-sm)',
+                            color: 'var(--color-muted)',
+                          }}
+                        >
                           <span>{durationDisplay}</span>
                           <span>•</span>
                           <span>{hardSetsDisplay}</span>
@@ -415,11 +534,11 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           {hasNextPage && (
             <div className="flex justify-center pt-2">
               <Button
-                variant="ghost"
+                variant="secondary"
                 size="md"
                 onClick={onFetchNextPage}
                 disabled={isFetchingNextPage}
-                className="min-h-[44px] w-full text-xs font-bold text-slate-300 hover:text-white"
+                className="w-full"
               >
                 {isFetchingNextPage ? 'Loading more workouts...' : 'Load more'}
               </Button>

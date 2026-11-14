@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef, useCallback } from 'react';
 
 export interface StepperProps {
   id?: string;
@@ -13,6 +13,13 @@ export interface StepperProps {
   inputMode?: 'decimal' | 'numeric';
 }
 
+/**
+ * Load stepper — DESIGN.md spec:
+ * - Minus / plus buttons: 56px × 56px, surface-raised background, radius-md
+ * - Value display: 56px tall, JetBrains Mono 20px (data typography)
+ * - Step 2.5 for loads, tap number to type, long-press to repeat
+ * - inputmode="decimal" for load, "numeric" for reps
+ */
 export const Stepper: React.FC<StepperProps> = ({
   id,
   label,
@@ -25,69 +32,121 @@ export const Stepper: React.FC<StepperProps> = ({
   className = '',
   inputMode = 'decimal',
 }) => {
-  const handleDecrement = () => {
-    const next = Math.max(min, Math.round((value - step) * 100) / 100);
-    onChange(next);
+  const longPressRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const clamp = useCallback(
+    (v: number) => {
+      const rounded = Math.round(v * 100) / 100;
+      const clamped = Math.max(min, rounded);
+      return max !== undefined ? Math.min(max, clamped) : clamped;
+    },
+    [min, max],
+  );
+
+  const decrement = useCallback(() => {
+    onChange(clamp(value - step));
+  }, [value, step, clamp, onChange]);
+
+  const increment = useCallback(() => {
+    onChange(clamp(value + step));
+  }, [value, step, clamp, onChange]);
+
+  const startLongPress = (action: () => void) => {
+    action();
+    longPressRef.current = setInterval(action, 150);
   };
 
-  const handleIncrement = () => {
-    const next = Math.round((value + step) * 100) / 100;
-    if (max !== undefined && next > max) return;
-    onChange(next);
+  const stopLongPress = () => {
+    if (longPressRef.current) {
+      clearInterval(longPressRef.current);
+      longPressRef.current = null;
+    }
   };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value;
     if (raw === '') {
-      onChange(0);
+      onChange(min);
       return;
     }
     const parsed = inputMode === 'numeric' ? parseInt(raw, 10) : parseFloat(raw);
-    if (!isNaN(parsed)) {
-      onChange(Math.max(min, parsed));
-    }
+    if (!isNaN(parsed)) onChange(clamp(parsed));
   };
 
+  const displayValue =
+    value === 0 ? '' : inputMode === 'decimal' ? value.toFixed(1) : String(value);
+
   return (
-    <div className={`flex flex-col gap-1.5 ${className}`}>
+    <div className={`flex flex-col gap-[var(--space-1)] ${className}`}>
       {label && (
-        <label htmlFor={id} className="text-xs font-semibold text-slate-300">
-          {label} {unit && <span className="text-slate-500 font-normal">({unit})</span>}
+        <label htmlFor={id} className="text-sm font-semibold text-[var(--color-text)]">
+          {label}
+          {unit && <span className="font-normal text-[var(--color-muted)] ml-1">({unit})</span>}
         </label>
       )}
 
-      <div className="flex items-center bg-slate-900/90 border border-slate-700/80 rounded-xl overflow-hidden shadow-inner focus-within:border-amber-500/80 transition-colors duration-150">
+      <div
+        className="flex items-stretch rounded-md border border-[var(--color-border)] overflow-hidden"
+        style={{ height: 'var(--stepper-button)' }}
+      >
+        {/* Minus */}
         <button
           type="button"
           aria-label={label ? `Decrease ${label}` : 'Decrease'}
-          onClick={handleDecrement}
+          onPointerDown={() => startLongPress(decrement)}
+          onPointerUp={stopLongPress}
+          onPointerLeave={stopLongPress}
           disabled={value <= min}
-          className="min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-300 hover:text-white active:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition-colors duration-150 font-black text-lg select-none"
+          className="flex items-center justify-center bg-[var(--color-surface-raised)] text-[var(--color-text)] text-xl font-bold
+            disabled:opacity-50 disabled:pointer-events-none
+            hover:opacity-80 active:opacity-60
+            transition-opacity focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+          style={{
+            width: 'var(--stepper-button)',
+            minWidth: 'var(--stepper-button)',
+            transitionDuration: 'var(--duration-fast)',
+          }}
         >
           −
         </button>
 
-        <div className="flex-1 flex items-center justify-center px-1">
-          <input
-            id={id}
-            type="number"
-            step={step}
-            min={min}
-            max={max}
-            inputMode={inputMode}
-            value={value === 0 ? '' : value}
-            placeholder="0"
-            onChange={handleInputChange}
-            className="w-full text-center bg-transparent font-bold text-slate-100 text-base tabular-nums focus:outline-none select-all py-2 min-h-[44px]"
-          />
-        </div>
+        {/* Value input – mono data typography */}
+        <input
+          id={id}
+          type="number"
+          step={step}
+          min={min}
+          max={max}
+          inputMode={inputMode}
+          value={displayValue}
+          placeholder="0"
+          onChange={handleInputChange}
+          className="flex-1 text-center bg-[var(--color-surface)] text-[var(--color-text)] focus:outline-none select-all"
+          style={{
+            fontFamily: 'var(--font-mono)',
+            fontSize: 'var(--text-h3)' /* 1.25rem = data token */,
+            fontWeight: 600,
+            fontVariantNumeric: 'tabular-nums',
+          }}
+        />
 
+        {/* Plus */}
         <button
           type="button"
           aria-label={label ? `Increase ${label}` : 'Increase'}
-          onClick={handleIncrement}
+          onPointerDown={() => startLongPress(increment)}
+          onPointerUp={stopLongPress}
+          onPointerLeave={stopLongPress}
           disabled={max !== undefined && value >= max}
-          className="min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-300 hover:text-white active:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition-colors duration-150 font-black text-lg select-none"
+          className="flex items-center justify-center bg-[var(--color-surface-raised)] text-[var(--color-text)] text-xl font-bold
+            disabled:opacity-50 disabled:pointer-events-none
+            hover:opacity-80 active:opacity-60
+            transition-opacity focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+          style={{
+            width: 'var(--stepper-button)',
+            minWidth: 'var(--stepper-button)',
+            transitionDuration: 'var(--duration-fast)',
+          }}
         >
           +
         </button>
@@ -95,4 +154,3 @@ export const Stepper: React.FC<StepperProps> = ({
     </div>
   );
 };
-

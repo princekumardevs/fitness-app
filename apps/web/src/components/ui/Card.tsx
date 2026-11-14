@@ -1,30 +1,44 @@
 import React from 'react';
 
 export interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
-  variant?: 'default' | 'interactive' | 'gold' | 'success';
+  /** interactive – whole card is a tappable target with visible focus ring */
+  variant?: 'default' | 'interactive';
+  /** Use surface-raised background (e.g. for sheets / toasts) */
+  raised?: boolean;
 }
 
 export const Card: React.FC<CardProps> = ({
   children,
   className = '',
   variant = 'default',
+  raised = false,
   ...props
 }) => {
-  const variantStyles = {
-    default: 'bg-slate-800/80 border-slate-700/60 shadow-lg shadow-black/20',
-    interactive:
-      'bg-slate-800/80 border-slate-700/60 hover:border-slate-600 active:scale-[0.99] transition-all duration-150 cursor-pointer shadow-lg shadow-black/20',
-    gold: 'bg-gradient-to-br from-amber-500/10 via-slate-800/90 to-slate-900/90 border-amber-500/30 shadow-lg shadow-amber-950/20',
-    success: 'bg-emerald-950/20 border-emerald-500/30 shadow-lg shadow-emerald-950/10',
-  };
+  const bg = raised ? 'bg-[var(--color-surface-raised)]' : 'bg-[var(--color-surface)]';
+
+  const interactiveStyles =
+    variant === 'interactive'
+      ? 'cursor-pointer hover:opacity-90 active:scale-[0.99] transition-[transform,opacity] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]'
+      : '';
 
   return (
     <div
-      className={`rounded-2xl border backdrop-blur-sm p-4 sm:p-5 transition-colors duration-150 ${variantStyles[variant]} ${className}`}
+      className={[
+        'rounded-lg border border-[var(--color-border)] p-4',
+        bg,
+        interactiveStyles,
+        className,
+      ]
+        .filter(Boolean)
+        .join(' ')}
+      style={
+        variant === 'interactive'
+          ? { transitionDuration: 'var(--duration-fast)', transitionTimingFunction: 'var(--ease)' }
+          : undefined
+      }
       {...props}
     >
       {children}
     </div>
   );
 };
-

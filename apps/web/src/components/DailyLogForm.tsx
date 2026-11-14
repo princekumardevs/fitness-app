@@ -28,8 +28,11 @@ function MetricField({
   inputMode?: React.InputHTMLAttributes<HTMLInputElement>['inputMode'];
 }) {
   return (
-    <div className="flex flex-col gap-1.5">
-      <label className="flex items-center gap-1.5 text-xs font-bold text-slate-400">
+    <div className="flex flex-col gap-1">
+      <label
+        className="flex items-center gap-1.5 font-semibold"
+        style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
+      >
         <span aria-hidden="true">{icon}</span>
         {label}
       </label>
@@ -40,11 +43,19 @@ function MetricField({
         inputMode={inputMode ?? 'decimal'}
         value={value ?? ''}
         onChange={(e) => {
-          const val = step?.includes('.') ? parseFloat(e.target.value) : parseInt(e.target.value, 10);
+          const val = step?.includes('.')
+            ? parseFloat(e.target.value)
+            : parseInt(e.target.value, 10);
           onChange(isNaN(val) ? null : val);
         }}
-        className="w-full bg-slate-950/70 border border-slate-800 rounded-xl px-3 py-3 text-slate-100 font-bold text-base focus:outline-none focus:border-amber-500/60 min-h-[48px] tabular-nums transition-colors placeholder:text-slate-600"
-        style={{ fontSize: '16px' }}
+        className="w-full rounded-md px-3 font-semibold focus:outline-none tabular-nums transition-colors"
+        style={{
+          height: 'var(--control-height)',
+          background: 'var(--color-surface-raised)',
+          border: '1px solid var(--color-border)',
+          color: 'var(--color-text)',
+          fontSize: '16px',
+        }}
       />
     </div>
   );
@@ -101,28 +112,70 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="rounded-2xl border backdrop-blur-sm p-5 transition-colors duration-150 bg-slate-800/80 border-slate-700/60 shadow-lg shadow-black/20 flex flex-col gap-5">
+    <form
+      onSubmit={handleSubmit}
+      className="rounded-lg border p-5 flex flex-col gap-4"
+      style={{
+        background: 'var(--color-surface)',
+        borderColor: 'var(--color-border)',
+      }}
+    >
       {/* Section title */}
-      <div className="flex items-center justify-between pb-3 border-b border-slate-800/80">
-        <h3 className="text-sm font-black text-slate-100">Daily Metrics</h3>
+      <div
+        className="flex items-center justify-between pb-3"
+        style={{ borderBottom: '1px solid var(--color-border)' }}
+      >
+        <h3
+          className="font-semibold"
+          style={{ fontSize: 'var(--text-h3)', color: 'var(--color-text)' }}
+        >
+          Daily Metrics
+        </h3>
         {initialData && (
-          <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full">
+          <span
+            className="px-2 py-0.5 rounded-sm font-semibold uppercase tracking-[0.08em]"
+            style={{
+              fontSize: 'var(--text-overline)',
+              background: 'var(--color-surface-raised)',
+              border: '1px solid var(--color-border)',
+              color: 'var(--color-text)',
+            }}
+          >
             ✓ Saved
           </span>
         )}
       </div>
 
-      {/* Bodyweight with steppers */}
-      <div className="flex flex-col gap-2">
-        <label className="text-xs font-bold text-slate-400">
-          ⚖️ Bodyweight <span className="text-amber-400/70 font-normal">• morning, fasted</span>
+      {/* Bodyweight with steppers — weight field first per blueprint */}
+      <div className="flex flex-col gap-1">
+        <label
+          className="font-semibold"
+          style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
+        >
+          ⚖️ Bodyweight{' '}
+          <span style={{ color: 'var(--color-muted)', fontWeight: 400 }}>• morning, fasted</span>
         </label>
-        <div className="flex items-center rounded-xl border border-slate-800 bg-slate-950/70 overflow-hidden">
+        <div
+          className="flex items-stretch rounded-md overflow-hidden"
+          style={{
+            height: 'var(--stepper-button)',
+            background: 'var(--color-surface-raised)',
+            border: '1px solid var(--color-border)',
+          }}
+        >
           <button
             type="button"
             aria-label="Decrease by 0.1 kg"
             onClick={() => handleWeightStep(-0.1)}
-            className="min-h-[52px] min-w-[56px] px-4 text-sm font-black text-slate-300 hover:bg-slate-800/80 active:bg-slate-700 transition-colors flex items-center justify-center border-r border-slate-800"
+            className="px-4 font-bold flex items-center justify-center hover:opacity-70 active:opacity-50 transition-opacity"
+            style={{
+              width: 'var(--stepper-button)',
+              minWidth: 'var(--stepper-button)',
+              borderRight: '1px solid var(--color-border)',
+              color: 'var(--color-text)',
+              fontSize: '1rem',
+              transitionDuration: 'var(--duration-fast)',
+            }}
           >
             −0.1
           </button>
@@ -136,64 +189,108 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
               const val = parseFloat(e.target.value);
               setWeightKg(isNaN(val) ? null : val);
             }}
-            className="flex-1 text-center bg-transparent text-slate-100 font-black text-xl focus:outline-none min-h-[52px] tabular-nums placeholder:text-slate-600"
-            style={{ fontSize: '20px' }}
+            className="flex-1 text-center bg-transparent font-semibold focus:outline-none tabular-nums"
+            style={{
+              fontFamily: 'var(--font-mono)',
+              fontSize: '1.25rem',
+              color: 'var(--color-text)',
+            }}
           />
           <button
             type="button"
             aria-label="Increase by 0.1 kg"
             onClick={() => handleWeightStep(0.1)}
-            className="min-h-[52px] min-w-[56px] px-4 text-sm font-black text-slate-300 hover:bg-slate-800/80 active:bg-slate-700 transition-colors flex items-center justify-center border-l border-slate-800"
+            className="px-4 font-bold flex items-center justify-center hover:opacity-70 active:opacity-50 transition-opacity"
+            style={{
+              width: 'var(--stepper-button)',
+              minWidth: 'var(--stepper-button)',
+              borderLeft: '1px solid var(--color-border)',
+              color: 'var(--color-text)',
+              fontSize: '1rem',
+              transitionDuration: 'var(--duration-fast)',
+            }}
           >
             +0.1
           </button>
         </div>
       </div>
 
-      {/* Nutrition grid */}
+      {/* Steps and Sleep */}
       <div className="grid grid-cols-2 gap-3">
-        <MetricField label="Calories (kcal)" icon="🔥" value={calories} onChange={setCalories} placeholder="2700" inputMode="numeric" />
-        <MetricField label="Protein (g)" icon="🥩" value={proteinG} onChange={setProteinG} placeholder="125" inputMode="numeric" />
-      </div>
-
-      {/* Recovery grid */}
-      <div className="grid grid-cols-2 gap-3">
-        <MetricField label="Sleep (hrs)" icon="🌙" value={sleepHours} onChange={setSleepHours} placeholder="7.5" step="0.5" inputMode="decimal" />
-        <MetricField label="Steps" icon="👟" value={steps} onChange={setSteps} placeholder="8000" inputMode="numeric" />
-      </div>
-
-      {/* Notes */}
-      <div className="flex flex-col gap-1.5">
-        <label className="flex items-center gap-1.5 text-xs font-bold text-slate-400">
-          <span aria-hidden="true">📝</span>
-          Notes / Energy
-        </label>
-        <textarea
-          rows={2}
-          placeholder="Digestion, energy levels, sleep quality..."
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          className="w-full bg-slate-950/70 border border-slate-800 rounded-xl p-3 text-slate-100 text-sm focus:outline-none focus:border-amber-500/60 resize-none placeholder:text-slate-600 transition-colors"
-          style={{ fontSize: '16px' }}
+        <MetricField
+          label="Steps"
+          icon="👟"
+          value={steps}
+          onChange={setSteps}
+          placeholder="8,000"
+          inputMode="numeric"
+        />
+        <MetricField
+          label="Sleep (hrs)"
+          icon="🛌"
+          value={sleepHours}
+          onChange={setSleepHours}
+          placeholder="7.5"
+          step="0.5"
+          inputMode="decimal"
         />
       </div>
 
-      {/* Save button */}
+      {/* Calories and Protein */}
+      <div className="grid grid-cols-2 gap-3">
+        <MetricField
+          label="Calories (kcal)"
+          icon="🔥"
+          value={calories}
+          onChange={setCalories}
+          placeholder="2,400"
+          inputMode="numeric"
+        />
+        <MetricField
+          label="Protein (g)"
+          icon="🥩"
+          value={proteinG}
+          onChange={setProteinG}
+          placeholder="140"
+          inputMode="numeric"
+        />
+      </div>
+
+      {/* Daily note */}
+      <div className="flex flex-col gap-1">
+        <label
+          htmlFor="daily-log-note"
+          className="font-semibold"
+          style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
+        >
+          Daily Note
+        </label>
+        <textarea
+          id="daily-log-note"
+          rows={2}
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          placeholder="How did you feel today? Any disruptions or highlights?"
+          className="rounded-md p-3 focus:outline-none resize-none"
+          style={{
+            background: 'var(--color-surface-raised)',
+            border: '1px solid var(--color-border)',
+            color: 'var(--color-text)',
+            fontSize: '16px',
+            lineHeight: 1.5,
+          }}
+        />
+      </div>
+
+      {/* Submit button */}
       <Button
         type="submit"
         variant="primary"
-        size="lg"
-        disabled={isSaving}
-        className="w-full mt-1 font-black"
+        size="md"
+        isLoading={isSaving}
+        className="w-full mt-1"
       >
-        {isSaving ? (
-          <span className="flex items-center gap-2">
-            <span className="w-4 h-4 border-2 border-slate-950/30 border-t-slate-950 rounded-full animate-spin" />
-            Saving...
-          </span>
-        ) : (
-          'Save Daily Log'
-        )}
+        <span>Save Daily Log</span>
       </Button>
     </form>
   );

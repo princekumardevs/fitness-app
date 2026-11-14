@@ -110,21 +110,39 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
   return (
     <article
       data-testid={`exercise-card-${exerciseSlug}`}
-      className={`flex flex-col gap-3.5 p-4 sm:p-5 rounded-2xl border shadow-lg shadow-black/10 backdrop-blur-sm transition-all duration-150 ${
-        isExerciseSkipped
-          ? 'bg-slate-900/60 border-slate-700/60 opacity-85'
-          : 'bg-slate-800/80 border-slate-700/60'
-      }`}
+      className="flex flex-col gap-3.5 p-4 rounded-lg border transition-[transform,opacity]"
+      style={{
+        background: 'var(--color-surface)',
+        borderColor: isExerciseSkipped ? 'var(--color-border)' : 'var(--color-border)',
+        borderStyle: isExerciseSkipped ? 'dashed' : 'solid',
+        opacity: isExerciseSkipped ? 0.8 : 1,
+        transitionDuration: 'var(--duration-fast)',
+      }}
     >
       {/* Exercise Card Header */}
-      <div className="flex flex-col gap-1.5 border-b border-slate-700/60 pb-3">
+      <div
+        className="flex flex-col gap-1.5 pb-3"
+        style={{ borderBottom: '1px solid var(--color-border)' }}
+      >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <h3 className="text-base sm:text-lg font-black text-slate-100 capitalize tracking-tight">
+            <h3
+              className="capitalize font-semibold tracking-tight"
+              style={{ fontSize: 'var(--text-h3)', color: 'var(--color-text)' }}
+            >
               {title}
             </h3>
             {isExerciseSkipped && (
-              <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-800 text-amber-300 border border-amber-500/30">
+              <span
+                className="inline-flex items-center gap-1 font-semibold px-2 py-0.5 rounded-sm"
+                style={{
+                  border: '1px dashed var(--color-border)',
+                  color: 'var(--color-muted)',
+                  fontSize: 'var(--text-overline)',
+                  letterSpacing: '0.08em',
+                  textTransform: 'uppercase',
+                }}
+              >
                 <span>{reasonConfig?.icon ?? '⏸️'}</span>
                 <span>Skipped ({reasonConfig?.label ?? skipReason ?? 'Skipped'})</span>
               </span>
@@ -132,7 +150,16 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-900/90 text-amber-400 border border-amber-500/20 tabular-nums">
+            <span
+              className="font-semibold px-2.5 py-1 rounded-sm tabular-nums"
+              style={{
+                fontFamily: 'var(--font-mono)',
+                fontSize: 'var(--text-sm)',
+                color: 'var(--color-muted)',
+                background: 'var(--color-surface-raised)',
+                border: '1px solid var(--color-border)',
+              }}
+            >
               ⏱ {restSec}s rest
             </span>
 
@@ -142,7 +169,14 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
                     type="button"
                     onClick={onUnskipExercise}
                     aria-label={`Undo skip for ${title}`}
-                    className="min-h-[44px] px-3 py-1 text-xs font-bold rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors"
+                    className="min-h-[var(--tap-min)] px-3 py-1 font-semibold rounded-md border hover:opacity-80 active:opacity-60 transition-opacity"
+                    style={{
+                      fontSize: 'var(--text-sm)',
+                      background: 'var(--color-surface-raised)',
+                      borderColor: 'var(--color-border)',
+                      color: 'var(--color-text)',
+                      transitionDuration: 'var(--duration-fast)',
+                    }}
                   >
                     Undo
                   </button>
@@ -152,7 +186,12 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
                     type="button"
                     onClick={() => setShowExerciseSkipSheet(true)}
                     aria-label={`Skip ${title}`}
-                    className="min-h-[44px] px-2.5 py-1 text-xs font-bold rounded-xl text-slate-400 hover:text-amber-300 hover:bg-slate-800/60 transition-colors"
+                    className="min-h-[var(--tap-min)] px-2.5 py-1 font-semibold rounded-md hover:opacity-80 active:opacity-60 transition-opacity"
+                    style={{
+                      fontSize: 'var(--text-sm)',
+                      color: 'var(--color-muted)',
+                      transitionDuration: 'var(--duration-fast)',
+                    }}
                   >
                     Skip
                   </button>
@@ -162,42 +201,84 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
 
         {/* Skipped Note display */}
         {isExerciseSkipped && skipNote && (
-          <p className="text-xs text-slate-400 italic bg-slate-900/80 px-2.5 py-1 rounded-lg border border-slate-800">
+          <p
+            className="italic px-2.5 py-1 rounded-md"
+            style={{
+              fontSize: 'var(--text-sm)',
+              color: 'var(--color-muted)',
+              background: 'var(--color-surface-raised)',
+              border: '1px solid var(--color-border)',
+            }}
+          >
             Note: &ldquo;{skipNote}&rdquo;
           </p>
         )}
 
         {/* Target sets & reps */}
-        <div className="flex items-center justify-between text-xs text-slate-400">
-          <span className="font-medium">
-            Target: <strong className="text-slate-200">{targetSets} sets</strong> × {targetRepMin}–
-            {targetRepMax} reps
+        <div
+          className="flex items-center justify-between"
+          style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}
+        >
+          <span>
+            Target:{' '}
+            <strong style={{ color: 'var(--color-text)', fontWeight: 600 }}>
+              {targetSets} sets
+            </strong>{' '}
+            × {targetRepMin}–{targetRepMax} reps
           </span>
         </div>
 
         {/* Last session numbers */}
-        <div className="flex items-center justify-between text-xs text-slate-300 bg-slate-900/80 px-3 py-2 rounded-xl border border-slate-700/70 mt-1">
+        <div
+          className="flex items-center justify-between px-3 py-2 rounded-md mt-1"
+          style={{
+            fontSize: 'var(--text-sm)',
+            background: 'var(--color-surface-raised)',
+            border: '1px solid var(--color-border)',
+            color: 'var(--color-text)',
+          }}
+        >
           <div className="flex items-center gap-2">
-            <span className="font-black text-amber-400 uppercase text-[10px] tracking-wider">
+            <span
+              className="font-semibold uppercase tracking-wider"
+              style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)' }}
+            >
               Last
             </span>
-            <span className="tabular-nums font-medium">{lastSessionSummary}</span>
+            <span className="tabular-nums" style={{ fontFamily: 'var(--font-mono)' }}>
+              {lastSessionSummary}
+            </span>
           </div>
           {lastSetsInfo?.sessionDate && (
-            <span className="text-[11px] text-slate-400 font-medium tabular-nums">
+            <span
+              className="tabular-nums"
+              style={{
+                fontSize: 'var(--text-sm)',
+                color: 'var(--color-muted)',
+                fontFamily: 'var(--font-mono)',
+              }}
+            >
               {lastSetsInfo.sessionDate}
             </span>
           )}
         </div>
 
-        {/* Alternative Exercise Suggestion (Rule: suggest alternative on pain/equipment skip) */}
+        {/* Alternative Exercise Suggestion */}
         {isExerciseSkipped && alternativeSuggestion && (
           <div
             role="region"
             aria-label="Suggested alternatives"
-            className="flex flex-col gap-2 p-3 rounded-xl bg-amber-950/20 border border-amber-500/40 text-amber-200 mt-2"
+            className="flex flex-col gap-2 p-3 rounded-md mt-2"
+            style={{
+              background: 'var(--color-surface-raised)',
+              border: '1px solid var(--color-border)',
+              color: 'var(--color-text)',
+            }}
           >
-            <div className="flex items-center gap-1.5 text-xs font-bold">
+            <div
+              className="flex items-center gap-1.5 font-semibold"
+              style={{ fontSize: 'var(--text-sm)' }}
+            >
               <span>💡</span>
               <span>{alternativeSuggestion.message}</span>
             </div>
@@ -207,7 +288,14 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
                   key={alt.slug}
                   type="button"
                   onClick={() => onSelectAlternative?.(alt.slug)}
-                  className="min-h-[44px] px-3 py-1 rounded-xl bg-slate-850 hover:bg-slate-800 text-slate-200 border border-amber-500/30 text-xs font-bold transition-colors flex items-center gap-1.5 active:scale-95"
+                  className="min-h-[var(--tap-min)] px-3 py-1 rounded-md border font-semibold transition-opacity flex items-center gap-1.5 active:scale-98"
+                  style={{
+                    fontSize: 'var(--text-sm)',
+                    background: 'var(--color-surface)',
+                    borderColor: 'var(--color-border)',
+                    color: 'var(--color-text)',
+                    transitionDuration: 'var(--duration-fast)',
+                  }}
                 >
                   <span>🔄</span>
                   <span className="capitalize">{alt.name}</span>
@@ -217,21 +305,22 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
           </div>
         )}
 
-        {/* Progression Guidance Banner */}
+        {/* Suggestion line */}
         {progression && !isExerciseSkipped && (
           <div
             role="status"
-            className={`flex flex-col gap-1 p-3 rounded-xl text-xs border mt-1.5 transition-colors duration-150 ${
-              progression.action === 'increase_load'
-                ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200'
-                : progression.action === 'non_load_progression'
-                  ? 'bg-amber-950/40 border-amber-500/40 text-amber-200'
-                  : progression.action === 'initial'
-                    ? 'bg-slate-900/90 border-slate-700/70 text-slate-200'
-                    : 'bg-amber-950/30 border-amber-500/30 text-amber-200'
-            }`}
+            className="flex flex-col gap-1 p-3 rounded-md mt-1.5 transition-colors"
+            style={{
+              fontSize: 'var(--text-sm)',
+              background: 'var(--color-surface-raised)',
+              border: '1px solid var(--color-border)',
+              color: 'var(--color-text)',
+            }}
           >
-            <div className="flex items-center gap-1.5 font-black text-xs">
+            <div
+              className="flex items-center gap-1.5 font-semibold"
+              style={{ fontSize: 'var(--text-sm)' }}
+            >
               {progression.action === 'non_load_progression' ? (
                 <span>💡 Variation / Intensity Technique</span>
               ) : progression.action === 'initial' ? (
@@ -250,11 +339,23 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
                 </span>
               )}
             </div>
-            <p className="text-[11px] leading-relaxed opacity-90">{progression.reason}</p>
+            <p
+              className="leading-relaxed"
+              style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}
+            >
+              {progression.reason}
+            </p>
           </div>
         )}
 
-        {notes && <p className="text-xs text-slate-400 italic mt-0.5">{notes}</p>}
+        {notes && (
+          <p
+            className="italic mt-0.5"
+            style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}
+          >
+            {notes}
+          </p>
+        )}
       </div>
 
       {/* Set rows */}
@@ -278,9 +379,16 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
           <button
             type="button"
             onClick={onAddSet}
-            className="w-full min-h-[44px] py-2.5 px-3 rounded-xl border border-dashed border-slate-600 hover:border-amber-400/80 active:border-amber-500 text-xs font-bold text-slate-300 hover:text-amber-300 active:bg-amber-500/10 transition-all duration-150 flex items-center justify-center gap-1.5 select-none active:scale-[0.99]"
+            className="w-full min-h-[var(--tap-min)] py-2.5 px-3 rounded-md border border-dashed font-semibold transition-opacity flex items-center justify-center gap-1.5 select-none active:scale-[0.99]"
+            style={{
+              fontSize: 'var(--text-sm)',
+              background: 'transparent',
+              borderColor: 'var(--color-border)',
+              color: 'var(--color-muted)',
+              transitionDuration: 'var(--duration-fast)',
+            }}
           >
-            <span className="text-base leading-none text-amber-400 font-bold">+</span>
+            <span className="font-bold text-base leading-none">+</span>
             <span>Add Set</span>
           </button>
         </>

@@ -13,6 +13,11 @@ export interface ConfirmDialogProps {
   onCancel: () => void;
 }
 
+/**
+ * Confirm dialog — DESIGN.md spec:
+ * surface-raised background, radius-lg, 1px border, focus trap.
+ * Destructive actions use danger text on secondary button.
+ */
 export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   isOpen,
   title,
@@ -24,7 +29,6 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   onConfirm,
   onCancel,
 }) => {
-  // Close on Escape key
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -38,7 +42,8 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      style={{ background: 'rgba(0,0,0,0.6)' }}
       onClick={(e) => {
         if (e.target === e.currentTarget) onCancel();
       }}
@@ -47,31 +52,51 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby="dialog-title"
-        className="w-full max-w-sm sm:max-w-md bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden flex flex-col p-5 gap-4"
+        className="w-full max-w-sm flex flex-col gap-4"
+        style={{
+          background: 'var(--color-surface-raised)',
+          border: '1px solid var(--color-border)',
+          borderRadius: 'var(--radius-lg)',
+          padding: 'var(--space-6)',
+        }}
       >
-        {/* Title and Icon */}
+        {/* Warning icon + title */}
         <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400 text-lg shrink-0">
-            ⚠️
+          <div
+            className="w-10 h-10 flex items-center justify-center shrink-0 text-lg"
+            style={{
+              background: 'var(--color-surface)',
+              border: '1px solid var(--color-border)',
+              borderRadius: 'var(--radius-md)',
+              color: variant === 'danger' ? 'var(--color-danger)' : 'var(--color-text)',
+            }}
+            aria-hidden="true"
+          >
+            {variant === 'danger' ? '⚠' : 'i'}
           </div>
           <div className="flex flex-col gap-1">
-            <h2 id="dialog-title" className="text-base font-bold text-slate-100">
+            <h2
+              id="dialog-title"
+              className="font-semibold leading-snug"
+              style={{ fontSize: 'var(--text-base)', color: 'var(--color-text)' }}
+            >
               {title}
             </h2>
-            <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">{message}</p>
+            <p
+              className="leading-relaxed"
+              style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}
+            >
+              {message}
+            </p>
           </div>
         </div>
 
-        {/* Action Buttons */}
-        <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-800">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={onCancel}
-            disabled={isLoading}
-            className="min-h-[44px]"
-          >
+        {/* Divider */}
+        <div style={{ height: '1px', background: 'var(--color-border)' }} />
+
+        {/* Actions */}
+        <div className="flex items-center justify-end gap-2">
+          <Button type="button" variant="ghost" size="sm" onClick={onCancel} disabled={isLoading}>
             {cancelLabel}
           </Button>
           <Button
@@ -80,7 +105,6 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
             size="sm"
             isLoading={isLoading}
             onClick={onConfirm}
-            className="min-h-[44px]"
           >
             {confirmLabel}
           </Button>

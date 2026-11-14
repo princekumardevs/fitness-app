@@ -7,6 +7,11 @@ export interface UndoSnackbarProps {
   durationMs?: number;
 }
 
+/**
+ * Undo snackbar — DESIGN.md spec:
+ * surface-raised + 1px border, one line of text, "Undo" ghost button, 5 s visible.
+ * Position: above tab bar and rest timer (bottom-20 on mobile).
+ */
 export const UndoSnackbar: React.FC<UndoSnackbarProps> = ({
   message,
   onUndo,
@@ -26,7 +31,6 @@ export const UndoSnackbar: React.FC<UndoSnackbarProps> = ({
         onDismiss();
       }
     }, 100);
-
     return () => clearInterval(interval);
   }, [durationMs, onDismiss]);
 
@@ -34,27 +38,49 @@ export const UndoSnackbar: React.FC<UndoSnackbarProps> = ({
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md bg-slate-900 border border-amber-500/40 rounded-2xl p-3.5 shadow-2xl shadow-black/80 flex flex-col gap-2 backdrop-blur-md animate-in fade-in slide-in-from-bottom-4 duration-200"
+      className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md flex flex-col gap-2"
+      style={{
+        background: 'var(--color-surface-raised)',
+        border: '1px solid var(--color-border)',
+        borderRadius: 'var(--radius-md)',
+        padding: 'var(--space-3) var(--space-4)',
+      }}
     >
       <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <span className="text-amber-400 text-sm">🗑️</span>
-          <span className="text-xs sm:text-sm font-semibold text-slate-100">{message}</span>
-        </div>
+        <span
+          className="text-sm font-semibold flex-1 truncate"
+          style={{ color: 'var(--color-text)' }}
+        >
+          {message}
+        </span>
 
         <div className="flex items-center gap-2">
+          {/* Undo – ghost button */}
           <button
             type="button"
             onClick={onUndo}
-            className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 active:bg-amber-600 text-slate-950 font-black text-xs uppercase tracking-wider min-h-[44px] min-w-[44px] flex items-center justify-center transition-all duration-150 active:scale-95 shadow-md shadow-amber-500/20"
+            className="text-sm font-semibold px-3 hover:opacity-70 active:opacity-50 transition-opacity focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+            style={{
+              color: 'var(--color-text)',
+              minHeight: 'var(--tap-min)',
+              minWidth: 'var(--tap-min)',
+              transitionDuration: 'var(--duration-fast)',
+            }}
           >
             Undo
           </button>
+          {/* Dismiss */}
           <button
             type="button"
             onClick={onDismiss}
             aria-label="Dismiss"
-            className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 min-h-[44px] min-w-[44px] flex items-center justify-center transition-colors text-base"
+            className="flex items-center justify-center text-base hover:opacity-70 active:opacity-50 transition-opacity focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+            style={{
+              color: 'var(--color-muted)',
+              minHeight: 'var(--tap-min)',
+              minWidth: 'var(--tap-min)',
+              transitionDuration: 'var(--duration-fast)',
+            }}
           >
             ✕
           </button>
@@ -62,10 +88,16 @@ export const UndoSnackbar: React.FC<UndoSnackbarProps> = ({
       </div>
 
       {/* Progress countdown bar */}
-      <div className="w-full h-1 bg-slate-800 rounded-full overflow-hidden">
+      <div
+        className="w-full h-[2px] overflow-hidden"
+        style={{ background: 'var(--color-border)', borderRadius: 'var(--radius-full)' }}
+      >
         <div
-          className="h-full bg-amber-500/80 transition-all duration-100 ease-linear"
-          style={{ width: `${progress}%` }}
+          className="h-full transition-all duration-100 ease-linear"
+          style={{
+            width: `${progress}%`,
+            background: 'var(--color-primary)',
+          }}
         />
       </div>
     </div>

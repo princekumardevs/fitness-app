@@ -29,29 +29,31 @@ export const MaintenanceCard: React.FC<MaintenanceCardProps> = ({
   if (!maintenance) {
     if (weeksAvailable === 0) return null;
     return (
-      <Card className="p-4 flex flex-col gap-2.5 border-slate-800/60">
+      <Card className="flex flex-col gap-2.5">
         <div className="flex items-center gap-2">
-          <span className="text-base">🔬</span>
-          <span className="text-xs font-black text-slate-400 uppercase tracking-widest">
+          <span className="text-base" aria-hidden="true">
+            🔬
+          </span>
+          <span className="text-xs font-semibold text-muted uppercase tracking-wider font-mono">
             Maintenance Estimate
           </span>
         </div>
-        <div className="flex items-center gap-2">
-          <div className="flex gap-1">
+        <div className="flex items-center gap-2.5">
+          <div className="flex gap-1.5">
             {[1, 2, 3].map((n) => (
               <div
                 key={n}
                 className={`w-6 h-1.5 rounded-full ${
-                  n <= weeksAvailable ? 'bg-amber-400' : 'bg-slate-800'
+                  n <= weeksAvailable ? 'bg-primary' : 'bg-surface-raised border border-border'
                 }`}
               />
             ))}
           </div>
-          <span className="text-[11px] text-slate-500">
+          <span className="text-xs text-muted font-mono">
             {3 - weeksAvailable} more qualifying week{3 - weeksAvailable !== 1 ? 's' : ''} needed
           </span>
         </div>
-        <p className="text-[10px] text-slate-600 leading-relaxed">
+        <p className="text-xs text-muted leading-relaxed">
           Needs ≥3 weeks with calories logged ≥4 days/week. Keep logging and it&apos;ll appear
           automatically.
         </p>
@@ -65,21 +67,21 @@ export const MaintenanceCard: React.FC<MaintenanceCardProps> = ({
   const isLosing = weeklyRateKg < -0.01;
 
   return (
-    <Card className="p-5 flex flex-col gap-3.5">
+    <Card className="flex flex-col gap-3.5">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <span className="text-base" aria-hidden="true">
             🔬
           </span>
-          <h4 className="text-xs font-black text-slate-300 uppercase tracking-widest font-mono">
+          <h4 className="text-xs font-semibold text-muted uppercase tracking-wider font-mono">
             Adaptive Maintenance
           </h4>
         </div>
         <button
           type="button"
           onClick={() => setShowFormula((v) => !v)}
-          className="text-[10px] font-bold text-slate-500 hover:text-amber-400 transition-colors min-h-[36px] px-2"
+          className="text-xs font-mono text-muted hover:text-primary transition-colors min-h-[44px] px-2 flex items-center"
           aria-expanded={showFormula}
         >
           {showFormula ? 'Hide formula' : 'How?'}
@@ -88,27 +90,27 @@ export const MaintenanceCard: React.FC<MaintenanceCardProps> = ({
 
       {/* Main KPI */}
       <div className="flex items-baseline gap-2">
-        <span className="text-4xl font-black tabular-nums text-amber-400">
+        <span className="text-3xl font-light tabular-nums text-primary font-mono">
           {maintenanceKcal.toLocaleString()}
         </span>
-        <span className="text-sm text-slate-400 font-medium">kcal / day</span>
+        <span className="text-xs text-muted font-mono">kcal / day</span>
       </div>
 
       {/* Context sub-line */}
-      <p className="text-xs text-slate-400 leading-relaxed">
+      <p className="text-xs text-muted leading-relaxed">
         Based on {weeksUsed} weeks of data.{' '}
         {isGaining && (
           <>
             You&apos;re gaining ~{weeklyRateKg.toFixed(2)} kg/wk (+{surplusPerDay} kcal/day
             surplus). To slow down, reduce intake by{' '}
-            <span className="text-rose-300 font-bold">~150 kcal/day</span>.
+            <span className="text-primary font-medium font-mono">~150 kcal/day</span>.
           </>
         )}
         {isLosing && (
           <>
             You&apos;re losing ~{Math.abs(weeklyRateKg).toFixed(2)} kg/wk ({surplusPerDay} kcal/day
             deficit). To slow down, add ~
-            <span className="text-emerald-300 font-bold">150 kcal/day</span>.
+            <span className="text-primary font-medium font-mono">150 kcal/day</span>.
           </>
         )}
         {!isGaining && !isLosing && (
@@ -118,27 +120,27 @@ export const MaintenanceCard: React.FC<MaintenanceCardProps> = ({
 
       {/* Formula disclosure */}
       {showFormula && (
-        <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 flex flex-col gap-2 text-[11px] font-mono text-slate-400">
-          <div className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">
+        <div className="p-3 rounded-md bg-surface-raised border border-border flex flex-col gap-2 text-xs font-mono text-muted">
+          <div className="text-[10px] font-semibold text-muted uppercase tracking-wider mb-1">
             Formula
           </div>
           <div className="leading-relaxed">
-            <span className="text-amber-300">maintenance</span>
+            <span className="text-primary font-medium">maintenance</span>
             {' = avgCalories − (weeklyRate × 7700 ÷ 7)'}
           </div>
-          <div className="text-slate-600 mt-1 leading-relaxed">
+          <div className="text-muted mt-1 leading-relaxed">
             = {avgCaloriesKcal.toLocaleString()} kcal/day avg intake
             {' − ('}
             {weeklyRateKg.toFixed(3)} kg/wk × 7700 ÷ 7{')'}
           </div>
-          <div className="text-slate-600 leading-relaxed">
+          <div className="text-muted leading-relaxed">
             = {avgCaloriesKcal.toLocaleString()} − {surplusPerDay}
             {' = '}
-            <span className="text-amber-300 font-bold">
+            <span className="text-primary font-bold">
               {maintenanceKcal.toLocaleString()} kcal/day
             </span>
           </div>
-          <div className="text-slate-700 mt-1 text-[10px] leading-relaxed">
+          <div className="text-muted mt-1 text-[10px] leading-relaxed">
             7700 kcal ≈ energy stored in 1 kg of body mass (mixed tissue).
           </div>
         </div>

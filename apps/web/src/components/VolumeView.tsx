@@ -35,33 +35,33 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
   const fourWeekTotalSets = fourWeekSummary?.totalHardSets ?? 0;
 
   return (
-    <div className="flex flex-col gap-5 w-full max-w-xl mx-auto pb-24 animate-in fade-in duration-150">
+    <div className="flex flex-col gap-5 w-full max-w-xl mx-auto pb-24">
       {/* Page header */}
       <header className="flex flex-col gap-1">
-        <span className="text-xs font-black tracking-widest text-amber-400/90 uppercase font-mono">
+        <span className="text-xs font-semibold tracking-wider text-muted uppercase font-mono">
           Training Load &amp; Balance
         </span>
-        <h1 className="text-2xl md:text-3xl font-black text-slate-100 tracking-tight">
+        <h1 className="text-2xl md:text-3xl font-bold text-primary tracking-tight">
           Volume &amp; Effort
         </h1>
       </header>
 
       {/* Week navigator */}
-      <div className="flex items-center justify-between bg-slate-900/90 border border-slate-800 rounded-2xl p-2 shadow-inner">
+      <div className="flex items-center justify-between bg-surface border border-border rounded-lg p-2">
         <button
           type="button"
           onClick={onPrevWeek}
           aria-label="Previous Week"
-          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-300 hover:text-white hover:bg-slate-800/70 active:scale-95 transition text-lg font-bold"
+          className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded-md text-muted hover:text-primary hover:bg-surface-raised active:scale-95 transition text-base font-bold"
         >
           ←
         </button>
 
         <div className="flex flex-col items-center gap-0.5">
-          <span className="text-[10px] font-black text-amber-400/80 uppercase tracking-widest font-mono">
+          <span className="text-[10px] font-semibold text-muted uppercase tracking-wider font-mono">
             Weekly Volume
           </span>
-          <span className="text-xs font-bold text-slate-300 tabular-nums font-mono">
+          <span className="text-xs font-semibold text-primary tabular-nums font-mono">
             {weekStart} – {weekEnd}
           </span>
         </div>
@@ -70,28 +70,28 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
           type="button"
           onClick={onNextWeek}
           aria-label="Next Week"
-          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-300 hover:text-white hover:bg-slate-800/70 active:scale-95 transition text-lg font-bold"
+          className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded-md text-muted hover:text-primary hover:bg-surface-raised active:scale-95 transition text-base font-bold"
         >
           →
         </button>
       </div>
 
-      {/* Batch C: Effort Quality Card (Share of hard sets at RIR 0-2) */}
+      {/* Effort Quality Card */}
       {effortAndBalance && <EffortShareCard effortShare={effortAndBalance.effortShare} />}
 
-      {/* Batch C: Movement Balance Ratios (Push/Pull & Quad/Hamstring) */}
+      {/* Movement Balance Ratios */}
       {effortAndBalance && <BalanceRatiosCard balanceRatios={effortAndBalance.balanceRatios} />}
 
       {/* 1-Week vs 4-Week Rolling Volume Selector */}
-      <div className="flex items-center justify-between p-1 bg-slate-950/80 rounded-2xl border border-slate-800">
+      <div className="flex items-center justify-between p-1 bg-surface-raised rounded-md border border-border">
         <button
           type="button"
           onClick={() => setVolumeWindow('weekly')}
           aria-label="Show weekly volume"
-          className={`flex-1 min-h-[40px] py-2 px-3 text-xs font-bold rounded-xl transition-all ${
+          className={`flex-1 min-h-[44px] py-2 px-3 text-xs font-semibold rounded-md transition-colors ${
             volumeWindow === 'weekly'
-              ? 'bg-amber-500 text-slate-950 font-black shadow-md shadow-amber-500/20'
-              : 'text-slate-400 hover:text-slate-200'
+              ? 'bg-primary text-on-primary'
+              : 'text-muted hover:text-primary'
           }`}
         >
           This Week ({weekStart.slice(5)})
@@ -99,10 +99,10 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
         <button
           type="button"
           onClick={() => setVolumeWindow('rolling4')}
-          className={`flex-1 min-h-[40px] py-2 px-3 text-xs font-bold rounded-xl transition-all ${
+          className={`flex-1 min-h-[44px] py-2 px-3 text-xs font-semibold rounded-md transition-colors ${
             volumeWindow === 'rolling4'
-              ? 'bg-amber-500 text-slate-950 font-black shadow-md shadow-amber-500/20'
-              : 'text-slate-400 hover:text-slate-200'
+              ? 'bg-primary text-on-primary'
+              : 'text-muted hover:text-primary'
           }`}
         >
           4-Week Rolling Total
@@ -115,16 +115,16 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
           type="button"
           onClick={onCurrentWeek}
           aria-label="Go to this week"
-          className="text-xs font-bold text-amber-400 hover:text-amber-300 min-h-[44px] flex items-center gap-1 transition-colors active:scale-95"
+          className="text-xs font-mono font-medium text-muted hover:text-primary min-h-[44px] flex items-center gap-1 transition-colors"
         >
           ↻ This Week
         </button>
 
-        <div className="flex items-center gap-1.5 text-xs bg-slate-900/80 border border-slate-800 px-3 py-2 rounded-xl">
-          <span className="font-black text-amber-400 text-base tabular-nums font-mono">
+        <div className="flex items-center gap-1.5 text-xs bg-surface border border-border px-3 py-2 rounded-md font-mono">
+          <span className="font-bold text-primary text-base tabular-nums">
             {volumeWindow === 'weekly' ? totalHardSets : fourWeekTotalSets}
           </span>
-          <span className="text-slate-400">
+          <span className="text-muted">
             {volumeWindow === 'weekly' ? 'Total Hard Sets' : '4-Wk Hard Sets'}
           </span>
         </div>
@@ -139,12 +139,12 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
         </div>
       ) : volumeWindow === 'weekly' ? (
         weeklyMuscles.length === 0 ? (
-          <div className="flex flex-col items-center justify-center p-12 text-center gap-3 bg-slate-900/60 border border-slate-800 rounded-2xl">
-            <span className="text-3xl">📊</span>
-            <p className="text-sm font-bold text-slate-300">No sessions this week</p>
-            <p className="text-xs text-slate-500">
-              Complete a workout to see your volume breakdown.
-            </p>
+          <div className="flex flex-col items-center justify-center p-12 text-center gap-3 bg-surface border border-border rounded-lg">
+            <span className="text-3xl" aria-hidden="true">
+              📊
+            </span>
+            <p className="text-sm font-semibold text-primary">No sessions this week</p>
+            <p className="text-xs text-muted">Complete a workout to see your volume breakdown.</p>
           </div>
         ) : (
           <div className="flex flex-col gap-2.5">
@@ -159,51 +159,43 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
               return (
                 <div
                   key={item.muscle}
-                  className={`flex flex-col gap-2.5 p-4 rounded-2xl border transition-colors ${
-                    isOptimal
-                      ? 'bg-emerald-950/20 border-emerald-500/25'
-                      : isAbove
-                        ? 'bg-amber-950/20 border-amber-500/25'
-                        : 'bg-slate-900/60 border-slate-800/80'
-                  }`}
+                  className="flex flex-col gap-2.5 p-4 rounded-lg border border-border bg-surface"
                 >
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <span className="text-sm font-bold text-slate-100 capitalize">
+                      <span className="text-sm font-semibold text-primary capitalize">
                         {item.muscle}
                       </span>
                       {isOptimal && (
-                        <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300">
+                        <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-surface-raised border border-border text-primary">
                           Optimal 🎯
                         </span>
                       )}
                       {isAbove && (
-                        <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300">
+                        <span className="text-[10px] font-mono font-medium px-2 py-0.5 rounded-full bg-surface-raised border border-border text-muted">
                           Above
                         </span>
                       )}
                       {!isOptimal && !isAbove && (
-                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700/60 text-slate-400">
+                        <span className="text-[10px] font-mono font-medium px-2 py-0.5 rounded-full bg-surface-raised border border-border text-muted">
                           Below
                         </span>
                       )}
                     </div>
 
-                    <span className="text-xs font-black font-mono tabular-nums text-slate-300">
+                    <span className="text-xs font-semibold font-mono tabular-nums text-primary">
                       {item.hardSets}
-                      <span className="text-slate-500 font-normal">
+                      <span className="text-muted font-normal">
                         {' '}
                         / {item.targetMin}–{item.targetMax}
                       </span>
                     </span>
                   </div>
 
-                  <div className="w-full bg-slate-950/80 rounded-full h-2 overflow-hidden">
+                  <div className="w-full bg-surface-raised rounded-full h-1.5 overflow-hidden">
                     <div
                       style={{ width: `${percent}%` }}
-                      className={`h-full rounded-full transition-all duration-500 ${
-                        isOptimal ? 'bg-emerald-500' : isAbove ? 'bg-amber-500' : 'bg-slate-600'
-                      }`}
+                      className="h-full rounded-full transition-all duration-300 bg-primary"
                     />
                   </div>
                 </div>
@@ -214,7 +206,7 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
       ) : (
         /* 4-Week Rolling Volume */
         <div className="flex flex-col gap-2.5">
-          <div className="px-1 text-[11px] text-slate-400 font-mono">
+          <div className="px-1 text-xs text-muted font-mono">
             4-Week Window: {fourWeekSummary?.windowStart} – {fourWeekSummary?.windowEnd} (Avg/wk vs
             Target)
           </div>
@@ -229,52 +221,46 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
             return (
               <div
                 key={item.muscle}
-                className={`flex flex-col gap-2.5 p-4 rounded-2xl border transition-colors ${
-                  isOptimal
-                    ? 'bg-emerald-950/20 border-emerald-500/25'
-                    : isAbove
-                      ? 'bg-amber-950/20 border-amber-500/25'
-                      : 'bg-slate-900/60 border-slate-800/80'
-                }`}
+                className="flex flex-col gap-2.5 p-4 rounded-lg border border-border bg-surface"
               >
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <span className="text-sm font-bold text-slate-100 capitalize">
+                    <span className="text-sm font-semibold text-primary capitalize">
                       {item.muscle}
                     </span>
                     {isOptimal && (
-                      <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300">
+                      <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-surface-raised border border-border text-primary">
                         Optimal 🎯
                       </span>
                     )}
                     {isAbove && (
-                      <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300">
+                      <span className="text-[10px] font-mono font-medium px-2 py-0.5 rounded-full bg-surface-raised border border-border text-muted">
                         Above
                       </span>
                     )}
                     {!isOptimal && !isAbove && (
-                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700/60 text-slate-400">
+                      <span className="text-[10px] font-mono font-medium px-2 py-0.5 rounded-full bg-surface-raised border border-border text-muted">
                         Below
                       </span>
                     )}
                   </div>
 
-                  <span className="text-xs font-black font-mono tabular-nums text-slate-300">
+                  <span className="text-xs font-semibold font-mono tabular-nums text-primary">
                     {item.fourWeekTotal} sets{' '}
-                    <span className="text-amber-400 font-bold">({item.weeklyAverage}/wk)</span>
-                    <span className="text-slate-500 font-normal">
+                    <span className="text-primary font-medium font-mono">
+                      ({item.weeklyAverage}/wk)
+                    </span>
+                    <span className="text-muted font-normal">
                       {' '}
                       / {item.targetWeeklyMin}–{item.targetWeeklyMax}
                     </span>
                   </span>
                 </div>
 
-                <div className="w-full bg-slate-950/80 rounded-full h-2 overflow-hidden">
+                <div className="w-full bg-surface-raised rounded-full h-1.5 overflow-hidden">
                   <div
                     style={{ width: `${percent}%` }}
-                    className={`h-full rounded-full transition-all duration-500 ${
-                      isOptimal ? 'bg-emerald-500' : isAbove ? 'bg-amber-500' : 'bg-slate-600'
-                    }`}
+                    className="h-full rounded-full transition-all duration-300 bg-primary"
                   />
                 </div>
               </div>

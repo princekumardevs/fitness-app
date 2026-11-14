@@ -62,16 +62,19 @@ export const QuickLogModal: React.FC<QuickLogModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="quick-log-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
     >
-      <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div className="w-full max-w-md bg-surface border border-border rounded-lg overflow-hidden flex flex-col max-h-[90vh]">
         {/* Header */}
-        <div className="flex items-center justify-between p-4 border-b border-slate-800 bg-slate-850">
+        <div className="flex items-center justify-between p-4 border-b border-border bg-surface">
           <div className="flex items-center gap-2">
-            <span className="text-xl text-amber-400" aria-hidden="true">
+            <span className="text-lg" aria-hidden="true">
               ✨
             </span>
-            <h2 id="quick-log-title" className="text-sm font-black text-slate-100 uppercase tracking-wide">
+            <h2
+              id="quick-log-title"
+              className="text-sm font-semibold text-primary uppercase tracking-wider font-mono"
+            >
               Quick Log with Gemini
             </h2>
           </div>
@@ -79,7 +82,7 @@ export const QuickLogModal: React.FC<QuickLogModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="text-slate-400 hover:text-slate-100 text-lg p-2 min-h-[44px] min-w-[44px] flex items-center justify-center transition active:scale-95"
+            className="text-muted hover:text-primary text-base p-2 min-h-[48px] min-w-[48px] flex items-center justify-center transition active:scale-95 rounded-md"
           >
             ✕
           </button>
@@ -88,7 +91,10 @@ export const QuickLogModal: React.FC<QuickLogModalProps> = ({
         {/* Content Body */}
         <div className="p-4 overflow-y-auto flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="quick-log-input" className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+            <label
+              htmlFor="quick-log-input"
+              className="text-xs font-semibold text-muted uppercase tracking-wider font-mono"
+            >
               Enter Workout Shorthand
             </label>
             <textarea
@@ -97,7 +103,7 @@ export const QuickLogModal: React.FC<QuickLogModalProps> = ({
               placeholder="e.g. Incline 15kg 15, 14, 12 RIR 1 or Pullups 4x8"
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
-              className="w-full text-sm font-mono bg-slate-950 border border-slate-700/80 rounded-xl p-3 text-slate-100 focus:outline-none focus:border-amber-500 placeholder:text-slate-600 resize-none transition-colors"
+              className="w-full text-base font-mono bg-surface-raised border border-border rounded-md p-3 text-primary focus:outline-none focus:border-primary placeholder:text-muted resize-none transition-colors"
             />
           </div>
 
@@ -105,7 +111,7 @@ export const QuickLogModal: React.FC<QuickLogModalProps> = ({
             type="button"
             onClick={handleParse}
             disabled={isLoading || !inputText.trim()}
-            className="w-full min-h-[44px] py-2.5 px-4 bg-amber-500 hover:bg-amber-400 active:bg-amber-600 disabled:opacity-50 text-slate-950 text-xs font-black rounded-xl transition-all duration-150 flex items-center justify-center gap-2 shadow-md shadow-amber-500/20 active:scale-[0.99]"
+            className="w-full min-h-[48px] py-2.5 px-4 bg-primary hover:opacity-90 active:scale-[0.98] disabled:opacity-50 text-on-primary text-xs font-semibold rounded-md transition-colors flex items-center justify-center gap-2"
           >
             {isLoading ? (
               <>
@@ -122,13 +128,13 @@ export const QuickLogModal: React.FC<QuickLogModalProps> = ({
 
           {/* Error / Warning Alert */}
           {errorMsg && (
-            <div className="p-3 rounded-xl bg-rose-950/60 border border-rose-800/60 text-rose-300 text-xs">
+            <div className="p-3 rounded-md bg-danger/10 border border-danger/30 text-danger text-xs font-mono">
               {errorMsg}
             </div>
           )}
 
           {parseResponse?.warnings && parseResponse.warnings.length > 0 && (
-            <div className="p-3 rounded-xl bg-amber-950/60 border border-amber-800/60 text-amber-300 text-xs flex flex-col gap-1">
+            <div className="p-3 rounded-md bg-surface-raised border border-border text-muted text-xs font-mono flex flex-col gap-1">
               {parseResponse.warnings.map((w, idx) => (
                 <div key={idx}>⚠️ {w}</div>
               ))}
@@ -137,13 +143,13 @@ export const QuickLogModal: React.FC<QuickLogModalProps> = ({
 
           {/* Parsed Sets Review Section */}
           {editedSets.length > 0 && (
-            <div className="flex flex-col gap-3 pt-2 border-t border-slate-800/80">
+            <div className="flex flex-col gap-3 pt-2 border-t border-border">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                <span className="text-xs font-semibold uppercase tracking-wider text-muted font-mono">
                   Review Parsed Sets ({editedSets.length})
                 </span>
                 {parseResponse?.matchedExercise && (
-                  <span className="text-[11px] font-bold text-amber-400 bg-amber-950/70 border border-amber-500/30 px-2.5 py-0.5 rounded-full">
+                  <span className="text-[10px] font-mono font-medium text-primary bg-surface-raised border border-border px-2.5 py-0.5 rounded-full">
                     {parseResponse.matchedExercise.name}
                   </span>
                 )}
@@ -153,24 +159,22 @@ export const QuickLogModal: React.FC<QuickLogModalProps> = ({
                 {editedSets.map((set, idx) => (
                   <div
                     key={idx}
-                    className="flex items-center justify-between p-3 rounded-xl bg-slate-850 border border-slate-700/60 text-xs"
+                    className="flex items-center justify-between p-3 rounded-md bg-surface-raised border border-border text-xs font-mono"
                   >
                     <div className="flex items-center gap-2">
-                      <span className="font-bold text-slate-400">#{idx + 1}</span>
-                      <span className="font-semibold text-slate-200">
+                      <span className="font-semibold text-muted">#{idx + 1}</span>
+                      <span className="font-semibold text-primary">
                         {set.exerciseName || set.exerciseSlug}
                       </span>
                     </div>
 
                     <div className="flex items-center gap-3">
-                      <span className="font-mono text-amber-300 font-bold tabular-nums">
+                      <span className="font-mono text-primary font-bold tabular-nums">
                         {set.load != null ? `${set.load}kg` : 'BW'}
                       </span>
-                      <span className="font-mono text-emerald-400 font-bold tabular-nums">
-                        {set.reps} reps
-                      </span>
+                      <span className="font-mono text-primary tabular-nums">{set.reps} reps</span>
                       {set.rir != null && (
-                        <span className="text-[11px] font-medium text-slate-400 tabular-nums">
+                        <span className="text-xs font-mono text-muted tabular-nums">
                           @{set.rir} RIR
                         </span>
                       )}
@@ -178,7 +182,7 @@ export const QuickLogModal: React.FC<QuickLogModalProps> = ({
                         type="button"
                         onClick={() => handleRemoveSet(idx)}
                         aria-label={`Remove set ${idx + 1}`}
-                        className="text-slate-500 hover:text-rose-400 p-2 min-h-[36px] min-w-[36px] flex items-center justify-center transition active:scale-95"
+                        className="text-muted hover:text-danger p-2 min-h-[40px] min-w-[40px] flex items-center justify-center transition active:scale-95 rounded-md"
                       >
                         ✕
                       </button>
@@ -191,11 +195,11 @@ export const QuickLogModal: React.FC<QuickLogModalProps> = ({
         </div>
 
         {/* Footer Actions */}
-        <div className="p-4 border-t border-slate-800 bg-slate-850 flex items-center gap-3">
+        <div className="p-4 border-t border-border bg-surface flex items-center gap-3">
           <button
             type="button"
             onClick={onClose}
-            className="flex-1 min-h-[44px] py-2.5 text-xs font-bold text-slate-400 hover:text-slate-200 bg-slate-800 hover:bg-slate-700/80 rounded-xl transition active:scale-95 border border-slate-700/60"
+            className="flex-1 min-h-[48px] py-2.5 text-xs font-semibold text-muted hover:text-primary bg-surface-raised hover:bg-surface rounded-md transition active:scale-[0.98] border border-border"
           >
             Cancel
           </button>
@@ -203,7 +207,7 @@ export const QuickLogModal: React.FC<QuickLogModalProps> = ({
             <button
               type="button"
               onClick={handleConfirm}
-              className="flex-1 min-h-[44px] py-2.5 text-xs font-black text-white bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 rounded-xl transition-all duration-150 shadow-md shadow-emerald-600/20 active:scale-95"
+              className="flex-1 min-h-[48px] py-2.5 text-xs font-semibold text-on-primary bg-primary hover:opacity-90 active:scale-[0.98] rounded-md transition-colors"
             >
               {`Confirm & Log (${editedSets.length})`}
             </button>

@@ -108,14 +108,24 @@ const HeaderEditForm: React.FC<HeaderEditFormProps> = ({ session, planDays, onSa
   return (
     <div className="flex flex-col gap-3.5">
       {error && (
-        <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 font-semibold text-xs">
+        <div
+          className="p-2.5 rounded-md font-semibold text-xs leading-relaxed"
+          style={{
+            background: 'var(--color-surface)',
+            border: '1px solid var(--color-danger)',
+            color: 'var(--color-danger)',
+          }}
+        >
           {error}
         </div>
       )}
 
       {/* Date */}
       <div className="flex flex-col gap-1">
-        <label htmlFor="edit-session-date" className="text-xs font-semibold text-slate-400">
+        <label
+          htmlFor="edit-session-date"
+          className="text-xs font-semibold text-[var(--color-muted)]"
+        >
           Workout Date
         </label>
         <input
@@ -126,23 +136,23 @@ const HeaderEditForm: React.FC<HeaderEditFormProps> = ({ session, planDays, onSa
             setDate(e.target.value);
             setError('');
           }}
-          className="bg-slate-950 border border-slate-700/80 rounded-xl px-3 py-2 text-slate-100 font-semibold min-h-[44px] focus:outline-none focus:border-amber-500 text-sm"
+          className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-md px-3 py-2 text-[var(--color-text)] font-semibold min-h-[44px] focus:outline-none text-sm"
         />
       </div>
 
       {/* Plan Day chips */}
       <div className="flex flex-col gap-1">
-        <span className="text-xs font-semibold text-slate-400">Plan Day</span>
+        <span className="text-xs font-semibold text-[var(--color-muted)]">Plan Day</span>
         <div className="flex flex-wrap gap-2">
           {planDays.map((pd) => (
             <button
               key={pd.key}
               type="button"
               onClick={() => setPlanDayKey(pd.key)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold min-h-[44px] border transition-all duration-150 ${
+              className={`px-3 py-1.5 rounded-md text-xs font-bold min-h-[44px] border transition-all duration-150 ${
                 planDayKey === pd.key
-                  ? 'bg-amber-500/20 border-amber-500 text-amber-300'
-                  : 'bg-slate-800 border-slate-700/60 text-slate-300 hover:bg-slate-700'
+                  ? 'bg-[var(--color-primary)] border-[var(--color-primary)] text-[var(--color-on-primary)]'
+                  : 'bg-[var(--color-surface)] border-[var(--color-border)] text-[var(--color-muted)] hover:opacity-80'
               }`}
             >
               {pd.key} · {pd.name}
@@ -153,7 +163,7 @@ const HeaderEditForm: React.FC<HeaderEditFormProps> = ({ session, planDays, onSa
 
       {/* Fatigue */}
       <div className="flex flex-col gap-1">
-        <span className="text-xs font-semibold text-slate-400">Fatigue (1–5)</span>
+        <span className="text-xs font-semibold text-[var(--color-muted)]">Fatigue (1–5)</span>
         <div className="flex gap-2">
           {FATIGUE_LEVELS.map((lvl) => (
             <button
@@ -161,10 +171,10 @@ const HeaderEditForm: React.FC<HeaderEditFormProps> = ({ session, planDays, onSa
               type="button"
               aria-label={String(lvl)}
               onClick={() => setFatigue(fatigue === lvl ? undefined : lvl)}
-              className={`flex-1 py-2 text-xs font-black rounded-xl min-h-[44px] border transition-all duration-150 ${
+              className={`flex-1 py-2 text-xs font-bold font-mono rounded-md min-h-[44px] border transition-all duration-150 ${
                 fatigue === lvl
-                  ? 'bg-amber-500 text-slate-950 border-transparent shadow-md'
-                  : 'bg-slate-800 text-slate-300 border-slate-700/60 hover:bg-slate-700'
+                  ? 'bg-[var(--color-primary)] text-[var(--color-on-primary)] border-[var(--color-primary)]'
+                  : 'bg-[var(--color-surface)] text-[var(--color-muted)] border-[var(--color-border)] hover:opacity-80'
               }`}
             >
               {lvl}
@@ -175,7 +185,10 @@ const HeaderEditForm: React.FC<HeaderEditFormProps> = ({ session, planDays, onSa
 
       {/* Notes */}
       <div className="flex flex-col gap-1">
-        <label htmlFor="edit-session-notes" className="text-xs font-semibold text-slate-400">
+        <label
+          htmlFor="edit-session-notes"
+          className="text-xs font-semibold text-[var(--color-muted)]"
+        >
           Notes
         </label>
         <textarea
@@ -184,7 +197,7 @@ const HeaderEditForm: React.FC<HeaderEditFormProps> = ({ session, planDays, onSa
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
           placeholder="Workout notes..."
-          className="bg-slate-950 border border-slate-700/80 rounded-xl p-3 text-slate-100 font-medium text-xs placeholder-slate-500 focus:outline-none focus:border-amber-500 resize-none"
+          className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-md p-3 text-[var(--color-text)] font-medium text-xs placeholder-[var(--color-muted)] focus:outline-none resize-none"
         />
       </div>
 
@@ -484,12 +497,29 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
 
         <div className="flex items-center gap-2">
           {session.editedAt && (
-            <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-700/80 text-slate-300 border border-slate-600/60">
+            <span
+              className="px-2 py-0.5 rounded-sm font-semibold uppercase tracking-[0.08em]"
+              style={{
+                fontSize: 'var(--text-overline)',
+                background: 'var(--color-surface-raised)',
+                border: '1px solid var(--color-border)',
+                color: 'var(--color-muted)',
+              }}
+            >
               Edited
             </span>
           )}
           {durationMin != null && durationMin > 0 && (
-            <span className="text-xs font-black text-amber-400/90 tabular-nums bg-amber-400/10 border border-amber-400/30 px-2.5 py-0.5 rounded-full">
+            <span
+              className="px-2 py-0.5 rounded-sm font-semibold tabular-nums"
+              style={{
+                fontFamily: 'var(--font-mono)',
+                fontSize: 'var(--text-sm)',
+                background: 'var(--color-surface-raised)',
+                border: '1px solid var(--color-border)',
+                color: 'var(--color-text)',
+              }}
+            >
               {durationMin}m
             </span>
           )}
@@ -497,7 +527,7 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
       </header>
 
       {/* Main Session Title Card */}
-      <Card className="flex flex-col gap-3 p-4 sm:p-5 bg-slate-850 border-slate-700/80">
+      <Card className="flex flex-col gap-3 p-4 sm:p-5">
         {isEditingHeader ? (
           <HeaderEditForm
             session={session}
@@ -510,14 +540,26 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
             <div className="flex items-start justify-between gap-2">
               <div className="flex flex-col gap-1">
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-black px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-400 border border-amber-500/40">
+                  <span
+                    className="px-2 py-0.5 rounded-sm font-semibold uppercase"
+                    style={{
+                      fontFamily: 'var(--font-mono)',
+                      fontSize: 'var(--text-overline)',
+                      background: 'var(--color-surface-raised)',
+                      border: '1px solid var(--color-border)',
+                      color: 'var(--color-text)',
+                    }}
+                  >
                     {session.planDayKey}
                   </span>
-                  <h1 className="text-lg sm:text-xl font-black text-slate-100 tracking-tight">
+                  <h1
+                    className="text-lg sm:text-xl font-bold tracking-tight"
+                    style={{ color: 'var(--color-text)' }}
+                  >
                     {planDayName}
                   </h1>
                 </div>
-                <span className="text-xs text-slate-400 font-medium">
+                <span className="text-xs" style={{ color: 'var(--color-muted)' }}>
                   {formatDateFull(session.date)}
                 </span>
               </div>
@@ -527,24 +569,32 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
             {session.status === 'skipped' && (
               <div
                 data-testid="session-detail-skip-banner"
-                className="flex items-center justify-between gap-3 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200"
+                className="flex items-center justify-between gap-3 p-3 rounded-md"
+                style={{
+                  background: 'var(--color-surface-raised)',
+                  border: '1px dashed var(--color-border)',
+                  color: 'var(--color-text)',
+                }}
               >
                 <div className="flex items-center gap-2">
                   <span className="text-lg">⏸️</span>
                   <div className="flex flex-col">
-                    <span className="text-xs font-black">
+                    <span className="text-xs font-semibold">
                       Workout Skipped:{' '}
                       {session.skipReason
                         ? (REASON_CONFIG[session.skipReason]?.label ?? session.skipReason)
                         : 'Skipped'}
                     </span>
                     {session.skipNote && (
-                      <span className="text-[11px] text-slate-400 italic">
+                      <span className="text-[11px] italic" style={{ color: 'var(--color-muted)' }}>
                         &ldquo;{session.skipNote}&rdquo;
                       </span>
                     )}
                     {session.bodyArea && (
-                      <span className="text-[11px] text-rose-300 font-semibold">
+                      <span
+                        className="text-[11px] font-semibold"
+                        style={{ color: 'var(--color-danger)' }}
+                      >
                         Body area: {session.bodyArea} (Severity {session.severity}/5)
                       </span>
                     )}
@@ -553,10 +603,9 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
 
                 {onUndoSkipSession && session._id && (
                   <Button
-                    variant="ghost"
+                    variant="secondary"
                     size="sm"
                     onClick={() => onUndoSkipSession(session._id!)}
-                    className="text-xs font-bold border border-amber-500/40 text-amber-300 hover:bg-amber-500/20 min-h-[36px]"
                   >
                     Undo Skip
                   </Button>
@@ -638,38 +687,47 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
 
       {/* Comparison Panel with Previous Session of the Same Plan Day */}
       <div data-testid="comparison-panel" className="flex flex-col gap-2.5">
-        <h2 className="text-xs font-black text-amber-400 uppercase tracking-wider px-1">
+        <h2
+          className="font-semibold uppercase tracking-[0.08em] px-1"
+          style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)' }}
+        >
           Comparison with Previous {session.planDayKey}
         </h2>
 
         {comparison ? (
-          <Card className="flex flex-col gap-3.5 p-4 bg-slate-900/95 border-amber-500/30">
+          <Card className="flex flex-col gap-3.5 p-4">
             {/* Header: Previous Session Date */}
             <div className="flex items-center justify-between text-xs">
-              <span className="text-slate-400 font-medium">Compared to last workout:</span>
-              <span className="font-bold text-slate-200">{comparison.prevDate}</span>
+              <span style={{ color: 'var(--color-muted)' }}>Compared to last workout:</span>
+              <span className="font-semibold" style={{ color: 'var(--color-text)' }}>
+                {comparison.prevDate}
+              </span>
             </div>
 
             {/* Quick Metrics Comparison Grid */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 border-t border-slate-800">
+            <div
+              className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2"
+              style={{ borderTop: '1px solid var(--color-border)' }}
+            >
               {/* Hard Sets */}
-              <div className="bg-slate-800/70 p-2.5 rounded-xl border border-slate-700/50 flex flex-col gap-0.5">
-                <span className="text-[10px] text-slate-400 uppercase font-semibold">
+              <div
+                className="p-2.5 rounded-md flex flex-col gap-0.5"
+                style={{
+                  background: 'var(--color-surface-raised)',
+                  border: '1px solid var(--color-border)',
+                }}
+              >
+                <span
+                  className="uppercase font-semibold tracking-[0.08em]"
+                  style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)' }}
+                >
                   Hard Sets
                 </span>
-                <div className="flex items-baseline gap-1">
-                  <span className="text-sm font-black text-slate-100">
+                <div className="flex items-baseline gap-1 font-mono tabular-nums">
+                  <span className="text-sm font-semibold" style={{ color: 'var(--color-text)' }}>
                     {comparison.currentHardSetsCount}
                   </span>
-                  <span
-                    className={`text-[11px] font-bold ${
-                      comparison.hardSetsDiff > 0
-                        ? 'text-emerald-400'
-                        : comparison.hardSetsDiff < 0
-                          ? 'text-rose-400'
-                          : 'text-slate-400'
-                    }`}
-                  >
+                  <span className="text-xs font-semibold" style={{ color: 'var(--color-muted)' }}>
                     (
                     {comparison.hardSetsDiff >= 0
                       ? `+${comparison.hardSetsDiff}`
@@ -680,18 +738,22 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
               </div>
 
               {/* Volume Delta */}
-              <div className="bg-slate-800/70 p-2.5 rounded-xl border border-slate-700/50 flex flex-col gap-0.5">
-                <span className="text-[10px] text-slate-400 uppercase font-semibold">
+              <div
+                className="p-2.5 rounded-md flex flex-col gap-0.5"
+                style={{
+                  background: 'var(--color-surface-raised)',
+                  border: '1px solid var(--color-border)',
+                }}
+              >
+                <span
+                  className="uppercase font-semibold tracking-[0.08em]"
+                  style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)' }}
+                >
                   Vol Delta
                 </span>
                 <span
-                  className={`text-sm font-black ${
-                    comparison.volumeDiff > 0
-                      ? 'text-emerald-400'
-                      : comparison.volumeDiff < 0
-                        ? 'text-rose-400'
-                        : 'text-slate-400'
-                  }`}
+                  className="text-sm font-semibold font-mono tabular-nums"
+                  style={{ color: 'var(--color-text)' }}
                 >
                   {comparison.volumeDiff >= 0
                     ? `+${comparison.volumeDiff}kg`
@@ -700,9 +762,23 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
               </div>
 
               {/* Duration Delta */}
-              <div className="bg-slate-800/70 p-2.5 rounded-xl border border-slate-700/50 flex flex-col gap-0.5">
-                <span className="text-[10px] text-slate-400 uppercase font-semibold">Duration</span>
-                <span className="text-sm font-black text-slate-200">
+              <div
+                className="p-2.5 rounded-md flex flex-col gap-0.5"
+                style={{
+                  background: 'var(--color-surface-raised)',
+                  border: '1px solid var(--color-border)',
+                }}
+              >
+                <span
+                  className="uppercase font-semibold tracking-[0.08em]"
+                  style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)' }}
+                >
+                  Duration
+                </span>
+                <span
+                  className="text-sm font-semibold font-mono tabular-nums"
+                  style={{ color: 'var(--color-text)' }}
+                >
                   {comparison.durationDiff != null
                     ? comparison.durationDiff >= 0
                       ? `+${comparison.durationDiff}m`
@@ -712,9 +788,23 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
               </div>
 
               {/* Fatigue Delta */}
-              <div className="bg-slate-800/70 p-2.5 rounded-xl border border-slate-700/50 flex flex-col gap-0.5">
-                <span className="text-[10px] text-slate-400 uppercase font-semibold">Fatigue</span>
-                <span className="text-sm font-black text-slate-200">
+              <div
+                className="p-2.5 rounded-md flex flex-col gap-0.5"
+                style={{
+                  background: 'var(--color-surface-raised)',
+                  border: '1px solid var(--color-border)',
+                }}
+              >
+                <span
+                  className="uppercase font-semibold tracking-[0.08em]"
+                  style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)' }}
+                >
+                  Fatigue
+                </span>
+                <span
+                  className="text-sm font-semibold font-mono tabular-nums"
+                  style={{ color: 'var(--color-text)' }}
+                >
                   {comparison.fatigueDiff != null
                     ? comparison.fatigueDiff >= 0
                       ? `+${comparison.fatigueDiff}`
@@ -762,14 +852,23 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
       {/* Exercises & Sets Detail — with inline edit CRUD */}
       <div className="flex flex-col gap-3">
         <div className="flex items-center justify-between px-1">
-          <h2 className="text-xs font-black text-slate-300 uppercase tracking-wider">
+          <h2
+            className="font-semibold uppercase tracking-[0.08em]"
+            style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)' }}
+          >
             Exercises &amp; Sets
           </h2>
           {onAddExercise && exercises.length > 0 && (
             <button
               type="button"
               onClick={() => setShowAddExercise(!showAddExercise)}
-              className="text-xs font-bold text-amber-400 hover:text-amber-300 min-h-[44px] px-2 rounded-xl hover:bg-slate-800/60 transition-colors"
+              className="font-semibold hover:opacity-70 transition-opacity"
+              style={{
+                minHeight: 'var(--tap-min)',
+                fontSize: 'var(--text-sm)',
+                color: 'var(--color-text)',
+                transitionDuration: 'var(--duration-fast)',
+              }}
             >
               + Add Exercise
             </button>
@@ -778,7 +877,7 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
 
         {/* Add Exercise Picker */}
         {showAddExercise && onAddExercise && (
-          <Card className="p-4 bg-slate-900/90 border-slate-700/80">
+          <Card className="p-4">
             <AddExercisePicker
               exercises={exercises}
               usedSlugs={usedSlugs}
@@ -803,15 +902,29 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
             <Card
               key={exerciseSlug}
               data-testid={`session-detail-exercise-${exerciseSlug}`}
-              className={`flex flex-col gap-2.5 p-4 border-slate-700/80 ${
-                isExSkipped ? 'bg-slate-900/60 opacity-85' : 'bg-slate-850'
-              }`}
+              className="flex flex-col gap-2.5 p-4"
+              style={{
+                opacity: isExSkipped ? 0.8 : 1,
+                borderStyle: isExSkipped ? 'dashed' : 'solid',
+              }}
             >
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <h3 className="text-sm sm:text-base font-black text-slate-100">{name}</h3>
+                  <h3
+                    className="font-semibold capitalize"
+                    style={{ fontSize: 'var(--text-h3)', color: 'var(--color-text)' }}
+                  >
+                    {name}
+                  </h3>
                   {isExSkipped && (
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-amber-300 border border-amber-500/30">
+                    <span
+                      className="font-semibold px-2 py-0.5 rounded-sm flex items-center gap-1"
+                      style={{
+                        fontSize: 'var(--text-overline)',
+                        border: '1px dashed var(--color-border)',
+                        color: 'var(--color-muted)',
+                      }}
+                    >
                       {exReasonConfig?.icon ?? '⏸️'} Skipped (
                       {exReasonConfig?.label ?? exerciseEntry?.skipReason ?? 'Skipped'})
                     </span>
@@ -819,7 +932,10 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <span className="text-xs text-slate-400 font-semibold">
+                  <span
+                    className="font-semibold tabular-nums"
+                    style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}
+                  >
                     {sets.length} {sets.length === 1 ? 'set' : 'sets'}
                   </span>
 
@@ -828,7 +944,15 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onUnskipExercise(exerciseSlug)}
-                          className="text-xs px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold min-h-[36px]"
+                          className="px-2.5 py-1 rounded-md font-semibold border hover:opacity-80 active:opacity-60 transition-opacity"
+                          style={{
+                            minHeight: '36px',
+                            fontSize: 'var(--text-sm)',
+                            background: 'var(--color-surface-raised)',
+                            borderColor: 'var(--color-border)',
+                            color: 'var(--color-text)',
+                            transitionDuration: 'var(--duration-fast)',
+                          }}
                         >
                           Undo
                         </button>
@@ -843,7 +967,13 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
                               title: name,
                             })
                           }
-                          className="text-xs px-2 py-1 text-slate-400 hover:text-amber-300 min-h-[36px] font-bold"
+                          className="px-2 py-1 font-semibold hover:opacity-80 active:opacity-60 transition-opacity"
+                          style={{
+                            minHeight: '36px',
+                            fontSize: 'var(--text-sm)',
+                            color: 'var(--color-muted)',
+                            transitionDuration: 'var(--duration-fast)',
+                          }}
                         >
                           Skip
                         </button>
@@ -874,7 +1004,12 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
                                   newOrder.map((x) => x._id ?? '').filter(Boolean),
                                 );
                               }}
-                              className="w-5 h-5 flex items-center justify-center rounded bg-slate-800/60 text-slate-500 hover:text-white text-[9px] hover:bg-slate-700"
+                              className="w-5 h-5 flex items-center justify-center rounded text-[9px] hover:opacity-80 transition-opacity"
+                              style={{
+                                background: 'var(--color-surface-raised)',
+                                border: '1px solid var(--color-border)',
+                                color: 'var(--color-muted)',
+                              }}
                             >
                               ↑
                             </button>
@@ -893,7 +1028,12 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
                                   newOrder.map((x) => x._id ?? '').filter(Boolean),
                                 );
                               }}
-                              className="w-5 h-5 flex items-center justify-center rounded bg-slate-800/60 text-slate-500 hover:text-white text-[9px] hover:bg-slate-700"
+                              className="w-5 h-5 flex items-center justify-center rounded text-[9px] hover:opacity-80 transition-opacity"
+                              style={{
+                                background: 'var(--color-surface-raised)',
+                                border: '1px solid var(--color-border)',
+                                color: 'var(--color-muted)',
+                              }}
                             >
                               ↓
                             </button>
@@ -931,7 +1071,13 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onAddSet(exerciseSlug)}
-                      className="w-full py-2.5 rounded-xl border border-dashed border-slate-700/60 text-xs font-bold text-slate-400 hover:text-amber-300 hover:border-amber-500/40 transition-all min-h-[44px] active:scale-[0.98]"
+                      className="w-full py-2.5 rounded-md border border-dashed font-semibold transition-opacity min-h-[44px] active:scale-[0.98]"
+                      style={{
+                        fontSize: 'var(--text-sm)',
+                        borderColor: 'var(--color-border)',
+                        color: 'var(--color-muted)',
+                        transitionDuration: 'var(--duration-fast)',
+                      }}
                     >
                       + Add Set
                     </button>
@@ -950,31 +1096,54 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
                     return (
                       <div
                         key={s._id ?? s.clientId ?? idx}
-                        className={`flex items-center justify-between p-2.5 rounded-xl border transition-colors ${
-                          s.isWarmup
-                            ? 'bg-slate-800/40 border-slate-750 text-slate-400'
-                            : 'bg-slate-800/80 border-slate-700/60 text-slate-200'
-                        }`}
+                        className="flex items-center justify-between p-2.5 rounded-md transition-colors"
+                        style={{
+                          background: 'var(--color-surface-raised)',
+                          border: '1px solid var(--color-border)',
+                          color: 'var(--color-text)',
+                        }}
                       >
                         {/* Set Number & Warmup pill */}
                         <div className="flex items-center gap-2">
-                          <span className="text-xs font-black tabular-nums text-slate-400 min-w-[20px]">
+                          <span
+                            className="font-semibold tabular-nums min-w-[20px]"
+                            style={{
+                              fontFamily: 'var(--font-mono)',
+                              fontSize: 'var(--text-sm)',
+                              color: 'var(--color-muted)',
+                            }}
+                          >
                             #{setNum}
                           </span>
                           {s.isWarmup && (
-                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-400/10 text-amber-300 border border-amber-400/30">
+                            <span
+                              className="font-semibold uppercase tracking-[0.08em] px-1.5 py-0.5 rounded-sm"
+                              style={{
+                                fontSize: 'var(--text-overline)',
+                                border: '1px solid var(--color-border)',
+                                color: 'var(--color-muted)',
+                              }}
+                            >
                               Warm-up
                             </span>
                           )}
                         </div>
 
                         {/* Load, Reps, RIR */}
-                        <div className="flex items-center gap-3 text-xs sm:text-sm font-bold tabular-nums">
+                        <div
+                          className="flex items-center gap-3 font-semibold tabular-nums"
+                          style={{
+                            fontFamily: 'var(--font-mono)',
+                            fontSize: 'var(--text-sm)',
+                          }}
+                        >
                           <span>{loadStr}</span>
-                          <span className="text-slate-500">•</span>
+                          <span style={{ color: 'var(--color-muted)' }}>•</span>
                           <span>{repsStr}</span>
-                          <span className="text-slate-500">•</span>
-                          <span className="text-slate-400 text-xs">{rirStr}</span>
+                          <span style={{ color: 'var(--color-muted)' }}>•</span>
+                          <span style={{ color: 'var(--color-muted)', fontSize: 'var(--text-xs)' }}>
+                            {rirStr}
+                          </span>
                         </div>
                       </div>
                     );

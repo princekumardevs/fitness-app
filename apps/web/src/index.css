@@ -2,33 +2,114 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Ensure dark mode by default & CSS design tokens */
+/* ─── Design tokens (DESIGN.md) ─────────────────────────────────────── */
+/* Fonts – Google Fonts CDN (TODO: self-host WOFF2 subsets for production) */
+@import url('https://fonts.googleapis.com/css2?family=Geist:wght@300;400;600;700&family=JetBrains+Mono:wght@400;600&display=swap');
+
 :root {
-  color-scheme: dark;
-  --bg-base: #0F172A;
-  --bg-surface: #1E293B;
-  --border-subtle: rgba(51, 65, 85, 0.6);
-  --color-gold: #F59E0B;
-  --color-gold-hover: #D97706;
-  --color-success: #10B981;
+  /* Colors – light theme */
+  --color-background: #ffffff;
+  --color-surface: #fafafa;
+  --color-surface-raised: #f2f2f2;
+  --color-border: #e4e4e4;
+  --color-text: #111111;
+  --color-muted: #666666;
+  --color-primary: #111111;
+  --color-on-primary: #ffffff;
+  --color-accent: #444444;
+  --color-on-accent: #ffffff;
+  --color-danger: #b42318;
+  --color-on-danger: #ffffff;
+
+  /* Typography */
+  --font-text: 'Geist', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --text-overline: 0.64rem;
+  --text-sm: 0.8rem;
+  --text-base: 1rem;
+  --text-h3: 1.25rem;
+  --text-h2: 1.563rem;
+  --text-h1: 1.953rem;
+  --text-stat: 3.052rem;
+
+  /* Spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+
+  /* Shape */
+  --radius-sm: 3px;
+  --radius-md: 6px;
+  --radius-lg: 12px;
+  --radius-full: 9999px;
+  --border-width: 1px;
+
+  /* Elevation – flat */
+  --shadow-sm: none;
+  --shadow-md: none;
+  --shadow-lg: none;
+
+  /* Control sizes */
+  --control-height: 48px;
+  --stepper-button: 56px;
+  --tap-min: 44px;
+  --tab-bar-height: 56px;
+
+  /* Motion */
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 320ms;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
+/* Dark theme – follows system preference */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --color-background: #0a0a0a;
+    --color-surface: #161616;
+    --color-surface-raised: #1e1e1e;
+    --color-border: #2c2c2c;
+    --color-text: #f2f2f2;
+    --color-muted: #a0a0a0;
+    --color-primary: #f2f2f2;
+    --color-on-primary: #0a0a0a;
+    --color-accent: #c8c8c8;
+    --color-on-accent: #000000;
+    --color-danger: #f97066;
+    --color-on-danger: #0a0a0a;
+  }
+}
+
+/* Dark theme – explicit override */
+:root[data-theme='dark'] {
+  --color-background: #0a0a0a;
+  --color-surface: #161616;
+  --color-surface-raised: #1e1e1e;
+  --color-border: #2c2c2c;
+  --color-text: #f2f2f2;
+  --color-muted: #a0a0a0;
+  --color-primary: #f2f2f2;
+  --color-on-primary: #0a0a0a;
+  --color-accent: #c8c8c8;
+  --color-on-accent: #000000;
+  --color-danger: #f97066;
+  --color-on-danger: #0a0a0a;
+}
+
+/* ─── Base styles ────────────────────────────────────────────────────── */
 body {
-  background-color: var(--bg-base);
-  color: #F1F5F9;
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
-  font-feature-settings: 'tnum' 1, 'cv02' 1, 'cv03' 1, 'cv04' 1;
+  background-color: var(--color-background);
+  color: var(--color-text);
+  font-family: var(--font-text);
+  font-size: var(--text-base);
+  line-height: 1.5;
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-}
-
-/* Ensure minimum 44px tap targets for mobile usability */
-button,
-[role='button'],
-a {
-  min-height: 44px;
-  min-width: 44px;
 }
 
 /* Mobile inputs at 16px min to prevent iOS auto-zoom on focus */
@@ -38,42 +119,64 @@ textarea {
   font-size: 16px;
 }
 
-/* Tabular figures for all numeric indicators, steppers and timers */
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
-  font-feature-settings: 'tnum' 1;
+/* Minimum 44px tap targets */
+button,
+[role='button'],
+a {
+  min-height: var(--tap-min);
+  min-width: var(--tap-min);
 }
 
-/* Safe area insets for mobile PWA (iPhone notch, dynamic island, home indicator) */
+/* Safe area insets for PWA */
 .pb-safe {
   padding-bottom: env(safe-area-inset-bottom, 16px);
 }
-
 .pt-safe {
   padding-top: env(safe-area-inset-top, 16px);
 }
-
 .bottom-safe {
   bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* Micro-transitions 150ms */
-.transition-fast {
-  transition-property: color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform;
-  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  transition-duration: 150ms;
+/* ─── Shimmer skeleton animation ─────────────────────────────────────── */
+@keyframes shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
 }
 
-/* Respect user's prefers-reduced-motion settings */
+.skeleton-shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--color-surface-raised) 25%,
+    var(--color-border) 50%,
+    var(--color-surface-raised) 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.2s ease-in-out infinite;
+}
+
+/* ─── Focus ring (accessible, 2px accent outline + 2px offset) ───────── */
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* ─── Reduced motion ─────────────────────────────────────────────────── */
 @media (prefers-reduced-motion: reduce) {
   *,
-  ::before,
-  ::after {
+  *::before,
+  *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+  .skeleton-shimmer {
+    animation: none !important;
+    background: var(--color-surface-raised) !important;
+  }
 }
-
-

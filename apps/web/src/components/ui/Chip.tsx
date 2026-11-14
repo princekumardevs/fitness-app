@@ -2,40 +2,42 @@ import React from 'react';
 
 export interface ChipProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   active?: boolean;
-  variant?: 'default' | 'gold' | 'success' | 'warmup';
 }
 
+/**
+ * RIR chip / filter chip.
+ * - Active: primary fill + on-primary text
+ * - Inactive: surface + 1px border + muted text
+ * Height 44px, radius full (9999px), overline label font.
+ */
 export const Chip: React.FC<ChipProps> = ({
   children,
   active = false,
-  variant = 'default',
   className = '',
   ...props
 }) => {
-  const getVariantStyles = () => {
-    if (active) {
-      switch (variant) {
-        case 'gold':
-        case 'default':
-          return 'bg-amber-500 text-slate-950 font-black border-amber-400 shadow-md shadow-amber-500/20';
-        case 'success':
-          return 'bg-emerald-500 text-white font-black border-emerald-400 shadow-md shadow-emerald-500/20';
-        case 'warmup':
-          return 'bg-amber-400 text-slate-950 font-black border-amber-300';
-      }
-    }
+  const base =
+    'min-h-[var(--tap-min)] min-w-[var(--tap-min)] px-4 rounded-full text-overline font-semibold tracking-[0.08em] uppercase ' +
+    'inline-flex items-center justify-center select-none ' +
+    'transition-[transform,opacity] active:scale-[0.98] ' +
+    'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]';
 
-    return 'bg-slate-800/90 text-slate-400 hover:text-slate-100 hover:bg-slate-700/80 border-slate-700/60 font-medium';
-  };
+  const variantStyles = active
+    ? 'bg-[var(--color-primary)] text-[var(--color-on-primary)] border border-[var(--color-primary)]'
+    : 'bg-[var(--color-surface)] text-[var(--color-muted)] border border-[var(--color-border)] hover:opacity-80';
 
   return (
     <button
       type="button"
-      className={`min-h-[44px] min-w-[44px] px-3.5 py-2 rounded-xl text-xs sm:text-sm border transition-all duration-150 inline-flex items-center justify-center select-none active:scale-95 ${getVariantStyles()} ${className}`}
+      className={[base, variantStyles, className].filter(Boolean).join(' ')}
+      style={{
+        transitionDuration: 'var(--duration-fast)',
+        transitionTimingFunction: 'var(--ease)',
+      }}
+      aria-pressed={active}
       {...props}
     >
       {children}
     </button>
   );
 };
-

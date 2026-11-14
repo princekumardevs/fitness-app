@@ -1,37 +1,76 @@
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
-  darkMode: 'class',
+  // Dark mode: handled by prefers-color-scheme + data-theme in CSS (DESIGN.md)
+  darkMode: ['selector', '[data-theme="dark"]'],
   theme: {
     extend: {
       colors: {
-        slate: {
-          850: '#172033',
-          900: '#0F172A',
-          950: '#080D1A',
-        },
-        gold: {
-          400: '#FBBF24',
-          500: '#F59E0B',
-          600: '#D97706',
-          glow: 'rgba(245, 158, 11, 0.25)',
-        },
+        // DESIGN.md tokens — always reference via CSS var so dark-mode flips automatically
+        background: 'var(--color-background)',
+        surface: 'var(--color-surface)',
+        'surface-raised': 'var(--color-surface-raised)',
+        border: 'var(--color-border)',
+        text: 'var(--color-text)',
+        muted: 'var(--color-muted)',
+        primary: 'var(--color-primary)',
+        'on-primary': 'var(--color-on-primary)',
+        accent: 'var(--color-accent)',
+        'on-accent': 'var(--color-on-accent)',
+        danger: 'var(--color-danger)',
+        'on-danger': 'var(--color-on-danger)',
       },
       fontFamily: {
-        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
-        mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+        // text → Geist (body), mono → JetBrains Mono (data/numbers)
+        sans: ['Geist', 'system-ui', 'sans-serif'],
+        mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+      },
+      fontSize: {
+        overline: ['0.64rem', { lineHeight: '1.4', letterSpacing: '0.08em' }],
+        sm: ['0.8rem', { lineHeight: '1.5' }],
+        base: ['1rem', { lineHeight: '1.5' }],
+        h3: ['1.25rem', { lineHeight: '1.3' }],
+        h2: ['1.563rem', { lineHeight: '1.25' }],
+        h1: ['1.953rem', { lineHeight: '1.2', letterSpacing: '-0.01em' }],
+        stat: ['3.052rem', { lineHeight: '1.1', letterSpacing: '-0.02em' }],
       },
       borderRadius: {
-        '2xl': '16px',
-        '3xl': '20px',
+        sm: '3px',
+        md: '6px',
+        lg: '12px',
+        full: '9999px',
+      },
+      height: {
+        control: '48px',
+        stepper: '56px',
+        'tap-min': '44px',
+        'tab-bar': '56px',
+      },
+      minHeight: {
+        control: '48px',
+        stepper: '56px',
+        'tap-min': '44px',
+      },
+      minWidth: {
+        'tap-min': '44px',
+        stepper: '56px',
       },
       transitionDuration: {
-        DEFAULT: '150ms',
-        short: '150ms',
+        fast: '120ms',
+        base: '200ms',
+        slow: '320ms',
+      },
+      transitionTimingFunction: {
+        design: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+      },
+      boxShadow: {
+        // Flat — DESIGN.md
+        sm: 'none',
+        md: 'none',
+        lg: 'none',
+        DEFAULT: 'none',
       },
     },
   },
   plugins: [],
 };
-
-

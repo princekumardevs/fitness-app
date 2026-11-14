@@ -8,6 +8,16 @@ export interface TabBarProps {
   hasActiveSession?: boolean;
 }
 
+/**
+ * Tab bar — DESIGN.md spec:
+ * - 56px height + safe-area inset at bottom
+ * - surface background + 1px top border
+ * - Active tab: primary pill (rounded-full) with on-primary icon + label
+ * - Inactive tabs: muted icon + overline label
+ * - Five tabs: Today, Workout, History, Progress, Weight, More
+ * - Icons: Lucide-style inline SVG, 24px, 1.5px stroke
+ * - Labels: overline (0.64rem, tracking 0.08em, uppercase)
+ */
 export const TabBar: React.FC<TabBarProps> = ({
   activeTab,
   onSelectTab,
@@ -16,25 +26,28 @@ export const TabBar: React.FC<TabBarProps> = ({
   const tabs: Array<{
     key: TabKey;
     label: string;
-    icon: (isActive: boolean) => React.ReactNode;
     badge?: boolean;
+    icon: React.ReactNode;
   }> = [
     {
       key: 'today',
       label: 'Today',
-      icon: (active) => (
+      icon: (
         <svg
-          className={`w-5 h-5 transition-transform duration-150 ${active ? 'scale-110 text-amber-400' : 'text-slate-400'}`}
+          width="24"
+          height="24"
+          viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          viewBox="0 0 24 24"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
         >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={active ? 2.5 : 2}
-            d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
-          />
+          <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+          <line x1="16" y1="2" x2="16" y2="6" />
+          <line x1="8" y1="2" x2="8" y2="6" />
+          <line x1="3" y1="10" x2="21" y2="10" />
         </svg>
       ),
     },
@@ -42,95 +55,99 @@ export const TabBar: React.FC<TabBarProps> = ({
       key: 'training',
       label: 'Workout',
       badge: hasActiveSession,
-      icon: (active) => (
+      icon: (
         <svg
-          className={`w-5 h-5 transition-transform duration-150 ${active ? 'scale-110 text-amber-400' : 'text-slate-400'}`}
+          width="24"
+          height="24"
+          viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          viewBox="0 0 24 24"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
         >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={active ? 2.5 : 2}
-            d="M3 6h3m12 0h3M3 18h3m12 0h3M7 4v16m10-16v16M6 9h12M6 15h12"
-          />
+          <path d="M6 4v16M18 4v16M3 8h3m12 0h3M3 16h3m12 0h3M6 8h12M6 16h12" />
         </svg>
       ),
     },
     {
       key: 'history',
       label: 'History',
-      icon: (active) => (
+      icon: (
         <svg
-          className={`w-5 h-5 transition-transform duration-150 ${active ? 'scale-110 text-amber-400' : 'text-slate-400'}`}
+          width="24"
+          height="24"
+          viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          viewBox="0 0 24 24"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
         >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={active ? 2.5 : 2}
-            d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
-          />
+          <circle cx="12" cy="12" r="10" />
+          <polyline points="12 6 12 12 16 14" />
         </svg>
       ),
     },
     {
       key: 'progress',
       label: 'Progress',
-      icon: (active) => (
+      icon: (
         <svg
-          className={`w-5 h-5 transition-transform duration-150 ${active ? 'scale-110 text-amber-400' : 'text-slate-400'}`}
+          width="24"
+          height="24"
+          viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          viewBox="0 0 24 24"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
         >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={active ? 2.5 : 2}
-            d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"
-          />
+          <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
         </svg>
       ),
     },
     {
       key: 'daily',
       label: 'Weight',
-      icon: (active) => (
+      icon: (
         <svg
-          className={`w-5 h-5 transition-transform duration-150 ${active ? 'scale-110 text-amber-400' : 'text-slate-400'}`}
+          width="24"
+          height="24"
+          viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          viewBox="0 0 24 24"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
         >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={active ? 2.5 : 2}
-            d="M3 6l3 1m0 0l-3 9a5.002 5.002 0 006.001 0M6 7l3 9M6 7l6-2m6 2l3-1m-3 1l-3 9a5.002 5.002 0 006.001 0M18 7l3 9m-3-9l-6-2m0-2v2m0 16V5m0 16H9m3 0h3"
-          />
+          <circle cx="12" cy="12" r="3" />
+          <path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83" />
         </svg>
       ),
     },
     {
       key: 'more',
       label: 'More',
-      icon: (active) => (
+      icon: (
         <svg
-          className={`w-5 h-5 transition-transform duration-150 ${active ? 'scale-110 text-amber-400' : 'text-slate-400'}`}
+          width="24"
+          height="24"
+          viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          viewBox="0 0 24 24"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
         >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={active ? 2.5 : 2}
-            d="M4 6h16M4 12h16M4 18h16"
-          />
+          <line x1="3" y1="6" x2="21" y2="6" />
+          <line x1="3" y1="12" x2="21" y2="12" />
+          <line x1="3" y1="18" x2="21" y2="18" />
         </svg>
       ),
     },
@@ -138,10 +155,18 @@ export const TabBar: React.FC<TabBarProps> = ({
 
   return (
     <nav
-      aria-label="Bottom Navigation"
-      className="fixed bottom-0 inset-x-0 z-30 bg-slate-900/95 backdrop-blur-md border-t border-slate-800/80 pb-safe shadow-2xl"
+      aria-label="Main navigation"
+      className="fixed bottom-0 inset-x-0 z-30 pb-safe"
+      style={{
+        background: 'var(--color-surface)',
+        borderTop: '1px solid var(--color-border)',
+        height: 'calc(var(--tab-bar-height) + env(safe-area-inset-bottom, 0px))',
+      }}
     >
-      <div className="max-w-md md:max-w-xl mx-auto flex items-center justify-around px-2 py-1">
+      <div
+        className="max-w-md md:max-w-xl mx-auto flex items-center justify-around px-2"
+        style={{ height: 'var(--tab-bar-height)' }}
+      >
         {tabs.map((tab) => {
           const isActive = activeTab === tab.key;
           return (
@@ -149,19 +174,54 @@ export const TabBar: React.FC<TabBarProps> = ({
               key={tab.key}
               type="button"
               aria-label={tab.label}
+              aria-current={isActive ? 'page' : undefined}
               onClick={() => onSelectTab(tab.key)}
-              className={`flex-1 flex flex-col items-center justify-center min-h-[48px] py-1.5 px-1 rounded-xl transition-colors duration-150 relative ${
-                isActive ? 'text-amber-400' : 'text-slate-400 hover:text-slate-200'
-              }`}
+              className="relative flex-1 flex flex-col items-center justify-center gap-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] rounded-full"
+              style={{
+                minHeight: 'var(--tap-min)',
+                transitionDuration: 'var(--duration-base)',
+                transitionTimingFunction: 'var(--ease)',
+                transitionProperty: 'opacity',
+              }}
             >
-              {tab.badge && (
-                <span className="absolute top-1.5 right-1/4 w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
+              {/* Active pill */}
+              {isActive && (
+                <span
+                  className="absolute inset-x-1 inset-y-0.5 rounded-full"
+                  style={{ background: 'var(--color-primary)' }}
+                  aria-hidden="true"
+                />
               )}
-              {tab.icon(isActive)}
+
+              {/* Badge dot for active session */}
+              {tab.badge && !isActive && (
+                <span
+                  className="absolute top-1 right-[22%] w-2 h-2 rounded-full"
+                  style={{ background: 'var(--color-primary)' }}
+                  aria-label="Active session"
+                />
+              )}
+
+              {/* Icon */}
               <span
-                className={`text-[10px] mt-1 font-semibold tracking-tight transition-colors duration-150 ${
-                  isActive ? 'text-amber-400 font-bold' : 'text-slate-400'
-                }`}
+                className="relative z-10 flex items-center justify-center transition-[color]"
+                style={{
+                  color: isActive ? 'var(--color-on-primary)' : 'var(--color-muted)',
+                  transitionDuration: 'var(--duration-base)',
+                }}
+                aria-hidden="true"
+              >
+                {tab.icon}
+              </span>
+
+              {/* Overline label */}
+              <span
+                className="relative z-10 font-semibold tracking-[0.08em] uppercase leading-none"
+                style={{
+                  fontSize: 'var(--text-overline)',
+                  color: isActive ? 'var(--color-on-primary)' : 'var(--color-muted)',
+                  transitionDuration: 'var(--duration-base)',
+                }}
               >
                 {tab.label}
               </span>

@@ -30,6 +30,15 @@ interface TodayViewProps {
   painWarnings?: PainWarning[];
 }
 
+/**
+ * Today view — DESIGN.md spec:
+ * - Greeting-free
+ * - Today's plan day as h1 / screen title
+ * - One-line summary (exercises and sets)
+ * - Primary "Start workout" button
+ * - Compact cards for readiness and recovery
+ * - Strict monochrome with danger only for errors / pain alerts
+ */
 export const TodayView: React.FC<TodayViewProps> = ({
   dateStr,
   planDays,
@@ -70,25 +79,56 @@ export const TodayView: React.FC<TodayViewProps> = ({
       {/* Date & Title Header */}
       <header className="flex flex-col gap-1">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-bold tracking-wider text-amber-400/90 uppercase font-mono">
+          <span
+            className="font-semibold tracking-[0.08em] uppercase"
+            style={{
+              fontSize: 'var(--text-overline)',
+              color: 'var(--color-muted)',
+              fontFamily: 'var(--font-mono)',
+            }}
+          >
             {formatDisplayDate(dateStr)}
           </span>
           <div className="flex items-center gap-2">
             {isSkipped && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-800 border border-slate-600 text-slate-300">
+              <span
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold"
+                style={{
+                  background: 'var(--color-surface-raised)',
+                  border: '1px dashed var(--color-border)',
+                  color: 'var(--color-muted)',
+                }}
+              >
                 <span>⏸️</span>
                 <span>Skipped</span>
               </span>
             )}
             {activeSessionId && !isSkipped && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/10 border border-amber-500/30 text-amber-300">
-                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+              <span
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold"
+                style={{
+                  background: 'var(--color-surface-raised)',
+                  border: '1px solid var(--color-border)',
+                  color: 'var(--color-text)',
+                }}
+              >
+                <span
+                  className="w-1.5 h-1.5 rounded-full"
+                  style={{ background: 'var(--color-primary)' }}
+                />
                 In Progress
               </span>
             )}
           </div>
         </div>
-        <h1 className="text-2xl md:text-3xl font-black text-slate-100 tracking-tight">
+        <h1
+          className="font-bold tracking-tight"
+          style={{
+            fontSize: 'var(--text-h1)',
+            lineHeight: 1.2,
+            color: 'var(--color-text)',
+          }}
+        >
           Today&apos;s Training
         </h1>
       </header>
@@ -97,27 +137,40 @@ export const TodayView: React.FC<TodayViewProps> = ({
       {painWarnings.length > 0 && (
         <div
           role="alert"
-          className="flex flex-col gap-2 p-4 rounded-2xl bg-rose-950/40 border border-rose-500/50 text-rose-200 shadow-lg shadow-rose-950/20"
+          className="flex flex-col gap-2 p-4 rounded-lg"
+          style={{
+            background: 'var(--color-surface)',
+            border: '1px solid var(--color-danger)',
+            color: 'var(--color-danger)',
+          }}
         >
-          <div className="flex items-center gap-2 font-black text-sm text-rose-300">
+          <div className="flex items-center gap-2 font-semibold text-sm">
             <span>⚠️</span>
             <span>Recurring Pain Warning</span>
           </div>
           {painWarnings.map((warning, i) => (
-            <p key={i} className="text-xs leading-relaxed text-rose-200/90">
+            <p
+              key={i}
+              className="leading-relaxed"
+              style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
+            >
               {warning.warning}
             </p>
           ))}
         </div>
       )}
 
-      {/* Daily Readiness (Batch D) */}
+      {/* Daily Readiness */}
       <ReadinessCard readiness={readiness} />
 
       {/* Day Selector (D1–D7) */}
       <nav
         aria-label="Plan day selector"
-        className="flex items-center justify-between gap-1 bg-slate-900/90 p-1.5 rounded-2xl border border-slate-800 shadow-inner"
+        className="flex items-center justify-between gap-1 p-1 rounded-md"
+        style={{
+          background: 'var(--color-surface-raised)',
+          border: '1px solid var(--color-border)',
+        }}
       >
         {ALL_PLAN_KEYS.map((key) => {
           const isSelected = key === selectedKey;
@@ -127,11 +180,15 @@ export const TodayView: React.FC<TodayViewProps> = ({
               type="button"
               onClick={() => onSelectKey(key)}
               aria-pressed={isSelected}
-              className={`flex-1 min-h-[44px] py-2 px-1 text-xs font-bold rounded-xl transition-all duration-150 flex items-center justify-center select-none ${
-                isSelected
-                  ? 'bg-amber-500 text-slate-950 font-black shadow-md shadow-amber-500/20 scale-[1.02]'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 active:scale-95'
-              }`}
+              className="flex-1 font-semibold rounded-md transition-[transform,opacity] flex items-center justify-center select-none active:scale-98"
+              style={{
+                minHeight: 'var(--tap-min)',
+                fontSize: 'var(--text-sm)',
+                fontFamily: 'var(--font-mono)',
+                background: isSelected ? 'var(--color-primary)' : 'transparent',
+                color: isSelected ? 'var(--color-on-primary)' : 'var(--color-muted)',
+                transitionDuration: 'var(--duration-fast)',
+              }}
             >
               {key}
             </button>
@@ -141,23 +198,55 @@ export const TodayView: React.FC<TodayViewProps> = ({
 
       {/* Skipped State Banner */}
       {isSkipped ? (
-        <Card className="p-6 sm:p-7 flex flex-col items-center text-center gap-5 border-slate-700/80 bg-slate-900/80">
-          <div className="w-16 h-16 rounded-2xl bg-slate-800 border border-slate-700 flex items-center justify-center text-3xl shadow-inner">
+        <Card
+          className="p-6 sm:p-7 flex flex-col items-center text-center gap-4"
+          style={{
+            borderStyle: 'dashed',
+            borderColor: 'var(--color-border)',
+          }}
+        >
+          <div
+            className="w-14 h-14 rounded-md flex items-center justify-center text-2xl"
+            style={{
+              background: 'var(--color-surface-raised)',
+              border: '1px solid var(--color-border)',
+            }}
+          >
             {reasonConfig?.icon ?? '⏸️'}
           </div>
-          <div className="flex flex-col gap-1.5 max-w-sm">
-            <span className="text-xs font-black text-amber-400 uppercase tracking-widest font-mono">
+          <div className="flex flex-col gap-1 max-w-sm">
+            <span
+              className="font-semibold uppercase tracking-[0.08em]"
+              style={{
+                fontSize: 'var(--text-overline)',
+                color: 'var(--color-muted)',
+              }}
+            >
               Workout Skipped
             </span>
-            <h2 className="text-xl font-black text-slate-100">
+            <h2
+              className="font-semibold"
+              style={{ fontSize: 'var(--text-h2)', color: 'var(--color-text)' }}
+            >
               {reasonConfig?.label ?? 'Day Skipped'}
             </h2>
             {skipNote && (
-              <p className="text-xs text-slate-300 italic bg-slate-850 px-3 py-1.5 rounded-xl border border-slate-750">
+              <p
+                className="italic px-3 py-1.5 rounded-md mt-1"
+                style={{
+                  fontSize: 'var(--text-sm)',
+                  color: 'var(--color-muted)',
+                  background: 'var(--color-surface-raised)',
+                  border: '1px solid var(--color-border)',
+                }}
+              >
                 &ldquo;{skipNote}&rdquo;
               </p>
             )}
-            <p className="text-xs text-slate-400 leading-relaxed mt-1">
+            <p
+              className="leading-relaxed mt-1"
+              style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}
+            >
               Excused skips keep your streak intact. Take your recovery seriously and come back
               refreshed.
             </p>
@@ -165,12 +254,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
 
           <div className="flex flex-col sm:flex-row items-center gap-2.5 w-full max-w-sm mt-1">
             {onUndoSkipDay && (
-              <Button
-                variant="ghost"
-                size="md"
-                onClick={onUndoSkipDay}
-                className="w-full min-h-[44px] border border-slate-700 text-slate-200 hover:bg-slate-800"
-              >
+              <Button variant="secondary" size="md" onClick={onUndoSkipDay} className="w-full">
                 <span>Undo Skip</span>
               </Button>
             )}
@@ -178,7 +262,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
               variant="primary"
               size="md"
               onClick={() => onStartSession(currentPlan.key)}
-              className="w-full min-h-[44px]"
+              className="w-full"
             >
               <span>Train Anyway</span>
               <span aria-hidden="true">→</span>
@@ -186,13 +270,27 @@ export const TodayView: React.FC<TodayViewProps> = ({
           </div>
         </Card>
       ) : isRest ? (
-        <Card className="p-8 flex flex-col items-center text-center gap-5 border-slate-800/80 bg-slate-900/60">
-          <div className="w-20 h-20 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-3xl shadow-inner">
+        <Card className="p-8 flex flex-col items-center text-center gap-4">
+          <div
+            className="w-16 h-16 rounded-md flex items-center justify-center text-3xl"
+            style={{
+              background: 'var(--color-surface-raised)',
+              border: '1px solid var(--color-border)',
+            }}
+          >
             🛌
           </div>
-          <div className="flex flex-col gap-1.5 max-w-sm">
-            <h2 className="text-xl font-black text-slate-100">Rest &amp; Recover</h2>
-            <p className="text-sm text-slate-400 leading-relaxed">
+          <div className="flex flex-col gap-1 max-w-sm">
+            <h2
+              className="font-semibold"
+              style={{ fontSize: 'var(--text-h2)', color: 'var(--color-text)' }}
+            >
+              Rest &amp; Recover
+            </h2>
+            <p
+              className="leading-relaxed"
+              style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}
+            >
               Muscles grow during recovery. Hit your protein target, stay hydrated, and get quality
               sleep tonight.
             </p>
@@ -209,61 +307,126 @@ export const TodayView: React.FC<TodayViewProps> = ({
             <button
               type="button"
               onClick={() => setShowSkipSheet(true)}
-              className="min-h-[44px] text-xs font-bold text-slate-400 hover:text-slate-200 underline"
+              className="font-semibold hover:opacity-70 transition-opacity"
+              style={{
+                minHeight: 'var(--tap-min)',
+                fontSize: 'var(--text-sm)',
+                color: 'var(--color-muted)',
+                transitionDuration: 'var(--duration-fast)',
+              }}
             >
               Mark Rest Day as Skipped
             </button>
           )}
 
-          <p className="text-xs text-slate-500">
+          <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}>
             Need to catch up? Tap any day above (D1–D6) to train today.
           </p>
         </Card>
       ) : (
-        <Card className="p-5 md:p-6 flex flex-col gap-5 border-slate-800/80 bg-slate-900/60">
+        <Card className="p-5 md:p-6 flex flex-col gap-5">
           {/* Card Title & Exercises Counter */}
-          <div className="flex items-center justify-between pb-4 border-b border-slate-800/80">
+          <div
+            className="flex items-center justify-between pb-3"
+            style={{ borderBottom: '1px solid var(--color-border)' }}
+          >
             <div className="flex flex-col">
-              <span className="text-xs font-black text-amber-400 uppercase tracking-widest font-mono">
+              <span
+                className="font-semibold tracking-[0.08em] uppercase"
+                style={{
+                  fontSize: 'var(--text-overline)',
+                  color: 'var(--color-muted)',
+                  fontFamily: 'var(--font-mono)',
+                }}
+              >
                 {currentPlan.key}
               </span>
-              <h2 className="text-xl md:text-2xl font-black text-slate-100 tracking-tight">
+              <h2
+                className="font-semibold tracking-tight"
+                style={{
+                  fontSize: 'var(--text-h2)',
+                  color: 'var(--color-text)',
+                }}
+              >
                 {currentPlan.name}
               </h2>
             </div>
-            <span className="text-xs px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700/60 text-slate-300 font-semibold font-mono tabular-nums">
-              <span className="tabular-nums">{currentPlan.items.length}</span> exercises
+            <span
+              className="px-2.5 py-1 rounded-sm font-semibold tabular-nums"
+              style={{
+                fontFamily: 'var(--font-mono)',
+                fontSize: 'var(--text-sm)',
+                background: 'var(--color-surface-raised)',
+                border: '1px solid var(--color-border)',
+                color: 'var(--color-muted)',
+              }}
+            >
+              <span>{currentPlan.items.length}</span> exercises
             </span>
           </div>
 
           {/* Exercise items list preview */}
-          <div className="flex flex-col gap-2.5">
+          <div className="flex flex-col gap-2">
             {currentPlan.items.map((item, idx) => (
               <div
                 key={`${item.exercise}-${idx}`}
-                className="flex items-center justify-between py-3 px-3.5 rounded-xl bg-slate-950/50 border border-slate-800/80 transition-colors hover:border-slate-700/80"
+                className="flex items-center justify-between py-2.5 px-3 rounded-md"
+                style={{
+                  background: 'var(--color-surface-raised)',
+                  border: '1px solid var(--color-border)',
+                }}
               >
-                <div className="flex flex-col gap-0.5">
+                <div className="flex flex-col gap-0.5 min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className="w-5 h-5 rounded-md bg-slate-800 border border-slate-700/70 text-[10px] font-mono font-bold text-slate-400 flex items-center justify-center tabular-nums">
+                    <span
+                      className="w-5 h-5 rounded-sm flex items-center justify-center font-bold tabular-nums shrink-0"
+                      style={{
+                        background: 'var(--color-surface)',
+                        border: '1px solid var(--color-border)',
+                        fontSize: 'var(--text-overline)',
+                        color: 'var(--color-muted)',
+                        fontFamily: 'var(--font-mono)',
+                      }}
+                    >
                       {idx + 1}
                     </span>
-                    <span className="text-sm font-bold text-slate-200 capitalize">
+                    <span
+                      className="font-semibold capitalize truncate"
+                      style={{
+                        fontSize: 'var(--text-sm)',
+                        color: 'var(--color-text)',
+                      }}
+                    >
                       {item.exercise.replace(/-/g, ' ')}
                     </span>
                   </div>
                   {item.notes && (
-                    <span className="text-[11px] text-slate-400 pl-7">{item.notes}</span>
+                    <span
+                      className="pl-7 truncate"
+                      style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}
+                    >
+                      {item.notes}
+                    </span>
                   )}
                 </div>
 
-                <div className="flex flex-col items-end gap-0.5 font-mono">
-                  <span className="text-xs font-bold text-slate-300 tabular-nums">
-                    {item.sets} <span className="text-slate-500 font-normal">×</span> {item.repMin}–
-                    {item.repMax}
+                <div
+                  className="flex flex-col items-end gap-0.5 shrink-0"
+                  style={{ fontFamily: 'var(--font-mono)' }}
+                >
+                  <span
+                    className="font-semibold tabular-nums"
+                    style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
+                  >
+                    {item.sets}{' '}
+                    <span style={{ color: 'var(--color-muted)', fontWeight: 400 }}>×</span>{' '}
+                    {item.repMin}–{item.repMax}
                   </span>
                   {item.restSec && (
-                    <span className="text-[10px] text-slate-500 tabular-nums">
+                    <span
+                      className="tabular-nums"
+                      style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)' }}
+                    >
                       {item.restSec}s rest
                     </span>
                   )}
@@ -273,12 +436,12 @@ export const TodayView: React.FC<TodayViewProps> = ({
           </div>
 
           {/* Action Buttons: Start/Resume Workout & Skip Today */}
-          <div className="flex flex-col gap-2.5 mt-2">
+          <div className="flex flex-col gap-2 mt-1">
             <Button
               variant="primary"
               size="lg"
               onClick={() => onStartSession(currentPlan.key)}
-              className="w-full font-black text-base shadow-lg shadow-amber-500/20"
+              className="w-full"
             >
               <span>{activeSessionId ? 'Resume Workout' : 'Start Workout'}</span>
               <span aria-hidden="true">→</span>
@@ -286,10 +449,10 @@ export const TodayView: React.FC<TodayViewProps> = ({
 
             {onSkipDay && (
               <Button
-                variant="ghost"
+                variant="secondary"
                 size="md"
                 onClick={() => setShowSkipSheet(true)}
-                className="w-full min-h-[44px] text-xs font-bold text-slate-400 hover:text-slate-200 border border-slate-800 hover:border-slate-700"
+                className="w-full"
               >
                 <span>Skip Today</span>
               </Button>

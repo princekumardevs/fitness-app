@@ -10,12 +10,23 @@ export const ReadinessCard: React.FC<ReadinessCardProps> = ({ readiness }) => {
 
   if (!readiness) {
     return (
-      <div className="flex flex-col gap-2 p-4 rounded-2xl bg-slate-900/60 border border-slate-800/80 text-center">
-        <div className="flex items-center justify-center gap-2 text-slate-400">
+      <div
+        className="flex flex-col gap-2 p-4 rounded-lg text-center"
+        style={{
+          background: 'var(--color-surface)',
+          border: '1px solid var(--color-border)',
+        }}
+      >
+        <div
+          className="flex items-center justify-center gap-2"
+          style={{ color: 'var(--color-muted)' }}
+        >
           <span className="text-xl">⚡</span>
-          <span className="text-xs font-bold">No recovery data yet</span>
+          <span className="font-semibold" style={{ fontSize: 'var(--text-sm)' }}>
+            No recovery data yet
+          </span>
         </div>
-        <p className="text-[11px] text-slate-500">
+        <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}>
           Log last night&apos;s sleep or finish a training session with fatigue rating to calculate
           your daily readiness.
         </p>
@@ -26,48 +37,85 @@ export const ReadinessCard: React.FC<ReadinessCardProps> = ({ readiness }) => {
   const isOptimal = readiness.rating === 'optimal';
   const isModerate = readiness.rating === 'moderate';
 
-  const badgeBg = isOptimal
-    ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
-    : isModerate
-      ? 'bg-amber-500/15 border-amber-500/30 text-amber-300'
-      : 'bg-rose-500/15 border-rose-500/30 text-rose-300';
-
-  const scoreColor = isOptimal
-    ? 'text-emerald-400'
-    : isModerate
-      ? 'text-amber-400'
-      : 'text-rose-400';
-
   return (
-    <div className="flex flex-col gap-3 p-4 rounded-2xl bg-slate-900/80 border border-slate-800 shadow-sm">
+    <div
+      className="flex flex-col gap-3 p-4 rounded-lg"
+      style={{
+        background: 'var(--color-surface)',
+        border: '1px solid var(--color-border)',
+      }}
+    >
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <span className="text-lg">⚡</span>
+          <span className="text-base" aria-hidden="true">
+            ⚡
+          </span>
           <div className="flex flex-col">
-            <span className="text-[10px] font-black uppercase tracking-wider text-amber-400/90 font-mono">
+            <span
+              className="font-semibold uppercase tracking-[0.08em]"
+              style={{
+                fontSize: 'var(--text-overline)',
+                color: 'var(--color-muted)',
+                fontFamily: 'var(--font-mono)',
+              }}
+            >
               Recovery &amp; Potentiation
             </span>
-            <h2 className="text-sm font-bold text-slate-100">Daily Training Readiness</h2>
+            <h2
+              className="font-semibold"
+              style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
+            >
+              Daily Training Readiness
+            </h2>
           </div>
         </div>
 
+        {/* Rating Badge */}
         <span
-          className={`text-[10px] font-black px-2.5 py-1 rounded-full border uppercase tracking-wider ${badgeBg}`}
+          className="font-semibold uppercase tracking-[0.08em] px-2 py-0.5 rounded-sm"
+          style={{
+            fontSize: 'var(--text-overline)',
+            background: isOptimal ? 'var(--color-primary)' : 'var(--color-surface-raised)',
+            color: isOptimal ? 'var(--color-on-primary)' : 'var(--color-text)',
+            border: '1px solid var(--color-border)',
+          }}
         >
           {readiness.rating} {isOptimal ? '🎯' : isModerate ? '⚡' : '⚠️'}
         </span>
       </div>
 
       {/* Main Score Display */}
-      <div className="flex items-baseline justify-between py-1 border-b border-slate-800/80">
+      <div
+        className="flex items-baseline justify-between py-1"
+        style={{ borderBottom: '1px solid var(--color-border)' }}
+      >
         <div className="flex items-baseline gap-1.5">
-          <span className={`text-3xl font-black font-mono tabular-nums ${scoreColor}`}>
+          <span
+            className="font-light tabular-nums leading-none"
+            style={{
+              fontFamily: 'var(--font-mono)',
+              fontSize: 'var(--text-stat)',
+              color: 'var(--color-text)',
+            }}
+          >
             {readiness.score}
           </span>
-          <span className="text-xs text-slate-500 font-bold font-mono">/ 100</span>
+          <span
+            className="font-semibold"
+            style={{
+              fontFamily: 'var(--font-mono)',
+              fontSize: 'var(--text-sm)',
+              color: 'var(--color-muted)',
+            }}
+          >
+            / 100
+          </span>
         </div>
-        <p className="text-xs text-slate-300 max-w-[280px] text-right font-medium leading-snug">
+        <p
+          className="text-right leading-snug max-w-[280px]"
+          style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}
+        >
           {readiness.summary}
         </p>
       </div>
@@ -77,15 +125,38 @@ export const ReadinessCard: React.FC<ReadinessCardProps> = ({ readiness }) => {
         {readiness.components.map((comp) => (
           <div
             key={comp.name}
-            className="flex flex-col items-center p-2 rounded-xl bg-slate-950/60 border border-slate-800/60 text-center gap-0.5"
+            className="flex flex-col items-center p-2 rounded-md text-center gap-0.5"
+            style={{
+              background: 'var(--color-surface-raised)',
+              border: '1px solid var(--color-border)',
+            }}
           >
-            <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+            <span
+              className="font-semibold uppercase tracking-[0.08em]"
+              style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)' }}
+            >
               {comp.name}
             </span>
-            <span className="text-xs font-bold text-slate-100 font-mono tabular-nums">
+            <span
+              className="font-semibold tabular-nums"
+              style={{
+                fontFamily: 'var(--font-mono)',
+                fontSize: 'var(--text-sm)',
+                color: 'var(--color-text)',
+              }}
+            >
               {comp.rawValue}
             </span>
-            <span className="text-[10px] font-bold text-amber-400/80 font-mono">{comp.score}%</span>
+            <span
+              className="font-semibold tabular-nums"
+              style={{
+                fontFamily: 'var(--font-mono)',
+                fontSize: 'var(--text-overline)',
+                color: 'var(--color-muted)',
+              }}
+            >
+              {comp.score}%
+            </span>
           </div>
         ))}
       </div>
@@ -96,21 +167,44 @@ export const ReadinessCard: React.FC<ReadinessCardProps> = ({ readiness }) => {
           type="button"
           onClick={() => setShowFormula((prev) => !prev)}
           aria-label="How readiness is calculated"
-          className="text-[11px] font-semibold text-amber-400/80 hover:text-amber-300 transition-colors flex items-center gap-1"
+          className="font-semibold hover:opacity-70 transition-opacity flex items-center gap-1"
+          style={{
+            fontSize: 'var(--text-sm)',
+            color: 'var(--color-muted)',
+            transitionDuration: 'var(--duration-fast)',
+          }}
         >
           <span>{showFormula ? '▾ Hide formula' : '▸ How readiness is calculated?'}</span>
         </button>
 
         {showFormula && (
-          <div className="mt-2 p-3 rounded-xl bg-slate-950/80 border border-slate-800 text-[11px] text-slate-400 leading-relaxed flex flex-col gap-1.5 font-mono">
+          <div
+            className="mt-2 p-3 rounded-md leading-relaxed flex flex-col gap-1.5"
+            style={{
+              fontFamily: 'var(--font-mono)',
+              fontSize: 'var(--text-sm)',
+              background: 'var(--color-surface-raised)',
+              border: '1px solid var(--color-border)',
+              color: 'var(--color-muted)',
+            }}
+          >
             <div>
-              <span className="text-slate-200 font-bold">Formula:</span> {readiness.formula}
+              <span className="font-semibold" style={{ color: 'var(--color-text)' }}>
+                Formula:
+              </span>{' '}
+              {readiness.formula}
             </div>
-            <div className="text-[10px] text-slate-500 border-t border-slate-900 pt-1 flex flex-col gap-0.5">
+            <div
+              className="pt-1 flex flex-col gap-0.5"
+              style={{
+                borderTop: '1px solid var(--color-border)',
+                fontSize: 'var(--text-overline)',
+              }}
+            >
               {readiness.components.map((c) => (
                 <div key={c.name}>
                   •{' '}
-                  <span className="text-slate-300">
+                  <span style={{ color: 'var(--color-text)' }}>
                     {c.name} ({Math.round(c.weight * 100)}%):
                   </span>{' '}
                   {c.formula}

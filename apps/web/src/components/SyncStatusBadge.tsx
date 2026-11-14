@@ -58,11 +58,14 @@ export const SyncStatusBadge: React.FC = () => {
 
   if (!state.isOnline) {
     return (
-      <div className="flex items-center gap-1.5 text-xs">
-        <span className="inline-block h-2 w-2 rounded-full bg-yellow-400" aria-hidden="true" />
-        <span className="text-yellow-300 font-medium">Offline</span>
+      <div className="flex items-center gap-1.5 text-xs font-mono" aria-live="polite">
+        <span
+          className="inline-block h-2 w-2 rounded-full border border-muted"
+          aria-hidden="true"
+        />
+        <span className="text-muted font-medium">Offline</span>
         {state.pendingCount > 0 && (
-          <span className="rounded-full bg-yellow-400/20 px-1.5 py-0.5 text-yellow-300 font-semibold">
+          <span className="rounded-full bg-surface-raised border border-border px-1.5 py-0.5 text-muted font-semibold tabular-nums">
             {state.pendingCount}
           </span>
         )}
@@ -72,23 +75,26 @@ export const SyncStatusBadge: React.FC = () => {
 
   if (state.isSyncing) {
     return (
-      <div className="flex items-center gap-1.5 text-xs">
+      <div className="flex items-center gap-1.5 text-xs font-mono" aria-live="polite">
         <span
-          className="inline-block h-2 w-2 rounded-full bg-blue-400 animate-pulse"
+          className="inline-block h-2 w-2 rounded-full bg-primary animate-pulse"
           aria-hidden="true"
         />
-        <span className="text-blue-300 font-medium">Syncing…</span>
+        <span className="text-muted font-medium">Syncing…</span>
       </div>
     );
   }
 
   if (state.pendingCount > 0) {
     return (
-      <div className="flex items-center gap-1.5 text-xs">
-        <span className="inline-block h-2 w-2 rounded-full bg-orange-400" aria-hidden="true" />
+      <div className="flex items-center gap-1.5 text-xs font-mono" aria-live="polite">
+        <span
+          className="inline-block h-2 w-2 rounded-full border border-muted"
+          aria-hidden="true"
+        />
         <button
           onClick={() => void handleSyncNow()}
-          className="text-orange-300 font-medium underline-offset-2 hover:underline focus:outline-none"
+          className="text-muted hover:text-primary font-medium underline-offset-2 hover:underline focus:outline-none"
           aria-label={`Sync ${state.pendingCount} pending changes`}
         >
           {state.pendingCount} pending
@@ -98,10 +104,9 @@ export const SyncStatusBadge: React.FC = () => {
   }
 
   return (
-    <div className="flex items-center gap-1.5 text-xs">
-      <span className="inline-block h-2 w-2 rounded-full bg-emerald-400" aria-hidden="true" />
-      <span className="text-emerald-400 font-medium">Online</span>
+    <div className="flex items-center gap-1.5 text-xs font-mono" aria-live="polite">
+      <span className="inline-block h-2 w-2 rounded-full bg-muted" aria-hidden="true" />
+      <span className="text-muted font-medium">Online</span>
     </div>
   );
 };
-

@@ -1222,14 +1222,14 @@ function MainApp() {
   // Passcode Auth Wall
   if (!isAuthenticated) {
     return (
-      <main className="min-h-screen bg-slate-900 flex flex-col items-center justify-center p-6 text-slate-100">
-        <div className="w-full max-w-xs flex flex-col gap-6 bg-slate-800/90 border border-slate-700/80 p-6 rounded-2xl shadow-xl text-center">
+      <main className="min-h-screen bg-background flex flex-col items-center justify-center p-6 text-primary">
+        <div className="w-full max-w-xs flex flex-col gap-6 bg-surface border border-border p-6 rounded-lg text-center">
           <div className="flex flex-col items-center gap-1">
             <span className="text-4xl" role="img" aria-label="flexed biceps">
               💪
             </span>
-            <h1 className="text-xl font-black text-slate-100 mt-2">Personal Fitness Tracker</h1>
-            <p className="text-xs text-slate-400">Enter your passcode to unlock your log.</p>
+            <h1 className="text-xl font-bold text-primary mt-2">Personal Fitness Tracker</h1>
+            <p className="text-xs text-muted">Enter your passcode to unlock your log.</p>
           </div>
 
           <form onSubmit={handleLoginSubmit} className="flex flex-col gap-3">
@@ -1241,15 +1241,15 @@ function MainApp() {
               placeholder="Passcode"
               value={passcode}
               onChange={(e) => setPasscode(e.target.value)}
-              className="w-full text-center tracking-widest text-lg font-bold bg-slate-950 border border-slate-700 rounded-xl py-3 px-4 text-slate-100 focus:outline-none focus:border-indigo-500"
+              className="w-full text-center tracking-widest text-lg font-mono font-bold bg-surface-raised border border-border rounded-md py-3 px-4 text-primary focus:outline-none focus:border-primary"
             />
 
-            {authError && <p className="text-xs text-rose-400 font-semibold">{authError}</p>}
+            {authError && <p className="text-xs text-danger font-medium">{authError}</p>}
 
             <button
               type="submit"
               disabled={loginMutation.isPending}
-              className="w-full min-h-[48px] py-3 bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white font-bold rounded-xl transition shadow-lg shadow-indigo-600/30 flex items-center justify-center"
+              className="w-full min-h-[48px] py-3 bg-primary text-on-primary font-semibold rounded-md transition-colors flex items-center justify-center"
             >
               {loginMutation.isPending ? 'Unlocking...' : 'Unlock'}
             </button>
@@ -1265,22 +1265,22 @@ function MainApp() {
   );
 
   return (
-    <main className="min-h-screen bg-slate-900 text-slate-100 px-4 py-5 pb-28">
+    <main className="min-h-screen bg-background text-primary px-4 py-5 pb-28">
       {/* Top App Header & Branding */}
-      <div className="max-w-xl mx-auto mb-4 flex items-center justify-between border-b border-slate-800/60 pb-3">
+      <div className="max-w-xl mx-auto mb-4 flex items-center justify-between border-b border-border pb-3">
         <div className="flex items-center gap-2">
           <span className="text-xl" role="img" aria-label="flexed biceps">
             💪
           </span>
-          <span className="font-black tracking-widest text-xs text-slate-200 uppercase font-mono">
+          <span className="font-bold tracking-widest text-xs text-primary uppercase font-mono">
             FITTRACK
           </span>
         </div>
         <div className="flex items-center gap-3">
           <SyncStatusBadge />
           {view === 'session' && (
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300">
-              <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+            <span className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold px-2.5 py-1 rounded-full bg-surface-raised border border-border text-primary">
+              <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
               Live
             </span>
           )}
@@ -1289,26 +1289,26 @@ function MainApp() {
 
       {/* PWA Install Prompt */}
       {canInstall && (
-        <div className="max-w-md mx-auto mb-4 flex items-center justify-between bg-amber-500/10 border border-amber-500/30 rounded-2xl px-4 py-3 gap-3">
+        <div className="max-w-md mx-auto mb-4 flex items-center justify-between bg-surface-raised border border-border rounded-lg px-4 py-3 gap-3">
           <div className="flex items-center gap-2 flex-1 min-w-0">
             <span className="text-lg" aria-hidden="true">
               📲
             </span>
-            <p className="text-xs text-amber-200 font-medium leading-snug">
+            <p className="text-xs text-primary font-medium leading-snug">
               Install FitTrack as an app for offline access
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <button
               onClick={() => void install()}
-              className="text-xs font-bold text-slate-950 bg-amber-500 hover:bg-amber-400 px-3 py-1.5 rounded-xl transition min-h-[36px]"
+              className="text-xs font-semibold text-on-primary bg-primary hover:opacity-90 px-3 py-1.5 rounded-md transition min-h-[44px]"
             >
               Install
             </button>
             <button
               onClick={dismiss}
               aria-label="Dismiss install prompt"
-              className="text-slate-400 hover:text-slate-200 text-base p-1"
+              className="text-muted hover:text-primary text-base p-1 min-h-[44px] min-w-[44px] flex items-center justify-center"
             >
               ✕
             </button>

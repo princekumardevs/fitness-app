@@ -11,7 +11,7 @@ export interface MeasurementsSectionProps {
 }
 
 const inputCls =
-  'w-full bg-slate-950/70 border border-slate-800 rounded-xl px-3 py-3 text-slate-100 font-bold text-base focus:outline-none focus:border-amber-500/60 min-h-[48px] tabular-nums transition-colors placeholder:text-slate-600';
+  'w-full bg-surface-raised border border-border rounded-md px-3 py-3 text-primary font-mono text-base focus:outline-none focus:border-primary min-h-[48px] tabular-nums transition-colors placeholder:text-muted';
 
 export const MeasurementsSection: React.FC<MeasurementsSectionProps> = ({
   date,
@@ -30,7 +30,9 @@ export const MeasurementsSection: React.FC<MeasurementsSectionProps> = ({
     setWaist(currentMeasurement?.waist !== undefined ? String(currentMeasurement.waist) : '');
     setChest(currentMeasurement?.chest !== undefined ? String(currentMeasurement.chest) : '');
     setArm(currentMeasurement?.arm !== undefined ? String(currentMeasurement.arm) : '');
-    setShoulders(currentMeasurement?.shoulders !== undefined ? String(currentMeasurement.shoulders) : '');
+    setShoulders(
+      currentMeasurement?.shoulders !== undefined ? String(currentMeasurement.shoulders) : '',
+    );
     setNotes(currentMeasurement?.notes ?? '');
   }, [currentMeasurement, date]);
 
@@ -48,16 +50,23 @@ export const MeasurementsSection: React.FC<MeasurementsSectionProps> = ({
   // Sort history chronologically to compute deltas
   const sortedHistory = [...history].sort((a, b) => a.date.localeCompare(b.date));
 
-  const historyWithDeltas = sortedHistory.map((item, idx) => {
-    const prev = idx > 0 ? sortedHistory[idx - 1] : undefined;
-    return {
-      ...item,
-      waistDelta: prev?.waist !== undefined && item.waist !== undefined ? item.waist - prev.waist : null,
-      chestDelta: prev?.chest !== undefined && item.chest !== undefined ? item.chest - prev.chest : null,
-      armDelta: prev?.arm !== undefined && item.arm !== undefined ? item.arm - prev.arm : null,
-      shouldersDelta: prev?.shoulders !== undefined && item.shoulders !== undefined ? item.shoulders - prev.shoulders : null,
-    };
-  }).reverse();
+  const historyWithDeltas = sortedHistory
+    .map((item, idx) => {
+      const prev = idx > 0 ? sortedHistory[idx - 1] : undefined;
+      return {
+        ...item,
+        waistDelta:
+          prev?.waist !== undefined && item.waist !== undefined ? item.waist - prev.waist : null,
+        chestDelta:
+          prev?.chest !== undefined && item.chest !== undefined ? item.chest - prev.chest : null,
+        armDelta: prev?.arm !== undefined && item.arm !== undefined ? item.arm - prev.arm : null,
+        shouldersDelta:
+          prev?.shoulders !== undefined && item.shoulders !== undefined
+            ? item.shoulders - prev.shoulders
+            : null,
+      };
+    })
+    .reverse();
 
   const formatDelta = (delta: number | null): string | null => {
     if (delta === null) return null;
@@ -65,24 +74,18 @@ export const MeasurementsSection: React.FC<MeasurementsSectionProps> = ({
     return `${sign}${delta.toFixed(1)} cm`;
   };
 
-  const deltaColor = (delta: number | null, positiveIsGood: boolean) => {
-    if (delta === null) return '';
-    const good = positiveIsGood ? delta >= 0 : delta <= 0;
-    return good ? 'text-emerald-400' : 'text-amber-400';
-  };
-
   return (
-    <Card className="p-5 flex flex-col gap-5">
+    <Card className="flex flex-col gap-5">
       {/* Header */}
-      <div className="flex items-center justify-between pb-3 border-b border-slate-800/80">
+      <div className="flex items-center justify-between pb-3 border-b border-border">
         <div>
-          <h3 className="text-sm font-black text-slate-100">📏 Body Measurements</h3>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <h3 className="text-sm font-semibold text-primary">📏 Body Measurements</h3>
+          <p className="text-xs text-muted mt-0.5">
             Track circumference (cm) to monitor body composition.
           </p>
         </div>
         {currentMeasurement && (
-          <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full shrink-0">
+          <span className="text-[10px] font-mono font-medium text-primary bg-surface-raised border border-border px-2 py-0.5 rounded-full shrink-0">
             ✓ Saved
           </span>
         )}
@@ -93,7 +96,10 @@ export const MeasurementsSection: React.FC<MeasurementsSectionProps> = ({
         <div className="grid grid-cols-2 gap-3">
           {/* Waist */}
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="input-waist" className="text-xs font-bold text-slate-400">
+            <label
+              htmlFor="input-waist"
+              className="text-xs font-semibold text-muted font-mono uppercase tracking-wider"
+            >
               Waist (cm)
             </label>
             <input
@@ -111,7 +117,10 @@ export const MeasurementsSection: React.FC<MeasurementsSectionProps> = ({
 
           {/* Chest */}
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="input-chest" className="text-xs font-bold text-slate-400">
+            <label
+              htmlFor="input-chest"
+              className="text-xs font-semibold text-muted font-mono uppercase tracking-wider"
+            >
               Chest (cm)
             </label>
             <input
@@ -129,7 +138,10 @@ export const MeasurementsSection: React.FC<MeasurementsSectionProps> = ({
 
           {/* Arms */}
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="input-arm" className="text-xs font-bold text-slate-400">
+            <label
+              htmlFor="input-arm"
+              className="text-xs font-semibold text-muted font-mono uppercase tracking-wider"
+            >
               Arm (cm)
             </label>
             <input
@@ -147,7 +159,10 @@ export const MeasurementsSection: React.FC<MeasurementsSectionProps> = ({
 
           {/* Shoulders */}
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="input-shoulders" className="text-xs font-bold text-slate-400">
+            <label
+              htmlFor="input-shoulders"
+              className="text-xs font-semibold text-muted font-mono uppercase tracking-wider"
+            >
               Shoulders (cm)
             </label>
             <input
@@ -166,7 +181,10 @@ export const MeasurementsSection: React.FC<MeasurementsSectionProps> = ({
 
         {/* Notes */}
         <div className="flex flex-col gap-1.5">
-          <label htmlFor="input-notes" className="text-xs font-bold text-slate-400">
+          <label
+            htmlFor="input-notes"
+            className="text-xs font-semibold text-muted font-mono uppercase tracking-wider"
+          >
             Notes
           </label>
           <input
@@ -185,11 +203,11 @@ export const MeasurementsSection: React.FC<MeasurementsSectionProps> = ({
           variant="primary"
           size="lg"
           disabled={isSaving}
-          className="w-full font-black"
+          className="w-full font-semibold"
         >
           {isSaving ? (
             <span className="flex items-center gap-2">
-              <span className="w-4 h-4 border-2 border-slate-950/30 border-t-slate-950 rounded-full animate-spin" />
+              <span className="w-4 h-4 border-2 border-on-primary/30 border-t-on-primary rounded-full animate-spin" />
               Saving...
             </span>
           ) : (
@@ -200,8 +218,8 @@ export const MeasurementsSection: React.FC<MeasurementsSectionProps> = ({
 
       {/* History */}
       {historyWithDeltas.length > 0 && (
-        <div className="flex flex-col gap-3 pt-4 border-t border-slate-800/80">
-          <h4 className="text-[10px] font-black text-slate-500 uppercase tracking-widest font-mono">
+        <div className="flex flex-col gap-3 pt-4 border-t border-border">
+          <h4 className="text-[10px] font-semibold text-muted uppercase tracking-wider font-mono">
             History
           </h4>
 
@@ -209,14 +227,12 @@ export const MeasurementsSection: React.FC<MeasurementsSectionProps> = ({
             {historyWithDeltas.map((item) => (
               <div
                 key={item.date}
-                className="bg-slate-950/50 border border-slate-800/80 rounded-xl p-3 flex flex-col gap-2"
+                className="bg-surface-raised border border-border rounded-md p-3 flex flex-col gap-2 font-mono"
               >
                 <div className="flex justify-between items-center">
-                  <span className="text-xs font-bold text-slate-300 font-mono tabular-nums">
-                    {item.date}
-                  </span>
+                  <span className="text-xs font-bold text-primary tabular-nums">{item.date}</span>
                   {item.notes && (
-                    <span className="text-[11px] text-slate-500 italic truncate max-w-[140px]">
+                    <span className="text-xs text-muted italic truncate max-w-[140px]">
                       {item.notes}
                     </span>
                   )}
@@ -225,10 +241,10 @@ export const MeasurementsSection: React.FC<MeasurementsSectionProps> = ({
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-1">
                   {item.waist !== undefined && (
                     <div className="flex items-center gap-1 text-xs">
-                      <span className="text-slate-500">Waist</span>
-                      <span className="font-bold tabular-nums text-slate-200">{item.waist}</span>
+                      <span className="text-muted">Waist</span>
+                      <span className="font-bold tabular-nums text-primary">{item.waist}</span>
                       {item.waistDelta !== null && (
-                        <span className={`text-[10px] font-bold tabular-nums ${deltaColor(item.waistDelta, false)}`}>
+                        <span className="text-[11px] font-medium tabular-nums text-muted">
                           ({formatDelta(item.waistDelta)})
                         </span>
                       )}
@@ -236,10 +252,10 @@ export const MeasurementsSection: React.FC<MeasurementsSectionProps> = ({
                   )}
                   {item.chest !== undefined && (
                     <div className="flex items-center gap-1 text-xs">
-                      <span className="text-slate-500">Chest</span>
-                      <span className="font-bold tabular-nums text-slate-200">{item.chest}</span>
+                      <span className="text-muted">Chest</span>
+                      <span className="font-bold tabular-nums text-primary">{item.chest}</span>
                       {item.chestDelta !== null && (
-                        <span className={`text-[10px] font-bold tabular-nums ${deltaColor(item.chestDelta, true)}`}>
+                        <span className="text-[11px] font-medium tabular-nums text-muted">
                           ({formatDelta(item.chestDelta)})
                         </span>
                       )}
@@ -247,10 +263,10 @@ export const MeasurementsSection: React.FC<MeasurementsSectionProps> = ({
                   )}
                   {item.arm !== undefined && (
                     <div className="flex items-center gap-1 text-xs">
-                      <span className="text-slate-500">Arm</span>
-                      <span className="font-bold tabular-nums text-slate-200">{item.arm}</span>
+                      <span className="text-muted">Arm</span>
+                      <span className="font-bold tabular-nums text-primary">{item.arm}</span>
                       {item.armDelta !== null && (
-                        <span className={`text-[10px] font-bold tabular-nums ${deltaColor(item.armDelta, true)}`}>
+                        <span className="text-[11px] font-medium tabular-nums text-muted">
                           ({formatDelta(item.armDelta)})
                         </span>
                       )}
@@ -258,10 +274,10 @@ export const MeasurementsSection: React.FC<MeasurementsSectionProps> = ({
                   )}
                   {item.shoulders !== undefined && (
                     <div className="flex items-center gap-1 text-xs">
-                      <span className="text-slate-500">Shlds</span>
-                      <span className="font-bold tabular-nums text-slate-200">{item.shoulders}</span>
+                      <span className="text-muted">Shlds</span>
+                      <span className="font-bold tabular-nums text-primary">{item.shoulders}</span>
                       {item.shouldersDelta !== null && (
-                        <span className={`text-[10px] font-bold tabular-nums ${deltaColor(item.shouldersDelta, true)}`}>
+                        <span className="text-[11px] font-medium tabular-nums text-muted">
                           ({formatDelta(item.shouldersDelta)})
                         </span>
                       )}
