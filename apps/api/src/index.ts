@@ -1,7 +1,7 @@
 import dotenv from 'dotenv';
 import { app } from './app.js';
 import { connectDb } from './db.js';
-import { seedIfEmpty } from './seed/seedPlan.js';
+import { seedPlan } from './seed/seedPlan.js';
 
 dotenv.config();
 
@@ -9,17 +9,17 @@ const PORT = process.env['PORT'] ?? process.env['API_PORT'] ?? 3001;
 
 async function bootstrap(): Promise<void> {
   try {
+    app.listen(Number(PORT), '0.0.0.0', () => {
+      console.log(`[api] Listening on http://localhost:${PORT}`);
+    });
+
     if (process.env['MONGODB_URI']) {
       await connectDb();
       console.log('[api] Connected to MongoDB');
-      await seedIfEmpty();
+      await seedPlan();
     } else {
       console.warn('[api] MONGODB_URI not set; skipping database connection');
     }
-
-    app.listen(PORT, () => {
-      console.log(`[api] Listening on http://localhost:${PORT}`);
-    });
 
     // Free Render tier keep-alive strategy: ping /health every 14 minutes to prevent spin-down
     const externalUrl = process.env['RENDER_EXTERNAL_URL'] || process.env['APP_URL'];

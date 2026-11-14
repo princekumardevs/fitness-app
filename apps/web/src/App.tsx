@@ -1,5 +1,12 @@
-import React, { useState, useEffect } from 'react';
-import { QueryClient, QueryClientProvider, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  QueryClient,
+  QueryClientProvider,
+  useQuery,
+  useMutation,
+  useQueryClient,
+  useInfiniteQuery,
+} from '@tanstack/react-query';
 import {
   getTodayDateIST,
   getDayKeyFromDate,
@@ -14,7 +21,7 @@ import { api, ApiError } from './api/client.ts';
 import { TodayView } from './components/TodayView.tsx';
 import { RestTimer } from './components/RestTimer.tsx';
 import { SyncStatusBadge } from './components/SyncStatusBadge.tsx';
-import { TabBar, CardSkeleton } from './components/ui/index.ts';
+import { TabBar, CardSkeleton, UndoSnackbar, ConfirmDialog } from './components/ui/index.ts';
 import { db } from './db/index.ts';
 import { enqueueOperation } from './db/syncManager.ts';
 import { usePWAInstall } from './hooks/usePWAInstall.ts';
@@ -32,11 +39,25 @@ const ProgressView = React.lazy(() =>
 const DailyView = React.lazy(() =>
   import('./components/DailyView.tsx').then((m) => ({ default: m.DailyView })),
 );
+const HistoryView = React.lazy(() =>
+  import('./components/HistoryView.tsx').then((m) => ({ default: m.HistoryView })),
+);
+const SessionDetailView = React.lazy(() =>
+  import('./components/SessionDetailView.tsx').then((m) => ({ default: m.SessionDetailView })),
+);
+const AddPastSessionModal = React.lazy(() =>
+  import('./components/AddPastSessionModal.tsx').then((m) => ({ default: m.AddPastSessionModal })),
+);
+const RecycleBinView = React.lazy(() =>
+  import('./components/RecycleBinView.tsx').then((m) => ({ default: m.RecycleBinView })),
+);
 
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       networkMode: 'always',
+      staleTime: 5 * 60 * 1000, // 5 minutes cache — prevents aggressive background refetch loops
+      refetchOnWindowFocus: false, // Don't trigger refetch loops when focusing browser
       retry: (failureCount, error) => {
         if (error instanceof ApiError && error.status === 401) return false;
         return failureCount < 2;
@@ -56,14 +77,34 @@ export default function App() {
   );
 }
 
+type ActiveSessionWithDetails = ISession & {
+  sets: ISetLog[];
+  lastSetsByExercise?: Record<string, { sessionDate: string | null; sets: ISetLog[] }>;
+};
+
 function MainApp() {
   const qc = useQueryClient();
   const [todayDate] = useState(() => getTodayDateIST());
   const [selectedKey, setSelectedKey] = useState<PlanDayKey>(() => getDayKeyFromDate(todayDate));
-  const [mainTab, setMainTab] = useState<'training' | 'volume' | 'progress' | 'daily'>('training');
+  const [mainTab, setMainTab] = useState<'training' | 'volume' | 'progress' | 'daily' | 'history'>(
+    'training',
+  );
   const [view, setView] = useState<'today' | 'session'>('today');
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [restSeconds, setRestSeconds] = useState<number | null>(null);
+
+  // History state & filters
+  const [historyPlanDay, setHistoryPlanDay] = useState<string>('');
+  const [historyExercise, setHistoryExercise] = useState<string>('');
+  const [historyDateRange, setHistoryDateRange] = useState<{ from?: string; to?: string }>({});
+  const [selectedHistorySessionId, setSelectedHistorySessionId] = useState<string | null>(null);
+  const [showAddPastSession, setShowAddPastSession] = useState(false);
+  const [isViewingRecycleBin, setIsViewingRecycleBin] = useState(false);
+  const [sessionToDeleteId, setSessionToDeleteId] = useState<string | null>(null);
+  const [undoSessionId, setUndoSessionId] = useState<string | null>(null);
+  const [restoringSessionId, setRestoringSessionId] = useState<string | null>(null);
+  // UndoSnackbar for set deletes in history
+  const [undoSetId, setUndoSetId] = useState<string | null>(null);
 
   // Daily log state
   const [selectedDailyDate, setSelectedDailyDate] = useState<string>(() => todayDate);
@@ -82,7 +123,11 @@ function MainApp() {
   const { canInstall, install, dismiss } = usePWAInstall();
 
   // Fetch plan
-  const { data: planDays = [], isLoading: isPlanLoading, error: planError } = useQuery({
+  const {
+    data: planDays = [],
+    isLoading: isPlanLoading,
+    error: planError,
+  } = useQuery({
     queryKey: ['plan'],
     queryFn: api.getPlan,
   });
@@ -110,13 +155,13 @@ function MainApp() {
   }, [ongoingTodaySession, activeSessionId, view]);
 
   // Fetch active session with sets (stale-while-revalidate via IndexedDB)
-  const { data: activeSessionData } = useQuery({
+  const { data: activeSessionData } = useQuery<ActiveSessionWithDetails>({
     queryKey: ['session', activeSessionId],
     queryFn: async () => {
       try {
         if (typeof navigator !== 'undefined' && !navigator.onLine) {
           const cached = await db.cachedSessions.get(activeSessionId!);
-          if (cached) return cached as unknown as ISession & { sets: ISetLog[] };
+          if (cached) return cached as unknown as ActiveSessionWithDetails;
         }
         const session = await api.getSession(activeSessionId!);
         if (session && session._id) {
@@ -129,13 +174,15 @@ function MainApp() {
             finishedAt: session.finishedAt,
             fatigue: session.fatigue,
             notes: session.notes,
+            sets: session.sets,
+            lastSetsByExercise: session.lastSetsByExercise,
             updatedAt: new Date().toISOString(),
           });
         }
         return session;
       } catch {
         const cached = await db.cachedSessions.get(activeSessionId!);
-        if (cached) return cached as unknown as ISession & { sets: ISetLog[] };
+        if (cached) return cached as unknown as ActiveSessionWithDetails;
         throw new Error('Failed to load session');
       }
     },
@@ -176,10 +223,24 @@ function MainApp() {
     enabled: isAuthenticated && mainTab === 'daily',
   });
 
+  // Fetch weekly stats (trend band, projection, weekly rows, maintenance)
+  const { data: weeklyStats = null } = useQuery({
+    queryKey: ['insights', 'weekly-stats'],
+    queryFn: () => api.getWeeklyStats(),
+    enabled: isAuthenticated && mainTab === 'daily',
+  });
+
   // Fetch weekly volume insights
   const { data: volumeSummary = null, isLoading: isVolumeLoading } = useQuery({
     queryKey: ['insights', 'volume', selectedVolumeWeek],
     queryFn: () => api.getVolumeInsights(selectedVolumeWeek),
+    enabled: isAuthenticated && mainTab === 'volume',
+  });
+
+  // Fetch effort & balance insights (Batch C)
+  const { data: effortAndBalance = null } = useQuery({
+    queryKey: ['insights', 'effort-balance', selectedVolumeWeek],
+    queryFn: () => api.getEffortAndBalance(selectedVolumeWeek),
     enabled: isAuthenticated && mainTab === 'volume',
   });
 
@@ -196,6 +257,111 @@ function MainApp() {
     queryFn: () => api.getLiftInsights(selectedProgressLift),
     enabled: isAuthenticated && mainTab === 'progress',
   });
+
+  // Fetch per-exercise detail analytics (Batch B)
+  const { data: exerciseDetail = null, isLoading: isDetailLoading } = useQuery({
+    queryKey: ['insights', 'exercise-detail', selectedProgressLift],
+    queryFn: () => api.getExerciseDetail(selectedProgressLift),
+    enabled: isAuthenticated && mainTab === 'progress',
+  });
+
+  // Fetch training readiness (Batch D)
+  const { data: readinessData = null } = useQuery({
+    queryKey: ['insights', 'readiness'],
+    queryFn: () => api.getReadiness(),
+    enabled: isAuthenticated && (mainTab === 'training' || mainTab === 'daily'),
+  });
+
+  // Fetch PR timeline feed across exercises (Batch D)
+  const { data: prTimelineData = null } = useQuery({
+    queryKey: ['insights', 'pr-timeline'],
+    queryFn: () => api.getPRTimeline(),
+    enabled: isAuthenticated && mainTab === 'progress',
+  });
+
+  // Fetch weekly coaching review (Batch D)
+  const { data: weeklyReview = null, isLoading: isReviewLoading } = useQuery({
+    queryKey: ['insights', 'weekly-review', selectedDailyDate],
+    queryFn: () => api.getWeeklyReview(selectedDailyDate),
+    enabled: isAuthenticated && mainTab === 'daily',
+  });
+
+  // Fetch paginated workout history
+  const {
+    data: historyData,
+    isLoading: isHistoryLoading,
+    fetchNextPage: fetchNextHistoryPage,
+    hasNextPage: hasNextHistoryPage,
+    isFetchingNextPage: isFetchingNextHistoryPage,
+  } = useInfiniteQuery({
+    queryKey: [
+      'history',
+      historyPlanDay,
+      historyExercise,
+      historyDateRange.from,
+      historyDateRange.to,
+    ],
+    queryFn: ({ pageParam }) =>
+      api.getHistory({
+        planDay: historyPlanDay || undefined,
+        exercise: historyExercise || undefined,
+        from: historyDateRange.from || undefined,
+        to: historyDateRange.to || undefined,
+        cursor: pageParam as string | undefined,
+        limit: 20,
+      }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+    enabled: isAuthenticated && mainTab === 'history',
+  });
+
+  const historySessions = useMemo(() => {
+    return historyData?.pages.flatMap((page) => page.sessions) ?? [];
+  }, [historyData]);
+
+  // Fetch individual session detail when inspected in history view
+  const { data: historySessionDetail = null, isLoading: isHistoryDetailLoading } = useQuery({
+    queryKey: ['session', selectedHistorySessionId],
+    queryFn: () => api.getSession(selectedHistorySessionId!),
+    enabled: isAuthenticated && Boolean(selectedHistorySessionId),
+  });
+
+  // Fetch soft-deleted sessions in recycle bin (30-day retention)
+  const { data: recycleBinSessions = [], isLoading: isRecycleBinLoading } = useQuery({
+    queryKey: ['recycle-bin'],
+    queryFn: () => api.getRecycleBin(),
+    enabled: isAuthenticated && mainTab === 'history',
+  });
+
+  // Available exercises derived from plan and catalog
+  const availableExercises = useMemo(() => {
+    const map = new Map<string, string>();
+    map.set('incline-db-press', 'Incline DB Press');
+    map.set('weighted-pull-up', 'Weighted Pull-Up');
+    map.set('pull-up', 'Pull-up');
+    map.set('pull-up-bw', 'Pull-Up (BW)');
+    map.set('bulgarian-split-squat', 'Bulgarian Split Squat');
+    map.set('lateral-raise', 'Lateral Raise');
+    map.set('seated-db-shoulder-press', 'Seated DB Press');
+
+    for (const day of planDays) {
+      for (const item of day.items ?? []) {
+        if (!map.has(item.exercise)) {
+          const label = item.exercise
+            .split('-')
+            .map((w) => {
+              const u = w.toUpperCase();
+              if (u === 'DB' || u === 'BW' || u === 'RDL') return u;
+              return w.charAt(0).toUpperCase() + w.slice(1);
+            })
+            .join(' ');
+          map.set(item.exercise, label);
+        }
+      }
+    }
+
+    return Array.from(map.entries()).map(([slug, label]) => ({ slug, label }));
+  }, [planDays]);
 
   const handlePrevVolumeWeek = () => {
     const parts = selectedVolumeWeek.split('-').map(Number);
@@ -232,18 +398,14 @@ function MainApp() {
   const startSessionMutation = useMutation({
     mutationFn: async (key: PlanDayKey) => {
       // 1. If there's already an active/unfinished session for this exact day key, resume it
-      const matchingOngoing = todaySessions.find(
-        (s) => !s.finishedAt && s.planDayKey === key,
-      );
+      const matchingOngoing = todaySessions.find((s) => !s.finishedAt && s.planDayKey === key);
       if (matchingOngoing) {
         return matchingOngoing;
       }
 
       // 2. If there's an ongoing session for today with a different key that has NO sets logged,
       // update its planDayKey to the newly requested key instead of locking the user to the old key
-      const emptyOngoing = todaySessions.find(
-        (s) => !s.finishedAt && s.planDayKey !== key,
-      );
+      const emptyOngoing = todaySessions.find((s) => !s.finishedAt && s.planDayKey !== key);
       if (emptyOngoing?._id) {
         try {
           const detail = await api.getSession(emptyOngoing._id);
@@ -333,7 +495,10 @@ function MainApp() {
     },
     onMutate: async (newSet) => {
       await qc.cancelQueries({ queryKey: ['session', activeSessionId] });
-      const previous = qc.getQueryData<ISession & { sets: ISetLog[] }>(['session', activeSessionId]);
+      const previous = qc.getQueryData<ISession & { sets: ISetLog[] }>([
+        'session',
+        activeSessionId,
+      ]);
       if (previous) {
         const optimisticSet: ISetLog = {
           _id: `temp-${Date.now()}`,
@@ -370,7 +535,10 @@ function MainApp() {
       api.updateSet(setId, updated),
     onMutate: async ({ setId, updated }) => {
       await qc.cancelQueries({ queryKey: ['session', activeSessionId] });
-      const previous = qc.getQueryData<ISession & { sets: ISetLog[] }>(['session', activeSessionId]);
+      const previous = qc.getQueryData<ISession & { sets: ISetLog[] }>([
+        'session',
+        activeSessionId,
+      ]);
       if (previous && previous.sets) {
         qc.setQueryData(['session', activeSessionId], {
           ...previous,
@@ -393,6 +561,368 @@ function MainApp() {
     mutationFn: (setId: string) => api.deleteSet(setId),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['session', activeSessionId] });
+    },
+  });
+
+  // ─── History CRUD mutations ───────────────────────────────────────────────
+
+  // Create a past session
+  const createPastSessionMutation = useMutation({
+    mutationFn: async (data: {
+      date: string;
+      planDayKey: string;
+      notes?: string;
+      prefillFromPlan?: boolean;
+    }) => {
+      const clientId = `sess-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const updatedAt = new Date().toISOString();
+
+      await enqueueOperation({
+        opId: `session-${clientId}-${Date.now()}`,
+        entity: 'session',
+        action: 'upsert',
+        clientId,
+        updatedAt,
+        payload: {
+          date: data.date,
+          planDayKey: data.planDayKey,
+          notes: data.notes,
+          clientId,
+        },
+      });
+
+      const session = await api.createSession({
+        date: data.date,
+        planDayKey: data.planDayKey,
+        notes: data.notes,
+        clientId,
+      });
+
+      // Prefill sets from plan if requested
+      if (data.prefillFromPlan && session._id) {
+        const pd = planDays.find((p) => p.key === data.planDayKey);
+        if (pd?.items) {
+          for (const item of pd.items) {
+            const numSets = item.sets ?? 3;
+            for (let i = 1; i <= numSets; i++) {
+              const setClientId = `client-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+              const setUpdatedAt = new Date().toISOString();
+              try {
+                await api.createSet(session._id, {
+                  exercise: item.exercise,
+                  setIndex: i,
+                  load: 0,
+                  loadUnit: 'perHand',
+                  reps: item.repMin ?? 10,
+                  rir: 2,
+                  isWarmup: false,
+                  clientId: setClientId,
+                  updatedAt: setUpdatedAt,
+                });
+              } catch {
+                await enqueueOperation({
+                  opId: `set-${setClientId}-${Date.now()}`,
+                  entity: 'set',
+                  action: 'upsert',
+                  clientId: setClientId,
+                  updatedAt: setUpdatedAt,
+                  payload: {
+                    sessionId: session._id,
+                    exercise: item.exercise,
+                    setIndex: i,
+                    load: 0,
+                    loadUnit: 'perHand',
+                    reps: item.repMin ?? 10,
+                    rir: 2,
+                    isWarmup: false,
+                    clientId: setClientId,
+                  },
+                });
+              }
+            }
+          }
+        }
+      }
+
+      return session;
+    },
+    onSuccess: (session) => {
+      setShowAddPastSession(false);
+      qc.invalidateQueries({ queryKey: ['history'] });
+      qc.invalidateQueries({ queryKey: ['insights'] });
+      if (session._id) {
+        qc.invalidateQueries({ queryKey: ['session', session._id] });
+        setSelectedHistorySessionId(session._id);
+      }
+    },
+  });
+
+  // Update a history session (date, planDayKey, notes, fatigue)
+  const updateHistorySessionMutation = useMutation({
+    mutationFn: async ({
+      sessionId,
+      data,
+    }: {
+      sessionId: string;
+      data: Parameters<typeof api.updateSession>[1];
+    }) => {
+      const updatedAt = new Date().toISOString();
+      await enqueueOperation({
+        opId: `session-${sessionId}-${Date.now()}`,
+        entity: 'session',
+        action: 'upsert',
+        clientId: sessionId,
+        updatedAt,
+        payload: { ...data, updatedAt },
+      });
+      if (typeof navigator !== 'undefined' && navigator.onLine) {
+        return api.updateSession(sessionId, data);
+      }
+      return null;
+    },
+    onMutate: async ({ sessionId, data }) => {
+      await qc.cancelQueries({ queryKey: ['session', sessionId] });
+      const previous = qc.getQueryData(['session', sessionId]);
+      qc.setQueryData(['session', sessionId], (old: typeof previous) =>
+        old ? { ...(old as object), ...data } : old,
+      );
+      return { previous, sessionId };
+    },
+    onError: (_err, _vars, context) => {
+      if (context?.previous) {
+        qc.setQueryData(['session', context.sessionId], context.previous);
+      }
+    },
+    onSettled: (_data, _err, vars) => {
+      qc.invalidateQueries({ queryKey: ['session', vars.sessionId] });
+      qc.invalidateQueries({ queryKey: ['history'] });
+      qc.invalidateQueries({ queryKey: ['insights'] });
+    },
+  });
+
+  // Add a set to a history session
+  const historyAddSetMutation = useMutation({
+    mutationFn: async ({
+      sessionId,
+      exerciseSlug,
+    }: {
+      sessionId: string;
+      exerciseSlug: string;
+    }) => {
+      const clientId = `client-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const updatedAt = new Date().toISOString();
+      await enqueueOperation({
+        opId: `set-${clientId}-${Date.now()}`,
+        entity: 'set',
+        action: 'upsert',
+        clientId,
+        updatedAt,
+        payload: {
+          sessionId,
+          exercise: exerciseSlug,
+          setIndex: 1,
+          load: 10,
+          reps: 10,
+          rir: 2,
+          isWarmup: false,
+          clientId,
+        },
+      });
+      if (typeof navigator !== 'undefined' && navigator.onLine) {
+        return api.createSet(sessionId, {
+          exercise: exerciseSlug,
+          setIndex: 1,
+          load: 10,
+          loadUnit: 'perHand' as const,
+          reps: 10,
+          rir: 2,
+          isWarmup: false,
+          clientId,
+          updatedAt,
+        });
+      }
+      return null;
+    },
+    onSettled: (_data, _err, vars) => {
+      qc.invalidateQueries({ queryKey: ['session', vars.sessionId] });
+      qc.invalidateQueries({ queryKey: ['history'] });
+      qc.invalidateQueries({ queryKey: ['insights'] });
+    },
+  });
+
+  // Update a set within a history session
+  const historyUpdateSetMutation = useMutation({
+    mutationFn: async ({
+      setId,
+      data,
+    }: {
+      setId: string;
+      sessionId: string;
+      data: Partial<ISetLog>;
+    }) => {
+      const updatedAt = new Date().toISOString();
+      await enqueueOperation({
+        opId: `set-${setId}-${Date.now()}`,
+        entity: 'set',
+        action: 'upsert',
+        clientId: setId,
+        updatedAt,
+        payload: { ...data, updatedAt },
+      });
+      if (typeof navigator !== 'undefined' && navigator.onLine) {
+        return api.updateSet(setId, data);
+      }
+      return null;
+    },
+    onMutate: async ({ setId, sessionId, data }) => {
+      await qc.cancelQueries({ queryKey: ['session', sessionId] });
+      const previous = qc.getQueryData(['session', sessionId]);
+      qc.setQueryData(['session', sessionId], (old: typeof previous) => {
+        if (!old) return old;
+        const session = old as { sets?: ISetLog[] };
+        return {
+          ...session,
+          sets: (session.sets ?? []).map((s: ISetLog) => (s._id === setId ? { ...s, ...data } : s)),
+        };
+      });
+      return { previous, sessionId };
+    },
+    onError: (_err, _vars, context) => {
+      if (context?.previous) {
+        qc.setQueryData(['session', context.sessionId], context.previous);
+      }
+    },
+    onSettled: (_data, _err, vars) => {
+      qc.invalidateQueries({ queryKey: ['session', vars.sessionId] });
+      qc.invalidateQueries({ queryKey: ['history'] });
+      qc.invalidateQueries({ queryKey: ['insights'] });
+    },
+  });
+
+  // Soft-delete a set from a history session (with undo)
+  const historyDeleteSetMutation = useMutation({
+    mutationFn: async ({ setId }: { setId: string; sessionId: string }) => {
+      const updatedAt = new Date().toISOString();
+      await enqueueOperation({
+        opId: `set-del-${setId}-${Date.now()}`,
+        entity: 'set',
+        action: 'delete',
+        clientId: setId,
+        updatedAt,
+        payload: {},
+      });
+      if (typeof navigator !== 'undefined' && navigator.onLine) {
+        return api.deleteSet(setId);
+      }
+      return null;
+    },
+    onMutate: async ({ setId, sessionId }) => {
+      await qc.cancelQueries({ queryKey: ['session', sessionId] });
+      const previous = qc.getQueryData(['session', sessionId]);
+      qc.setQueryData(['session', sessionId], (old: typeof previous) => {
+        if (!old) return old;
+        const session = old as { sets?: ISetLog[] };
+        return {
+          ...session,
+          sets: (session.sets ?? []).filter((s: ISetLog) => s._id !== setId),
+        };
+      });
+      return { previous, sessionId };
+    },
+    onError: (_err, _vars, context) => {
+      if (context?.previous) {
+        qc.setQueryData(['session', context.sessionId], context.previous);
+      }
+    },
+    onSuccess: (_data, vars) => {
+      setUndoSetId(vars.setId);
+      qc.invalidateQueries({ queryKey: ['history'] });
+      qc.invalidateQueries({ queryKey: ['insights'] });
+    },
+    onSettled: (_data, _err, vars) => {
+      qc.invalidateQueries({ queryKey: ['session', vars.sessionId] });
+    },
+  });
+
+  // Reorder sets in a history session
+  const historyReorderSetsMutation = useMutation({
+    mutationFn: ({
+      sessionId,
+      exerciseSlug,
+      orderedSetIds,
+    }: {
+      sessionId: string;
+      exerciseSlug: string;
+      orderedSetIds: string[];
+    }) => api.reorderSets(sessionId, exerciseSlug, orderedSetIds),
+    onSettled: (_data, _err, vars) => {
+      qc.invalidateQueries({ queryKey: ['session', vars.sessionId] });
+    },
+  });
+
+  // Duplicate a history session
+  const duplicateSessionMutation = useMutation({
+    mutationFn: (sessionId: string) => api.duplicateSession(sessionId),
+    onSuccess: (newSession) => {
+      qc.invalidateQueries({ queryKey: ['history'] });
+      if (newSession._id) {
+        setSelectedHistorySessionId(newSession._id);
+      }
+    },
+  });
+
+  // Soft-delete a whole history session (with confirm & 30-day recycle bin)
+  const deleteSessionMutation = useMutation({
+    mutationFn: async (sessionId: string) => {
+      const updatedAt = new Date().toISOString();
+      await enqueueOperation({
+        opId: `session-del-${sessionId}-${Date.now()}`,
+        entity: 'session',
+        action: 'delete',
+        clientId: sessionId,
+        updatedAt,
+        payload: {},
+      });
+      if (typeof navigator !== 'undefined' && navigator.onLine) {
+        return api.deleteSession(sessionId);
+      }
+      return { ok: true };
+    },
+    onSuccess: (_data, sessionId) => {
+      setSessionToDeleteId(null);
+      setSelectedHistorySessionId(null);
+      setUndoSessionId(sessionId);
+      qc.invalidateQueries({ queryKey: ['history'] });
+      qc.invalidateQueries({ queryKey: ['recycle-bin'] });
+      qc.invalidateQueries({ queryKey: ['insights'] });
+    },
+  });
+
+  // Restore a soft-deleted session from recycle bin
+  const restoreSessionMutation = useMutation({
+    mutationFn: async (sessionId: string) => {
+      setRestoringSessionId(sessionId);
+      const updatedAt = new Date().toISOString();
+      await enqueueOperation({
+        opId: `session-restore-${sessionId}-${Date.now()}`,
+        entity: 'session',
+        action: 'upsert',
+        clientId: sessionId,
+        updatedAt,
+        payload: { restored: true },
+      });
+      if (typeof navigator !== 'undefined' && navigator.onLine) {
+        return api.restoreSession(sessionId);
+      }
+      return null;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['history'] });
+      qc.invalidateQueries({ queryKey: ['recycle-bin'] });
+      qc.invalidateQueries({ queryKey: ['insights'] });
+    },
+    onSettled: () => {
+      setRestoringSessionId(null);
     },
   });
 
@@ -450,6 +980,7 @@ function MainApp() {
       if (typeof navigator !== 'undefined' && navigator.onLine) {
         qc.invalidateQueries({ queryKey: ['daily', selectedDailyDate] });
         qc.invalidateQueries({ queryKey: ['insights', 'weight'] });
+        qc.invalidateQueries({ queryKey: ['insights', 'weekly-stats'] });
       }
     },
   });
@@ -529,7 +1060,9 @@ function MainApp() {
           <span className="text-xl" role="img" aria-label="flexed biceps">
             💪
           </span>
-          <span className="font-black tracking-widest text-xs text-slate-200 uppercase font-mono">FITTRACK</span>
+          <span className="font-black tracking-widest text-xs text-slate-200 uppercase font-mono">
+            FITTRACK
+          </span>
         </div>
         <div className="flex items-center gap-3">
           <SyncStatusBadge />
@@ -546,7 +1079,9 @@ function MainApp() {
       {canInstall && (
         <div className="max-w-md mx-auto mb-4 flex items-center justify-between bg-amber-500/10 border border-amber-500/30 rounded-2xl px-4 py-3 gap-3">
           <div className="flex items-center gap-2 flex-1 min-w-0">
-            <span className="text-lg" aria-hidden="true">📲</span>
+            <span className="text-lg" aria-hidden="true">
+              📲
+            </span>
             <p className="text-xs text-amber-200 font-medium leading-snug">
               Install FitTrack as an app for offline access
             </p>
@@ -575,7 +1110,14 @@ function MainApp() {
           <CardSkeleton className="h-72" />
         </div>
       ) : mainTab === 'volume' ? (
-        <React.Suspense fallback={<div className="max-w-xl mx-auto space-y-4 pt-4"><CardSkeleton className="h-48" /><CardSkeleton className="h-64" /></div>}>
+        <React.Suspense
+          fallback={
+            <div className="max-w-xl mx-auto space-y-4 pt-4">
+              <CardSkeleton className="h-48" />
+              <CardSkeleton className="h-64" />
+            </div>
+          }
+        >
           <VolumeView
             summary={volumeSummary}
             selectedWeek={selectedVolumeWeek}
@@ -583,20 +1125,197 @@ function MainApp() {
             onNextWeek={handleNextVolumeWeek}
             onCurrentWeek={handleCurrentVolumeWeek}
             isLoading={isVolumeLoading}
+            effortAndBalance={effortAndBalance}
           />
         </React.Suspense>
       ) : mainTab === 'progress' ? (
-        <React.Suspense fallback={<div className="max-w-xl mx-auto space-y-4 pt-4"><CardSkeleton className="h-48" /><CardSkeleton className="h-64" /></div>}>
+        <React.Suspense
+          fallback={
+            <div className="max-w-xl mx-auto space-y-4 pt-4">
+              <CardSkeleton className="h-48" />
+              <CardSkeleton className="h-64" />
+            </div>
+          }
+        >
           <ProgressView
             deload={deloadRecommendation}
             liftProgress={liftProgress}
             selectedExercise={selectedProgressLift}
             onSelectExercise={setSelectedProgressLift}
             isLoading={isLiftLoading}
+            exerciseDetail={exerciseDetail}
+            isDetailLoading={isDetailLoading}
+            prTimelineEvents={prTimelineData?.events ?? []}
+            availableExercises={availableExercises}
           />
         </React.Suspense>
+      ) : mainTab === 'history' ? (
+        <React.Suspense
+          fallback={
+            <div className="max-w-xl mx-auto space-y-4 pt-4">
+              <CardSkeleton className="h-48" />
+              <CardSkeleton className="h-64" />
+            </div>
+          }
+        >
+          {isViewingRecycleBin ? (
+            <RecycleBinView
+              items={recycleBinSessions}
+              planDays={planDays}
+              isLoading={isRecycleBinLoading}
+              isRestoring={restoreSessionMutation.isPending}
+              restoringId={restoringSessionId}
+              onRestore={(id) => restoreSessionMutation.mutate(id)}
+              onBack={() => setIsViewingRecycleBin(false)}
+            />
+          ) : selectedHistorySessionId ? (
+            <SessionDetailView
+              session={historySessionDetail}
+              planDays={planDays}
+              exercises={availableExercises.map((ex) => ({
+                slug: ex.slug,
+                name: ex.label,
+              }))}
+              isLoading={isHistoryDetailLoading}
+              onBack={() => setSelectedHistorySessionId(null)}
+              onDuplicate={(id) => duplicateSessionMutation.mutate(id)}
+              onDelete={(id) => setSessionToDeleteId(id)}
+              onUpdateSession={(sessionId, data) =>
+                updateHistorySessionMutation.mutate({ sessionId, data })
+              }
+              onAddSet={(exerciseSlug) => {
+                if (selectedHistorySessionId) {
+                  historyAddSetMutation.mutate({
+                    sessionId: selectedHistorySessionId,
+                    exerciseSlug,
+                  });
+                }
+              }}
+              onUpdateSet={(setId, data) => {
+                if (selectedHistorySessionId) {
+                  historyUpdateSetMutation.mutate({
+                    setId,
+                    sessionId: selectedHistorySessionId,
+                    data,
+                  });
+                }
+              }}
+              onDeleteSet={(setId) => {
+                if (selectedHistorySessionId) {
+                  historyDeleteSetMutation.mutate({ setId, sessionId: selectedHistorySessionId });
+                }
+              }}
+              onReorderSets={(exerciseSlug, orderedSetIds) => {
+                if (selectedHistorySessionId) {
+                  historyReorderSetsMutation.mutate({
+                    sessionId: selectedHistorySessionId,
+                    exerciseSlug,
+                    orderedSetIds,
+                  });
+                }
+              }}
+              onAddExercise={(exerciseSlug) => {
+                if (selectedHistorySessionId) {
+                  historyAddSetMutation.mutate({
+                    sessionId: selectedHistorySessionId,
+                    exerciseSlug,
+                  });
+                }
+              }}
+            />
+          ) : (
+            <HistoryView
+              sessions={historySessions}
+              planDays={planDays}
+              exercises={availableExercises.map((ex) => ({
+                slug: ex.slug,
+                name: ex.label,
+              }))}
+              isLoading={isHistoryLoading}
+              hasNextPage={hasNextHistoryPage}
+              isFetchingNextPage={isFetchingNextHistoryPage}
+              onFetchNextPage={fetchNextHistoryPage}
+              selectedPlanDay={historyPlanDay}
+              onSelectPlanDay={setHistoryPlanDay}
+              selectedExercise={historyExercise}
+              onSelectExercise={setHistoryExercise}
+              dateRange={historyDateRange}
+              onChangeDateRange={setHistoryDateRange}
+              onSelectSession={(sessionId) => setSelectedHistorySessionId(sessionId)}
+              onAddPastSession={() => setShowAddPastSession(true)}
+              onOpenRecycleBin={() => setIsViewingRecycleBin(true)}
+              recycleBinCount={recycleBinSessions.length}
+            />
+          )}
+
+          {/* Add Past Session Modal */}
+          {showAddPastSession && (
+            <AddPastSessionModal
+              isOpen={showAddPastSession}
+              onClose={() => setShowAddPastSession(false)}
+              planDays={planDays}
+              existingSessionDates={historySessions.map((s) => s.date).filter(Boolean) as string[]}
+              onSubmit={async (data) => {
+                await createPastSessionMutation.mutateAsync(data);
+              }}
+              isSubmitting={createPastSessionMutation.isPending}
+            />
+          )}
+
+          {/* Confirm Delete Session Dialog */}
+          <ConfirmDialog
+            isOpen={Boolean(sessionToDeleteId)}
+            title="Delete Workout Session"
+            message="This workout will be moved to the Recycle Bin and can be restored within 30 days."
+            confirmLabel="Delete Workout"
+            cancelLabel="Cancel"
+            isLoading={deleteSessionMutation.isPending}
+            onConfirm={() => {
+              if (sessionToDeleteId) {
+                deleteSessionMutation.mutate(sessionToDeleteId);
+              }
+            }}
+            onCancel={() => setSessionToDeleteId(null)}
+          />
+
+          {/* Undo Snackbar for whole session delete */}
+          {undoSessionId && (
+            <UndoSnackbar
+              message="Workout moved to Recycle Bin"
+              onUndo={async () => {
+                const id = undoSessionId;
+                setUndoSessionId(null);
+                await restoreSessionMutation.mutateAsync(id);
+              }}
+              onDismiss={() => setUndoSessionId(null)}
+            />
+          )}
+
+          {/* Undo Snackbar for set deletes */}
+          {undoSetId && (
+            <UndoSnackbar
+              message="Set deleted"
+              onUndo={async () => {
+                await api.restoreSet(undoSetId);
+                setUndoSetId(null);
+                if (selectedHistorySessionId) {
+                  qc.invalidateQueries({ queryKey: ['session', selectedHistorySessionId] });
+                  qc.invalidateQueries({ queryKey: ['insights'] });
+                }
+              }}
+              onDismiss={() => setUndoSetId(null)}
+            />
+          )}
+        </React.Suspense>
       ) : mainTab === 'daily' ? (
-        <React.Suspense fallback={<div className="max-w-xl mx-auto space-y-4 pt-4"><CardSkeleton className="h-48" /><CardSkeleton className="h-64" /></div>}>
+        <React.Suspense
+          fallback={
+            <div className="max-w-xl mx-auto space-y-4 pt-4">
+              <CardSkeleton className="h-48" />
+              <CardSkeleton className="h-64" />
+            </div>
+          }
+        >
           <DailyView
             selectedDate={selectedDailyDate}
             onSelectDate={setSelectedDailyDate}
@@ -609,6 +1328,12 @@ function MainApp() {
             measurementHistory={measurements}
             onSaveMeasurement={(data) => saveMeasurementMutation.mutate(data)}
             isSavingMeasurement={saveMeasurementMutation.isPending}
+            trendBand={weeklyStats?.trendBand}
+            projection4={weeklyStats?.projection4}
+            weeklyRows={weeklyStats?.rows}
+            maintenance={weeklyStats?.maintenance}
+            weeklyReview={weeklyReview}
+            isReviewLoading={isReviewLoading}
           />
         </React.Suspense>
       ) : view === 'today' ? (
@@ -622,22 +1347,40 @@ function MainApp() {
             todaySessions.find((s) => !s.finishedAt && s.planDayKey === selectedKey)?._id
           }
           onNavigateToDaily={() => setMainTab('daily')}
+          readiness={readinessData?.readiness ?? null}
         />
       ) : (
         currentPlanDay &&
         activeSessionData && (
-          <React.Suspense fallback={<div className="max-w-xl mx-auto space-y-4 pt-4"><CardSkeleton className="h-48" /><CardSkeleton className="h-64" /></div>}>
+          <React.Suspense
+            fallback={
+              <div className="max-w-xl mx-auto space-y-4 pt-4">
+                <CardSkeleton className="h-48" />
+                <CardSkeleton className="h-64" />
+              </div>
+            }
+          >
             <SessionLogger
               session={activeSessionData}
               planDay={currentPlanDay}
               sets={activeSessionData.sets}
-              lastSetsByExercise={{}}
+              lastSetsByExercise={activeSessionData.lastSetsByExercise ?? {}}
               onAddSet={(exerciseSlug) => {
-                const exerciseSets = activeSessionData.sets.filter((s) => s.exercise === exerciseSlug);
+                const exerciseSets = activeSessionData.sets.filter(
+                  (s) => s.exercise === exerciseSlug,
+                );
                 const lastSet = exerciseSets[exerciseSets.length - 1];
-                const progression = qc.getQueryData<ProgressionSuggestion>(['progression', exerciseSlug]);
-                const defaultLoad = lastSet?.load ?? progression?.suggestedLoad ?? 10;
-                const defaultReps = lastSet?.reps ?? progression?.suggestedRepsMin ?? 12;
+                const progression = qc.getQueryData<ProgressionSuggestion>([
+                  'progression',
+                  exerciseSlug,
+                ]);
+                const priorWorkingSet = activeSessionData.lastSetsByExercise?.[
+                  exerciseSlug
+                ]?.sets?.find((s: ISetLog) => !s.isWarmup);
+                const defaultLoad =
+                  lastSet?.load ?? progression?.suggestedLoad ?? priorWorkingSet?.load ?? 10;
+                const defaultReps =
+                  lastSet?.reps ?? progression?.suggestedRepsMin ?? priorWorkingSet?.reps ?? 12;
                 addSetMutation.mutate({
                   exerciseSlug,
                   load: defaultLoad,
@@ -672,9 +1415,7 @@ function MainApp() {
                   deleteSetMutation.mutate(target._id);
                 }
               }}
-              onFinishSession={(fatigue, notes) =>
-                finishSessionMutation.mutate({ fatigue, notes })
-              }
+              onFinishSession={(fatigue, notes) => finishSessionMutation.mutate({ fatigue, notes })}
               onBackToToday={() => setView('today')}
               onTriggerTimer={(sec) => setRestSeconds(sec)}
             />
@@ -692,15 +1433,20 @@ function MainApp() {
         activeTab={
           view === 'session'
             ? 'training'
-            : mainTab === 'volume'
-            ? 'more'
-            : mainTab === 'progress'
-            ? 'progress'
-            : mainTab === 'daily'
-            ? 'daily'
-            : 'today'
+            : mainTab === 'history'
+              ? 'history'
+              : mainTab === 'volume'
+                ? 'more'
+                : mainTab === 'progress'
+                  ? 'progress'
+                  : mainTab === 'daily'
+                    ? 'daily'
+                    : 'today'
         }
         onSelectTab={(tab) => {
+          if (tab !== 'history') {
+            setIsViewingRecycleBin(false);
+          }
           if (tab === 'today') {
             setView('today');
             setMainTab('training');
@@ -712,6 +1458,9 @@ function MainApp() {
               setView('today');
               setMainTab('training');
             }
+          } else if (tab === 'history') {
+            setView('today');
+            setMainTab('history');
           } else if (tab === 'progress') {
             setView('today');
             setMainTab('progress');
