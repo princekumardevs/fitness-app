@@ -167,13 +167,13 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
             type="button"
             aria-label="Decrease by 0.1 kg"
             onClick={() => handleWeightStep(-0.1)}
-            className="px-4 font-bold flex items-center justify-center hover:opacity-70 active:opacity-50 transition-opacity"
+            className="px-2 sm:px-4 font-bold flex items-center justify-center hover:opacity-70 active:scale-90 transition-all shrink-0"
             style={{
-              width: 'var(--stepper-button)',
-              minWidth: 'var(--stepper-button)',
+              width: 'clamp(38px, 10vw, 56px)',
+              minWidth: 'clamp(38px, 10vw, 56px)',
               borderRight: '1px solid var(--color-border)',
               color: 'var(--color-text)',
-              fontSize: '1rem',
+              fontSize: 'clamp(0.8rem, 2.5vw, 1rem)',
               transitionDuration: 'var(--duration-fast)',
             }}
           >
@@ -189,7 +189,7 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
               const val = parseFloat(e.target.value);
               setWeightKg(isNaN(val) ? null : val);
             }}
-            className="flex-1 text-center bg-transparent font-semibold focus:outline-none tabular-nums"
+            className="flex-1 min-w-0 text-center bg-transparent font-semibold focus:outline-none tabular-nums"
             style={{
               fontFamily: 'var(--font-mono)',
               fontSize: '1.25rem',
@@ -200,13 +200,13 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
             type="button"
             aria-label="Increase by 0.1 kg"
             onClick={() => handleWeightStep(0.1)}
-            className="px-4 font-bold flex items-center justify-center hover:opacity-70 active:opacity-50 transition-opacity"
+            className="px-2 sm:px-4 font-bold flex items-center justify-center hover:opacity-70 active:scale-90 transition-all shrink-0"
             style={{
-              width: 'var(--stepper-button)',
-              minWidth: 'var(--stepper-button)',
+              width: 'clamp(38px, 10vw, 56px)',
+              minWidth: 'clamp(38px, 10vw, 56px)',
               borderLeft: '1px solid var(--color-border)',
               color: 'var(--color-text)',
-              fontSize: '1rem',
+              fontSize: 'clamp(0.8rem, 2.5vw, 1rem)',
               transitionDuration: 'var(--duration-fast)',
             }}
           >

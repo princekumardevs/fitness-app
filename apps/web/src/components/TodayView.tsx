@@ -166,7 +166,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
       {/* Day Selector (D1–D7) */}
       <nav
         aria-label="Plan day selector"
-        className="flex items-center justify-between gap-1 p-1 rounded-md"
+        className="flex items-center justify-between gap-0.5 sm:gap-1 p-1 rounded-md overflow-x-auto"
         style={{
           background: 'var(--color-surface-raised)',
           border: '1px solid var(--color-border)',
@@ -180,10 +180,10 @@ export const TodayView: React.FC<TodayViewProps> = ({
               type="button"
               onClick={() => onSelectKey(key)}
               aria-pressed={isSelected}
-              className="flex-1 font-semibold rounded-md transition-[transform,opacity] flex items-center justify-center select-none active:scale-98"
+              className="flex-1 min-w-0 font-semibold rounded-md transition-all duration-150 flex items-center justify-center select-none active:scale-95"
               style={{
                 minHeight: 'var(--tap-min)',
-                fontSize: 'var(--text-sm)',
+                fontSize: 'clamp(0.75rem, 2.8vw, 0.875rem)',
                 fontFamily: 'var(--font-mono)',
                 background: isSelected ? 'var(--color-primary)' : 'transparent',
                 color: isSelected ? 'var(--color-on-primary)' : 'var(--color-muted)',

@@ -23,8 +23,8 @@ export const Button: React.FC<ButtonProps> = ({
   // Base: 48px control height, radius-md, label font (1rem 600), all interactive states
   const base =
     'relative inline-flex items-center justify-center font-semibold select-none ' +
-    'rounded-md transition-[transform,opacity] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ' +
-    'disabled:opacity-50 disabled:pointer-events-none active:scale-[0.98]';
+    'rounded-md transition-all duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ' +
+    'disabled:opacity-50 disabled:pointer-events-none active:scale-[0.97]';
 
   // Durations: hover/press = fast (120ms), via CSS var
   const variantStyles: Record<string, string> = {
@@ -43,9 +43,9 @@ export const Button: React.FC<ButtonProps> = ({
   };
 
   const sizeStyles: Record<string, string> = {
-    sm: 'text-sm h-[var(--tap-min)] px-[var(--space-4)] gap-2',
-    md: 'text-base h-[var(--control-height)] px-[var(--space-8)] gap-2',
-    lg: 'text-base h-[var(--control-height)] px-[var(--space-8)] gap-2',
+    sm: 'text-xs sm:text-sm h-[var(--tap-min)] px-3 sm:px-4 gap-1.5 sm:gap-2',
+    md: 'text-sm sm:text-base h-[var(--control-height)] px-4 sm:px-6 gap-2',
+    lg: 'text-base h-[var(--control-height)] px-5 sm:px-8 gap-2.5',
   };
 
   return (
@@ -74,7 +74,7 @@ export const Button: React.FC<ButtonProps> = ({
       ) : (
         icon && <span className="shrink-0">{icon}</span>
       )}
-      <span>{children}</span>
+      <span className="truncate">{children}</span>
     </button>
   );
 };

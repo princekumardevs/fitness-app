@@ -115,7 +115,7 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
     <div className="flex flex-col gap-6 w-full max-w-md md:max-w-4xl mx-auto pb-28">
       {/* ── Session top bar (sticky) ───────────────────────────────── */}
       <header
-        className="sticky top-0 z-20 flex items-center justify-between pt-safe py-3 px-1"
+        className="sticky top-0 z-20 flex items-center justify-between pt-safe py-2.5 sm:py-3 px-1 gap-1 sm:gap-2"
         style={{
           background: 'var(--color-background)',
           borderBottom: '1px solid var(--color-border)',
@@ -125,24 +125,22 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
         <button
           type="button"
           onClick={onBackToToday}
-          className="flex items-center gap-1 font-semibold hover:opacity-70 active:opacity-50 transition-opacity"
+          className="flex items-center gap-1 font-semibold hover:opacity-70 active:scale-95 transition-all shrink-0 px-2 sm:px-3"
           style={{
             minHeight: 'var(--tap-min)',
-            minWidth: 'var(--tap-min)',
-            padding: '0 var(--space-3)',
             color: 'var(--color-muted)',
             fontSize: 'var(--text-sm)',
             transitionDuration: 'var(--duration-fast)',
           }}
         >
-          <span>←</span>
-          <span>Today</span>
+          <span className="text-base">←</span>
+          <span className="hidden xs:inline">Today</span>
         </button>
 
         {/* Plan day + elapsed */}
-        <div className="flex flex-col items-center">
+        <div className="flex flex-col items-center flex-1 min-w-0 px-1 text-center">
           <span
-            className="font-semibold tracking-[0.08em] uppercase"
+            className="font-semibold tracking-[0.08em] uppercase truncate max-w-full"
             style={{
               fontSize: 'var(--text-overline)',
               color: 'var(--color-muted)',
@@ -152,26 +150,33 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
             {planDay.key} · {elapsedMinutes}m
           </span>
           <h2
-            className="font-semibold tracking-tight"
-            style={{ fontSize: 'var(--text-h3)', color: 'var(--color-text)' }}
+            className="font-semibold tracking-tight truncate max-w-full"
+            style={{ fontSize: 'clamp(0.95rem, 3.5vw, 1.25rem)', color: 'var(--color-text)' }}
           >
             {planDay.name}
           </h2>
         </div>
 
         {/* Actions */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {onSkipRestOfSession && (
             <Button
               variant="ghost"
               size="sm"
               onClick={() => setShowSkipSessionSheet(true)}
               aria-label="Skip rest of workout"
+              className="text-xs px-2 sm:px-3"
             >
-              Skip Rest
+              <span className="hidden sm:inline">Skip Rest</span>
+              <span className="sm:hidden">Skip</span>
             </Button>
           )}
-          <Button variant="primary" size="sm" onClick={() => setShowFinishModal(true)}>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => setShowFinishModal(true)}
+            className="px-3 sm:px-4"
+          >
             Finish
           </Button>
         </div>

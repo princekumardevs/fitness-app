@@ -124,17 +124,17 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
         className="flex flex-col gap-1.5 pb-3"
         style={{ borderBottom: '1px solid var(--color-border)' }}
       >
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
             <h3
-              className="capitalize font-semibold tracking-tight"
-              style={{ fontSize: 'var(--text-h3)', color: 'var(--color-text)' }}
+              className="capitalize font-semibold tracking-tight truncate text-base sm:text-lg"
+              style={{ color: 'var(--color-text)' }}
             >
               {title}
             </h3>
             {isExerciseSkipped && (
               <span
-                className="inline-flex items-center gap-1 font-semibold px-2 py-0.5 rounded-sm"
+                className="inline-flex items-center gap-1 font-semibold px-2 py-0.5 rounded-sm shrink-0"
                 style={{
                   border: '1px dashed var(--color-border)',
                   color: 'var(--color-muted)',
@@ -149,12 +149,11 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <span
-              className="font-semibold px-2.5 py-1 rounded-sm tabular-nums"
+              className="font-semibold px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-sm tabular-nums text-xs sm:text-sm"
               style={{
                 fontFamily: 'var(--font-mono)',
-                fontSize: 'var(--text-sm)',
                 color: 'var(--color-muted)',
                 background: 'var(--color-surface-raised)',
                 border: '1px solid var(--color-border)',
@@ -169,9 +168,8 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
                     type="button"
                     onClick={onUnskipExercise}
                     aria-label={`Undo skip for ${title}`}
-                    className="min-h-[var(--tap-min)] px-3 py-1 font-semibold rounded-md border hover:opacity-80 active:opacity-60 transition-opacity"
+                    className="min-h-[var(--tap-min)] px-2.5 sm:px-3 py-1 font-semibold rounded-md border hover:opacity-80 active:scale-95 transition-all text-xs sm:text-sm"
                     style={{
-                      fontSize: 'var(--text-sm)',
                       background: 'var(--color-surface-raised)',
                       borderColor: 'var(--color-border)',
                       color: 'var(--color-text)',
@@ -186,9 +184,8 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
                     type="button"
                     onClick={() => setShowExerciseSkipSheet(true)}
                     aria-label={`Skip ${title}`}
-                    className="min-h-[var(--tap-min)] px-2.5 py-1 font-semibold rounded-md hover:opacity-80 active:opacity-60 transition-opacity"
+                    className="min-h-[var(--tap-min)] px-2 sm:px-2.5 py-1 font-semibold rounded-md hover:opacity-80 active:scale-95 transition-all text-xs sm:text-sm"
                     style={{
-                      fontSize: 'var(--text-sm)',
                       color: 'var(--color-muted)',
                       transitionDuration: 'var(--duration-fast)',
                     }}

@@ -633,7 +633,7 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
 
             {/* Action Buttons: Duplicate / Edit / Delete */}
             <div
-              className="grid grid-cols-3 gap-2 pt-2 border-t"
+              className="flex flex-wrap sm:flex-nowrap gap-2 pt-2 border-t"
               style={{ borderColor: 'var(--color-border)' }}
             >
               {onDuplicate && session._id && (
@@ -641,7 +641,7 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
                   variant="ghost"
                   size="sm"
                   onClick={() => onDuplicate(session._id!)}
-                  className="text-xs font-bold min-h-[44px]"
+                  className="flex-1 min-w-[90px] text-xs font-bold min-h-[44px]"
                 >
                   Duplicate
                 </Button>
@@ -650,16 +650,13 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
                 variant="ghost"
                 size="sm"
                 onClick={() => {
-                  // If no external onEdit handler, go into inline edit mode.
-                  // If external onEdit is provided (e.g. navigate to edit page),
-                  // call it but also allow inline header editing.
                   if (onEdit && session._id) {
                     onEdit(session._id);
                   } else {
                     setIsEditingHeader(true);
                   }
                 }}
-                className="text-xs font-bold min-h-[44px]"
+                className="flex-1 min-w-[90px] text-xs font-bold min-h-[44px]"
               >
                 Edit Workout
               </Button>
@@ -668,7 +665,7 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
                   variant="danger"
                   size="sm"
                   onClick={() => onDelete(session._id!)}
-                  className="text-xs font-bold min-h-[44px]"
+                  className="flex-1 min-w-[90px] text-xs font-bold min-h-[44px]"
                 >
                   Delete
                 </Button>

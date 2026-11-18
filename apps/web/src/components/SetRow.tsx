@@ -29,7 +29,7 @@ const setValueStyle: React.CSSProperties = {
   outline: 'none',
 };
 
-/** Stepper button (minus/plus) used inside SetRow — responsive 38-56px width, 56px height */
+/** Stepper button (minus/plus) used inside SetRow — responsive 34-48px width, 56px height */
 const StepBtn: React.FC<{
   label: string;
   onClick: () => void;
@@ -39,14 +39,14 @@ const StepBtn: React.FC<{
     type="button"
     aria-label={label}
     onClick={onClick}
-    className="flex items-center justify-center hover:opacity-70 active:opacity-50 select-none transition-opacity shrink-0 px-1 sm:px-2"
+    className="flex items-center justify-center hover:opacity-80 active:scale-90 select-none transition-all duration-150 shrink-0 px-0.5 sm:px-1.5"
     style={{
-      width: 'clamp(38px, 10vw, 56px)',
-      minWidth: 'clamp(38px, 10vw, 56px)',
+      width: 'clamp(34px, 9vw, 48px)',
+      minWidth: 'clamp(34px, 9vw, 48px)',
       height: 'var(--stepper-button)',
       background: 'var(--color-surface-raised)',
       color: 'var(--color-text)',
-      fontSize: '0.875rem',
+      fontSize: 'clamp(0.75rem, 2.5vw, 0.875rem)',
       fontWeight: 700,
       transitionDuration: 'var(--duration-fast)',
     }}
@@ -225,7 +225,7 @@ const SetRowComponent: React.FC<SetRowProps> = ({
   return (
     <div
       data-testid={`set-row-${set.clientId ?? set.setIndex}`}
-      className="flex flex-col gap-2.5 sm:gap-3 p-2.5 sm:p-3 transition-[background-color,border-color]"
+      className="flex flex-col gap-2 sm:gap-2.5 p-2 sm:p-3 transition-all duration-150"
       style={{
         background: rowBg,
         border: rowBorder,
@@ -331,7 +331,7 @@ const SetRowComponent: React.FC<SetRowProps> = ({
       </div>
 
       {/* Load & Reps steppers row */}
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-2 sm:gap-3">
         {/* Load (kg) */}
         <div className="flex flex-col gap-1">
           <label
@@ -418,7 +418,7 @@ const SetRowComponent: React.FC<SetRowProps> = ({
         >
           RIR
         </label>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2">
           {RIR_OPTIONS.map((rir) => {
             const isSelected = set.rir === rir;
             const label = rir === 3 ? '3+' : String(rir);
@@ -428,7 +428,7 @@ const SetRowComponent: React.FC<SetRowProps> = ({
                 type="button"
                 aria-pressed={isSelected}
                 onClick={() => handleRirSelect(rir)}
-                className="flex-1 flex items-center justify-center font-semibold select-none active:scale-[0.98] transition-[transform,background,color]"
+                className="flex-1 min-w-0 flex items-center justify-center font-semibold select-none active:scale-95 transition-all duration-150"
                 style={{
                   minHeight: 'var(--tap-min)',
                   height: 'var(--tap-min)',
@@ -439,7 +439,7 @@ const SetRowComponent: React.FC<SetRowProps> = ({
                     ? '1px solid var(--color-primary)'
                     : '1px solid var(--color-border)',
                   fontFamily: 'var(--font-mono)',
-                  fontSize: 'var(--text-h3)',
+                  fontSize: 'clamp(0.95rem, 3.2vw, 1.25rem)',
                   transitionDuration: 'var(--duration-fast)',
                 }}
               >
