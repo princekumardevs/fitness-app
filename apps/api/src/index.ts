@@ -2,8 +2,12 @@ import dotenv from 'dotenv';
 import { app } from './app.js';
 import { connectDb } from './db.js';
 import { seedPlan } from './seed/seedPlan.js';
+import { validateJwtSecretStrength } from './middleware/auth.js';
 
 dotenv.config();
+
+// Production guard: refuse startup unless JWT_SECRET is strong (>= 32 chars)
+validateJwtSecretStrength(process.env['JWT_SECRET'], process.env['NODE_ENV']);
 
 const PORT = process.env['PORT'] ?? process.env['API_PORT'] ?? 3001;
 

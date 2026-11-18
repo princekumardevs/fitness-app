@@ -22,6 +22,9 @@ import { exportRouter } from './routes/export.js';
 
 export const app = express();
 
+// Trust first proxy hop (e.g. Render, reverse proxy) for accurate client IP in rate limiters
+app.set('trust proxy', 1);
+
 // Gzip / Brotli compression for high performance responses
 app.use(compression());
 
@@ -40,7 +43,9 @@ app.use(
   }),
 );
 
-app.use(express.json());
+// Explicit body size limits to prevent abuse
+app.use(express.json({ limit: '50kb' }));
+app.use(express.urlencoded({ extended: true, limit: '50kb' }));
 app.use(cookieParser());
 
 // Rate limiting on auth endpoints (skipped in tests)

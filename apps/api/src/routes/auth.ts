@@ -52,6 +52,7 @@ authRouter.post('/auth/login', (req, res) => {
 authRouter.post('/auth/logout', (_req, res) => {
   res.clearCookie('token', {
     httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
     sameSite: 'lax',
   });
   res.status(200).json({ ok: true });
