@@ -77,6 +77,58 @@ describe('Exercise Detail Pure Functions', () => {
       expect(best?.reps).toBe(12);
       expect(best?.date).toBe('2026-11-05');
     });
+
+    // ─── estimated1RM cap boundary tests ──────────────────────────────────────
+
+    it('populates estimated1RM when the best set has exactly 10 reps', () => {
+      const sessions: ExerciseSessionInput[] = [
+        {
+          sessionId: 's1',
+          date: '2026-11-01',
+          // 20kg × 10 → Epley: 20 * (1 + 10/30) ≈ 26.7
+          sets: [{ load: 20, reps: 10, isWarmup: false }],
+        },
+      ];
+
+      const best = findBestSet(sessions);
+      expect(best).not.toBeNull();
+      expect(best?.reps).toBe(10);
+      expect(best?.estimated1RM).toBeDefined();
+      expect(best?.estimated1RM).toBeCloseTo(26.7, 1);
+    });
+
+    it('leaves estimated1RM undefined when the best set has 11 reps', () => {
+      const sessions: ExerciseSessionInput[] = [
+        {
+          sessionId: 's1',
+          date: '2026-11-01',
+          sets: [{ load: 20, reps: 11, isWarmup: false }],
+        },
+      ];
+
+      const best = findBestSet(sessions);
+      expect(best).not.toBeNull();
+      expect(best?.reps).toBe(11);
+      expect(best?.estimated1RM).toBeUndefined();
+    });
+
+    it('chooses the set with the highest Epley score even if >10 reps, but hides estimated1RM', () => {
+      // 20kg × 15 Epley = 30.0; 20kg × 10 Epley ≈ 26.7 → 15-rep set wins scoring
+      const sessions: ExerciseSessionInput[] = [
+        {
+          sessionId: 's1',
+          date: '2026-11-01',
+          sets: [
+            { load: 20, reps: 10, isWarmup: false },
+            { load: 20, reps: 15, isWarmup: false },
+          ],
+        },
+      ];
+
+      const best = findBestSet(sessions);
+      expect(best?.reps).toBe(15);
+      expect(best?.estimated1RM).toBeUndefined();
+    });
   });
 
   // ─── 2. calculateRepsAtLoadOverTime ─────────────────────────────────────────

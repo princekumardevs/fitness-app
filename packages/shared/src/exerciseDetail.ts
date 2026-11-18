@@ -1,4 +1,4 @@
-import { calculate1RM } from './prs.js';
+import { calculate1RM, MAX_REPS_FOR_1RM_ESTIMATE } from './prs.js';
 
 // ─── Interfaces ──────────────────────────────────────────────────────────────
 
@@ -109,6 +109,9 @@ export interface ExerciseDetailResult {
  *
  * Formula / Criteria:
  *   - Load exercises: highest estimated 1RM (Epley formula: load * (1 + reps/30)).
+ *     `estimated1RM` is only populated when reps ≤ MAX_REPS_FOR_1RM_ESTIMATE (10);
+ *     Epley is unreliable above that threshold. For higher-rep sets the caller
+ *     should use `repsAtLoad` (best reps at each load) as the progression metric.
  *   - Bodyweight / 0 load: highest reps count.
  *   - Warmups are strictly ignored.
  */
@@ -127,8 +130,12 @@ export function findBestSet(sessions: ExerciseSessionInput[]): BestSetResult | n
       let est1RM: number | undefined;
 
       if (load !== null && load > 0) {
-        est1RM = calculate1RM(load, reps);
-        score = est1RM;
+        const rawEst = calculate1RM(load, reps);
+        score = rawEst;
+        // Only expose the estimate when Epley is reliable (≤ 10 reps)
+        if (reps <= MAX_REPS_FOR_1RM_ESTIMATE) {
+          est1RM = rawEst;
+        }
       } else {
         // Bodyweight or no load: score by reps
         score = reps;

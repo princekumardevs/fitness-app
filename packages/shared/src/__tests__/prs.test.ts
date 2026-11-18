@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   calculate1RM,
   calculateLiftProgress,
+  MAX_REPS_FOR_1RM_ESTIMATE,
   type LiftSessionInput,
 } from '../prs.js';
 
@@ -21,6 +22,10 @@ describe('PR and 1RM Calculations (calculate1RM)', () => {
   it('handles 0 reps or 0 load gracefully', () => {
     expect(calculate1RM(0, 10)).toBe(0);
     expect(calculate1RM(15, 0)).toBe(0);
+  });
+
+  it('MAX_REPS_FOR_1RM_ESTIMATE constant equals 10', () => {
+    expect(MAX_REPS_FOR_1RM_ESTIMATE).toBe(10);
   });
 });
 
@@ -94,5 +99,60 @@ describe('Lift Progress & PR History (calculateLiftProgress)', () => {
     expect(progress.maxLoad).toBe(10);
     expect(progress.best1RM).toBe(14);
   });
-});
 
+  // ─── Estimated 1RM cap boundary tests ───────────────────────────────────────
+
+  it('sets estimated1RM on history point when best set has exactly 10 reps', () => {
+    const sessions: LiftSessionInput[] = [
+      {
+        sessionId: 's1',
+        date: '2026-10-15',
+        // 20kg × 10 → Epley: 20 * (1 + 10/30) = 20 * 1.333... = 26.7
+        sets: [{ load: 20, reps: 10, isWarmup: false }],
+      },
+    ];
+
+    const progress = calculateLiftProgress(sessions, 'bench-press');
+    expect(progress.history).toHaveLength(1);
+    const point = progress.history[0]!;
+    expect(point.estimated1RM).toBeDefined();
+    expect(point.estimated1RM).toBeCloseTo(26.7, 1);
+  });
+
+  it('leaves estimated1RM undefined on history point when best set has 11 reps', () => {
+    const sessions: LiftSessionInput[] = [
+      {
+        sessionId: 's1',
+        date: '2026-10-15',
+        sets: [{ load: 20, reps: 11, isWarmup: false }],
+      },
+    ];
+
+    const progress = calculateLiftProgress(sessions, 'bench-press');
+    const point = progress.history[0]!;
+    expect(point.estimated1RM).toBeUndefined();
+    // internal best1RM is still tracked for PR comparisons
+    expect(progress.best1RM).toBeGreaterThan(0);
+  });
+
+  it('uses correct estimated1RM cap when session mixes ≤10 and >10 rep sets', () => {
+    const sessions: LiftSessionInput[] = [
+      {
+        sessionId: 's1',
+        date: '2026-10-15',
+        sets: [
+          // ≤10 reps — eligible for 1RM estimate
+          { load: 20, reps: 10, isWarmup: false },
+          // >10 reps with higher Epley score — but should not expose estimated1RM
+          { load: 20, reps: 15, isWarmup: false },
+        ],
+      },
+    ];
+
+    const progress = calculateLiftProgress(sessions, 'bench-press');
+    const point = progress.history[0]!;
+    // The session best Epley score comes from the 15-rep set, so estimated1RM
+    // must be undefined because the winning set exceeded the cap
+    expect(point.estimated1RM).toBeUndefined();
+  });
+});
