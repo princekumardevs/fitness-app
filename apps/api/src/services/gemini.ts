@@ -103,7 +103,12 @@ export async function parseWorkoutTextWithGemini(
 
     const parsed = zodResult.data;
     const warnings = [...(parsed.warnings || [])];
-    const matchedExercise = parsed.matchedExercise || undefined;
+    const matchedExercise = parsed.matchedExercise?.slug
+      ? {
+          slug: parsed.matchedExercise.slug,
+          name: parsed.matchedExercise.name || parsed.matchedExercise.slug,
+        }
+      : undefined;
     const defaultSlug = matchedExercise?.slug || '';
 
     if (defaultSlug && exercises.length > 0) {
@@ -113,7 +118,11 @@ export async function parseWorkoutTextWithGemini(
       }
     }
 
-    const normalizedSets = normalizeParsedSets(parsed.sets || [], defaultSlug);
+    const setsInput = (parsed.sets || []).map((s) => ({
+      ...s,
+      load: s.load ?? undefined,
+    }));
+    const normalizedSets = normalizeParsedSets(setsInput, defaultSlug);
 
     return {
       raw: text,
