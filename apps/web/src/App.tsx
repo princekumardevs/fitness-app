@@ -1269,8 +1269,20 @@ function MainApp() {
       {/* Top App Header & Branding */}
       <div className="max-w-xl mx-auto mb-4 flex items-center justify-between border-b border-border pb-3">
         <div className="flex items-center gap-2">
-          <span className="text-xl" role="img" aria-label="flexed biceps">
-            💪
+          <span role="img" aria-label="flexed biceps" className="flex items-center">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="text-primary"
+            >
+              <path d="M6 4v16M18 4v16M3 8h3m12 0h3M3 16h3m12 0h3M6 8h12M6 16h12" />
+            </svg>
           </span>
           <span className="font-bold tracking-widest text-xs text-primary uppercase font-mono">
             FITTRACK
@@ -1289,11 +1301,23 @@ function MainApp() {
 
       {/* PWA Install Prompt */}
       {canInstall && (
-        <div className="max-w-md mx-auto mb-4 flex items-center justify-between bg-surface-raised border border-border rounded-lg px-4 py-3 gap-3">
-          <div className="flex items-center gap-2 flex-1 min-w-0">
-            <span className="text-lg" aria-hidden="true">
-              📲
-            </span>
+        <div className="max-w-xl mx-auto mb-4 flex items-center justify-between bg-surface-raised border border-border rounded-lg px-4 py-3 gap-3">
+          <div className="flex items-center gap-2.5 flex-1 min-w-0">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+              className="text-muted shrink-0"
+            >
+              <rect x="5" y="2" width="14" height="20" rx="2" ry="2" />
+              <line x1="12" y1="18" x2="12.01" y2="18" />
+            </svg>
             <p className="text-xs text-primary font-medium leading-snug">
               Install FitTrack as an app for offline access
             </p>

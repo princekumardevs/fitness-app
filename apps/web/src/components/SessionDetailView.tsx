@@ -447,7 +447,7 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
 
   if (isLoading) {
     return (
-      <div className="flex flex-col gap-5 w-full max-w-md md:max-w-2xl mx-auto pb-28 pt-2 px-3 sm:px-4">
+      <div className="flex flex-col gap-5 w-full max-w-xl mx-auto pb-28 pt-2 px-3 sm:px-4">
         <CardSkeleton className="h-20" />
         <CardSkeleton className="h-36" />
         <CardSkeleton className="h-48" />
@@ -497,7 +497,7 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
   };
 
   return (
-    <div className="flex flex-col gap-5 w-full max-w-md md:max-w-2xl mx-auto pb-28 pt-2 px-3 sm:px-4">
+    <div className="flex flex-col gap-5 w-full max-w-xl mx-auto pb-28 pt-2 px-3 sm:px-4">
       {/* Top Navigation Bar */}
       <header
         className="flex items-center justify-between gap-3 border-b pb-3"

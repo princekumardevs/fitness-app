@@ -127,16 +127,15 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   };
 
   return (
-    <div className="flex flex-col gap-6 w-full max-w-md md:max-w-2xl mx-auto pb-28 pt-2 px-3 sm:px-4 animate-in fade-in duration-150">
+    <div className="flex flex-col gap-6 w-full max-w-xl mx-auto pb-28 pt-2 px-3 sm:px-4 animate-in fade-in duration-150">
       {/* Header bar */}
       <header className="flex items-center justify-between gap-3">
         <div>
           <h1
-            className="font-bold tracking-tight flex items-center gap-2"
+            className="font-bold tracking-tight"
             style={{ fontSize: 'var(--text-h1)', color: 'var(--color-text)' }}
           >
-            <span>Workout History</span>
-            <span className="text-lg">📜</span>
+            Workout History
           </h1>
           <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}>
             Review past workouts, PRs, and volume
@@ -152,7 +151,20 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               aria-label="Open Recycle Bin"
               className="flex items-center gap-1.5"
             >
-              <span>🗑️</span>
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <polyline points="3 6 5 6 21 6" />
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+              </svg>
               <span className="hidden sm:inline">Recycle Bin</span>
               {recycleBinCount > 0 && (
                 <span
@@ -295,10 +307,16 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                   background: 'var(--color-surface-raised)',
                   border: '1px solid var(--color-border)',
                   color: 'var(--color-text)',
-                  fontSize: '16px',
+                  fontSize: '14px',
+                  colorScheme: 'dark',
                 }}
               />
-              <span style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}>to</span>
+              <span
+                className="text-xs uppercase tracking-wider font-semibold"
+                style={{ color: 'var(--color-muted)' }}
+              >
+                to
+              </span>
               <input
                 type="date"
                 aria-label="To date"
@@ -315,7 +333,8 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                   background: 'var(--color-surface-raised)',
                   border: '1px solid var(--color-border)',
                   color: 'var(--color-text)',
-                  fontSize: '16px',
+                  fontSize: '14px',
+                  colorScheme: 'dark',
                 }}
               />
             </div>
@@ -342,13 +361,26 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           }}
         >
           <div
-            className="w-12 h-12 rounded-full flex items-center justify-center text-2xl"
+            className="w-12 h-12 rounded-full flex items-center justify-center"
             style={{
               background: 'var(--color-surface-raised)',
               border: '1px solid var(--color-border)',
             }}
           >
-            🏋️
+            <svg
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="text-muted"
+              aria-hidden="true"
+            >
+              <path d="M6 4v16M18 4v16M3 8h3m12 0h3M3 16h3m12 0h3M6 8h12M6 16h12" />
+            </svg>
           </div>
           <div className="flex flex-col gap-1">
             <h3
@@ -433,14 +465,23 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                           {sess.status === 'skipped' && (
                             <span
                               data-testid="skip-badge"
-                              className="font-semibold px-2 py-0.5 rounded-sm flex items-center gap-1"
+                              className="font-semibold px-2 py-0.5 rounded-sm flex items-center gap-1.5"
                               style={{
                                 fontSize: 'var(--text-overline)',
                                 border: '1px dashed var(--color-border)',
                                 color: 'var(--color-muted)',
                               }}
                             >
-                              <span>⏸️</span>
+                              <svg
+                                width="10"
+                                height="10"
+                                viewBox="0 0 24 24"
+                                fill="currentColor"
+                                aria-hidden="true"
+                              >
+                                <rect x="5" y="4" width="4" height="16" rx="1" />
+                                <rect x="15" y="4" width="4" height="16" rx="1" />
+                              </svg>
                               <span>
                                 {sess.skipReason && REASON_CONFIG[sess.skipReason]
                                   ? `Skipped: ${REASON_CONFIG[sess.skipReason].label}`
@@ -471,7 +512,23 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                                 color: 'var(--color-on-primary)',
                               }}
                             >
-                              <span>🏆</span>
+                              <svg
+                                width="10"
+                                height="10"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                aria-hidden="true"
+                              >
+                                <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
+                                <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
+                                <path d="M4 22h16" />
+                                <path d="M10 14.66V17c0 .55-.45 1-1 1H7v2h10v-2h-2c-.55 0-1-.45-1-1v-2.34" />
+                                <path d="M6 2h12v7a6 6 0 0 1-12 0V2Z" />
+                              </svg>
                               <span>PR</span>
                             </span>
                           )}
@@ -515,9 +572,16 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                             color: 'var(--color-muted)',
                           }}
                         >
-                          <span>{durationDisplay}</span>
-                          <span>•</span>
-                          <span>{hardSetsDisplay}</span>
+                          {sess.status === 'skipped' &&
+                          (!sess.totalHardSets || sess.totalHardSets === 0) ? (
+                            <span>Skipped</span>
+                          ) : (
+                            <>
+                              <span>{durationDisplay}</span>
+                              <span>•</span>
+                              <span>{hardSetsDisplay}</span>
+                            </>
+                          )}
                         </div>
                       </div>
                     </div>

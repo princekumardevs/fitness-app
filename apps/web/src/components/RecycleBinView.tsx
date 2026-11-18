@@ -62,7 +62,7 @@ export const RecycleBinView: React.FC<RecycleBinViewProps> = ({
 
   if (isLoading) {
     return (
-      <div className="flex flex-col gap-4 w-full max-w-md md:max-w-2xl mx-auto pb-28 pt-2 px-3 sm:px-4">
+      <div className="flex flex-col gap-4 w-full max-w-xl mx-auto pb-28 pt-2 px-3 sm:px-4">
         <header className="flex items-center gap-3 border-b border-border pb-3">
           <Button variant="ghost" size="sm" onClick={onBack} className="min-h-[48px]">
             ← Back to History
@@ -76,7 +76,7 @@ export const RecycleBinView: React.FC<RecycleBinViewProps> = ({
   }
 
   return (
-    <div className="flex flex-col gap-5 w-full max-w-md md:max-w-2xl mx-auto pb-28 pt-2 px-3 sm:px-4">
+    <div className="flex flex-col gap-5 w-full max-w-xl mx-auto pb-28 pt-2 px-3 sm:px-4">
       {/* Top Header */}
       <header className="flex items-center justify-between gap-3 border-b border-border pb-3">
         <button
@@ -96,10 +96,7 @@ export const RecycleBinView: React.FC<RecycleBinViewProps> = ({
 
       {/* Screen Title */}
       <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-bold text-primary tracking-tight flex items-center gap-2">
-          <span>Recycle Bin</span>
-          <span aria-hidden="true">🗑️</span>
-        </h1>
+        <h1 className="text-2xl font-bold text-primary tracking-tight">Recycle Bin</h1>
         <p className="text-xs text-muted">
           Deleted workouts from the last 30 days. You can restore them anytime before they expire.
         </p>
@@ -108,8 +105,21 @@ export const RecycleBinView: React.FC<RecycleBinViewProps> = ({
       {/* Empty State */}
       {items.length === 0 ? (
         <Card className="flex flex-col items-center justify-center p-8 sm:p-12 text-center gap-3 bg-surface border border-border rounded-lg">
-          <div className="w-14 h-14 rounded-md bg-surface-raised border border-border flex items-center justify-center text-2xl text-muted">
-            🗑️
+          <div className="w-14 h-14 rounded-md bg-surface-raised border border-border flex items-center justify-center text-muted">
+            <svg
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <polyline points="3 6 5 6 21 6" />
+              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+            </svg>
           </div>
           <div className="flex flex-col gap-1">
             <h2 className="text-base font-semibold text-primary">Recycle Bin is empty</h2>
