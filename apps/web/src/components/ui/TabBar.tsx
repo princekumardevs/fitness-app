@@ -216,6 +216,7 @@ export const TabBar: React.FC<TabBarProps> = ({
               <span
                 className="relative z-10 font-semibold uppercase leading-none truncate max-w-full px-0.5 transition-colors duration-150"
                 style={{
+                  fontFamily: 'var(--font-text)',
                   fontSize: 'clamp(8px, 2.2vw, 10px)',
                   letterSpacing: '0.02em',
                   color: isActive ? 'var(--color-on-primary)' : 'var(--color-muted)',

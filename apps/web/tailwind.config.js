@@ -21,26 +21,9 @@ export default {
         'on-danger': 'var(--color-on-danger)',
       },
       fontFamily: {
-        // text → Geist (body), mono → JetBrains Mono (data/numbers)
-        sans: [
-          'Geist',
-          '-apple-system',
-          'BlinkMacSystemFont',
-          '"Segoe UI"',
-          'Roboto',
-          'Helvetica',
-          'Arial',
-          'sans-serif',
-        ],
-        mono: [
-          '"JetBrains Mono"',
-          'ui-monospace',
-          'SFMono-Regular',
-          'Menlo',
-          'Monaco',
-          'Consolas',
-          'monospace',
-        ],
+        // text → Geist (body), mono → JetBrains Mono (data/numbers) via CSS variables
+        sans: ['var(--font-text)', 'sans-serif'],
+        mono: ['var(--font-mono)', 'monospace'],
       },
       fontSize: {
         overline: ['0.64rem', { lineHeight: '1.4', letterSpacing: '0.08em' }],

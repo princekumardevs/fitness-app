@@ -48,12 +48,13 @@ function MetricField({
             : parseInt(e.target.value, 10);
           onChange(isNaN(val) ? null : val);
         }}
-        className="w-full rounded-md px-3 font-semibold focus:outline-none tabular-nums transition-colors"
+        className="w-full rounded-md px-3 font-semibold focus:outline-none tabular-nums transition-colors font-mono"
         style={{
           height: 'var(--control-height)',
           background: 'var(--color-surface-raised)',
           border: '1px solid var(--color-border)',
           color: 'var(--color-text)',
+          fontFamily: 'var(--font-mono)',
           fontSize: '16px',
         }}
       />
@@ -276,6 +277,7 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
             background: 'var(--color-surface-raised)',
             border: '1px solid var(--color-border)',
             color: 'var(--color-text)',
+            fontFamily: 'var(--font-text)',
             fontSize: '16px',
             lineHeight: 1.5,
           }}

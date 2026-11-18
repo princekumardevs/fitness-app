@@ -46,6 +46,7 @@ const StepBtn: React.FC<{
       height: 'var(--stepper-button)',
       background: 'var(--color-surface-raised)',
       color: 'var(--color-text)',
+      fontFamily: 'var(--font-mono)',
       fontSize: 'clamp(0.75rem, 2.5vw, 0.875rem)',
       fontWeight: 700,
       transitionDuration: 'var(--duration-fast)',

@@ -197,7 +197,8 @@ const HeaderEditForm: React.FC<HeaderEditFormProps> = ({ session, planDays, onSa
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
           placeholder="Workout notes..."
-          className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-md p-3 text-[var(--color-text)] font-medium text-xs placeholder-[var(--color-muted)] focus:outline-none resize-none"
+          className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-md p-3 text-[var(--color-text)] font-sans font-medium text-xs placeholder-[var(--color-muted)] focus:outline-none resize-none"
+          style={{ fontFamily: 'var(--font-text)' }}
         />
       </div>
 

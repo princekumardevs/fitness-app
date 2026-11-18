@@ -2,9 +2,22 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ─── Design tokens (DESIGN.md) ─────────────────────────────────────── */
-/* Fonts – Google Fonts CDN (TODO: self-host WOFF2 subsets for production) */
-@import url('https://fonts.googleapis.com/css2?family=Geist:wght@300;400;600;700&family=JetBrains+Mono:wght@400;600&display=swap');
+/* ─── Self-hosted variable fonts (100% offline, cross-platform & zero-latency) ─── */
+@font-face {
+  font-family: 'Geist';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/Geist-Variable.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 100 800;
+  font-display: swap;
+  src: url('/fonts/JetBrainsMono-Variable.woff2') format('woff2');
+}
 
 :root {
   /* Colors – light theme */
@@ -121,6 +134,25 @@ body {
   line-height: 1.5;
   font-variant-numeric: tabular-nums;
   text-rendering: optimizeLegibility;
+}
+
+/* Ensure all interactive controls, inputs, and textareas inherit design fonts */
+button,
+input,
+optgroup,
+select,
+textarea {
+  font-family: inherit;
+}
+
+.font-mono,
+[data-font='mono'] {
+  font-family: var(--font-mono) !important;
+}
+
+.font-sans,
+[data-font='sans'] {
+  font-family: var(--font-text) !important;
 }
 
 /* ─── Buttery smooth animations ───────────────────────────────────────── */
