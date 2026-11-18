@@ -23,12 +23,13 @@ const setValueStyle: React.CSSProperties = {
   background: 'transparent',
   height: '100%',
   width: '100%',
+  minWidth: 0,
   textAlign: 'center',
   border: 'none',
   outline: 'none',
 };
 
-/** Stepper button (minus/plus) used inside SetRow — 56px target */
+/** Stepper button (minus/plus) used inside SetRow — responsive 38-56px width, 56px height */
 const StepBtn: React.FC<{
   label: string;
   onClick: () => void;
@@ -38,13 +39,14 @@ const StepBtn: React.FC<{
     type="button"
     aria-label={label}
     onClick={onClick}
-    className="flex items-center justify-center hover:opacity-70 active:opacity-50 select-none transition-opacity"
+    className="flex items-center justify-center hover:opacity-70 active:opacity-50 select-none transition-opacity shrink-0 px-1 sm:px-2"
     style={{
-      minWidth: 'var(--stepper-button)',
+      width: 'clamp(38px, 10vw, 56px)',
+      minWidth: 'clamp(38px, 10vw, 56px)',
       height: 'var(--stepper-button)',
       background: 'var(--color-surface-raised)',
       color: 'var(--color-text)',
-      fontSize: '1rem',
+      fontSize: '0.875rem',
       fontWeight: 700,
       transitionDuration: 'var(--duration-fast)',
     }}
@@ -223,7 +225,7 @@ const SetRowComponent: React.FC<SetRowProps> = ({
   return (
     <div
       data-testid={`set-row-${set.clientId ?? set.setIndex}`}
-      className="flex flex-col gap-3 p-3 transition-[background-color,border-color]"
+      className="flex flex-col gap-2.5 sm:gap-3 p-2.5 sm:p-3 transition-[background-color,border-color]"
       style={{
         background: rowBg,
         border: rowBorder,

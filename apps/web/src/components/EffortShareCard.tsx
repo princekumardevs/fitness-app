@@ -91,28 +91,36 @@ export const EffortShareCard: React.FC<EffortShareCardProps> = ({ effortShare })
           <span className="text-[10px] font-semibold uppercase tracking-wider text-muted font-mono">
             RIR Distribution:
           </span>
-          <div className="grid grid-cols-4 gap-2 text-center font-mono">
-            <div className="flex flex-col p-2 rounded-md bg-surface-raised border border-border">
-              <span className="text-[10px] text-muted font-semibold uppercase">RIR 0 (Max)</span>
-              <span className="text-base font-bold text-primary tabular-nums">
+          <div className="grid grid-cols-4 gap-1 sm:gap-2 text-center font-mono">
+            <div className="flex flex-col p-1.5 sm:p-2 rounded-md bg-surface-raised border border-border">
+              <span className="text-[9px] sm:text-[10px] text-muted font-semibold uppercase">
+                RIR 0 (Max)
+              </span>
+              <span className="text-sm sm:text-base font-bold text-primary tabular-nums">
                 {breakdown.rir0}
               </span>
             </div>
-            <div className="flex flex-col p-2 rounded-md bg-surface-raised border border-border">
-              <span className="text-[10px] text-muted font-semibold uppercase">RIR 1</span>
-              <span className="text-base font-bold text-primary tabular-nums">
+            <div className="flex flex-col p-1.5 sm:p-2 rounded-md bg-surface-raised border border-border">
+              <span className="text-[9px] sm:text-[10px] text-muted font-semibold uppercase">
+                RIR 1
+              </span>
+              <span className="text-sm sm:text-base font-bold text-primary tabular-nums">
                 {breakdown.rir1}
               </span>
             </div>
-            <div className="flex flex-col p-2 rounded-md bg-surface-raised border border-border">
-              <span className="text-[10px] text-muted font-semibold uppercase">RIR 2</span>
-              <span className="text-base font-bold text-primary tabular-nums">
+            <div className="flex flex-col p-1.5 sm:p-2 rounded-md bg-surface-raised border border-border">
+              <span className="text-[9px] sm:text-[10px] text-muted font-semibold uppercase">
+                RIR 2
+              </span>
+              <span className="text-sm sm:text-base font-bold text-primary tabular-nums">
                 {breakdown.rir2}
               </span>
             </div>
-            <div className="flex flex-col p-2 rounded-md bg-surface-raised border border-border">
-              <span className="text-[10px] text-muted font-semibold uppercase">RIR 3+</span>
-              <span className="text-base font-bold text-muted tabular-nums">
+            <div className="flex flex-col p-1.5 sm:p-2 rounded-md bg-surface-raised border border-border">
+              <span className="text-[9px] sm:text-[10px] text-muted font-semibold uppercase">
+                RIR 3+
+              </span>
+              <span className="text-sm sm:text-base font-bold text-muted tabular-nums">
                 {breakdown.rir3Plus}
               </span>
             </div>

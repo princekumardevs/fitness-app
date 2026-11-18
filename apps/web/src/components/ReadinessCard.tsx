@@ -121,11 +121,11 @@ export const ReadinessCard: React.FC<ReadinessCardProps> = ({ readiness }) => {
       </div>
 
       {/* Component breakdown */}
-      <div className="grid grid-cols-3 gap-2 pt-1">
+      <div className="grid grid-cols-3 gap-1.5 sm:gap-2 pt-1">
         {readiness.components.map((comp) => (
           <div
             key={comp.name}
-            className="flex flex-col items-center p-2 rounded-md text-center gap-0.5"
+            className="flex flex-col items-center p-1.5 sm:p-2 rounded-md text-center gap-0.5"
             style={{
               background: 'var(--color-surface-raised)',
               border: '1px solid var(--color-border)',

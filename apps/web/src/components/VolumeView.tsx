@@ -61,7 +61,7 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
           <span className="text-[10px] font-semibold text-muted uppercase tracking-wider font-mono">
             Weekly Volume
           </span>
-          <span className="text-xs font-semibold text-primary tabular-nums font-mono">
+          <span className="text-xs font-semibold text-primary tabular-nums font-mono truncate max-w-[180px] text-center">
             {weekStart} – {weekEnd}
           </span>
         </div>

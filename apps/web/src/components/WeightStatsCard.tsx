@@ -74,9 +74,9 @@ export const WeightStatsCard: React.FC<WeightStatsCardProps> = ({
       </div>
 
       {/* 3 KPI tiles — key stats in stat light weight */}
-      <div className="grid grid-cols-3 gap-2.5">
+      <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5">
         <div
-          className="flex flex-col items-center p-3 rounded-md text-center"
+          className="flex flex-col items-center p-2 sm:p-3 rounded-md text-center"
           style={{
             background: 'var(--color-surface-raised)',
             border: '1px solid var(--color-border)',
@@ -92,7 +92,7 @@ export const WeightStatsCard: React.FC<WeightStatsCardProps> = ({
             className="font-light tabular-nums leading-none"
             style={{
               fontFamily: 'var(--font-mono)',
-              fontSize: '1.563rem',
+              fontSize: 'clamp(1rem, 4vw, 1.563rem)',
               color: 'var(--color-text)',
             }}
           >
@@ -107,7 +107,7 @@ export const WeightStatsCard: React.FC<WeightStatsCardProps> = ({
         </div>
 
         <div
-          className="flex flex-col items-center p-3 rounded-md text-center"
+          className="flex flex-col items-center p-2 sm:p-3 rounded-md text-center"
           style={{
             background: 'var(--color-surface-raised)',
             border: '1px solid var(--color-border)',
@@ -123,7 +123,7 @@ export const WeightStatsCard: React.FC<WeightStatsCardProps> = ({
             className="font-light tabular-nums leading-none"
             style={{
               fontFamily: 'var(--font-mono)',
-              fontSize: '1.563rem',
+              fontSize: 'clamp(1rem, 4vw, 1.563rem)',
               color: 'var(--color-text)',
             }}
           >
@@ -138,7 +138,7 @@ export const WeightStatsCard: React.FC<WeightStatsCardProps> = ({
         </div>
 
         <div
-          className="flex flex-col items-center p-3 rounded-md text-center"
+          className="flex flex-col items-center p-2 sm:p-3 rounded-md text-center"
           style={{
             background: 'var(--color-surface-raised)',
             border: '1px solid var(--color-border)',
@@ -154,7 +154,7 @@ export const WeightStatsCard: React.FC<WeightStatsCardProps> = ({
             className="font-light tabular-nums leading-none"
             style={{
               fontFamily: 'var(--font-mono)',
-              fontSize: '1.563rem',
+              fontSize: 'clamp(1rem, 4vw, 1.563rem)',
               color: 'var(--color-text)',
             }}
           >

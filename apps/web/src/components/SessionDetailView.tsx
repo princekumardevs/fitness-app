@@ -202,7 +202,10 @@ const HeaderEditForm: React.FC<HeaderEditFormProps> = ({ session, planDays, onSa
       </div>
 
       {/* Actions */}
-      <div className="flex items-center justify-end gap-2.5 pt-1 border-t border-slate-800">
+      <div
+        className="flex items-center justify-end gap-2.5 pt-1 border-t"
+        style={{ borderColor: 'var(--color-border)' }}
+      >
         <Button variant="ghost" size="sm" onClick={onCancel} className="min-h-[44px]">
           Cancel
         </Button>
@@ -235,14 +238,23 @@ const AddExercisePicker: React.FC<AddExercisePickerProps> = ({
   return (
     <div className="flex flex-col gap-3 pt-2">
       <div className="flex flex-col gap-1">
-        <label htmlFor="add-exercise-select" className="text-xs font-semibold text-slate-400">
+        <label
+          htmlFor="add-exercise-select"
+          className="text-xs font-semibold"
+          style={{ color: 'var(--color-muted)' }}
+        >
           Select exercise to add
         </label>
         <select
           id="add-exercise-select"
           value={selected}
           onChange={(e) => setSelected(e.target.value)}
-          className="bg-slate-950 border border-slate-700/80 rounded-xl px-3 py-2 text-slate-100 font-semibold min-h-[44px] focus:outline-none focus:border-amber-500 text-sm"
+          className="rounded-md px-3 py-2 font-semibold min-h-[44px] focus:outline-none text-sm"
+          style={{
+            background: 'var(--color-surface)',
+            border: '1px solid var(--color-border)',
+            color: 'var(--color-text)',
+          }}
         >
           {available.map((ex) => (
             <option key={ex.slug} value={ex.slug}>
@@ -447,7 +459,9 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
     return (
       <div className="flex flex-col items-center justify-center p-8 text-center gap-4 max-w-md mx-auto pt-12">
         <div className="text-3xl">⚠️</div>
-        <h2 className="text-lg font-bold text-slate-100">Workout session not found</h2>
+        <h2 className="text-lg font-bold" style={{ color: 'var(--color-text)' }}>
+          Workout session not found
+        </h2>
         <Button variant="ghost" onClick={onBack} className="min-h-[44px]">
           ← Back to History
         </Button>
@@ -484,12 +498,16 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
   return (
     <div className="flex flex-col gap-5 w-full max-w-md md:max-w-2xl mx-auto pb-28 pt-2 px-3 sm:px-4">
       {/* Top Navigation Bar */}
-      <header className="flex items-center justify-between gap-3 border-b border-slate-800/80 pb-3">
+      <header
+        className="flex items-center justify-between gap-3 border-b pb-3"
+        style={{ borderColor: 'var(--color-border)' }}
+      >
         <button
           type="button"
           onClick={onBack}
           aria-label="Back to History"
-          className="text-xs font-bold text-slate-400 hover:text-slate-100 min-h-[44px] px-2.5 rounded-xl hover:bg-slate-800/80 transition-colors flex items-center gap-1.5 active:scale-95"
+          className="text-xs font-bold min-h-[44px] px-2.5 rounded-md hover:opacity-70 transition-opacity flex items-center gap-1.5 active:scale-95"
+          style={{ color: 'var(--color-muted)', transitionDuration: 'var(--duration-fast)' }}
         >
           <span className="text-sm">←</span>
           <span>History</span>
@@ -614,13 +632,16 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
             )}
 
             {/* Action Buttons: Duplicate / Edit / Delete */}
-            <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-700/60">
+            <div
+              className="grid grid-cols-3 gap-2 pt-2 border-t"
+              style={{ borderColor: 'var(--color-border)' }}
+            >
               {onDuplicate && session._id && (
                 <Button
                   variant="ghost"
                   size="sm"
                   onClick={() => onDuplicate(session._id!)}
-                  className="text-xs font-bold text-slate-300 hover:text-amber-300 border border-slate-700/80 hover:bg-slate-800 min-h-[44px]"
+                  className="text-xs font-bold min-h-[44px]"
                 >
                   Duplicate
                 </Button>
@@ -638,7 +659,7 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
                     setIsEditingHeader(true);
                   }
                 }}
-                className="text-xs font-bold text-slate-300 hover:text-white border border-slate-700/80 hover:bg-slate-800 min-h-[44px]"
+                className="text-xs font-bold min-h-[44px]"
               >
                 Edit Workout
               </Button>
@@ -659,13 +680,15 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
 
       {/* Fatigue & Notes Card (read-only when not editing) */}
       {!isEditingHeader && (
-        <Card className="flex flex-col gap-3 p-4 bg-slate-900/90 border-slate-800">
+        <Card className="flex flex-col gap-3 p-4">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-semibold text-slate-400">Fatigue Level</span>
-            <span className="font-bold text-slate-200">
+            <span className="font-semibold" style={{ color: 'var(--color-muted)' }}>
+              Fatigue Level
+            </span>
+            <span className="font-bold" style={{ color: 'var(--color-text)' }}>
               {session.fatigue != null ? `${session.fatigue} / 5` : '—'}
               {session.fatigue != null && (
-                <span className="text-slate-400 font-normal ml-1.5">
+                <span className="font-normal ml-1.5" style={{ color: 'var(--color-muted)' }}>
                   ({getFatigueLabel(session.fatigue)})
                 </span>
               )}
@@ -673,11 +696,24 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
           </div>
 
           {session.notes && (
-            <div className="pt-2 border-t border-slate-800/80 flex flex-col gap-1">
-              <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+            <div
+              className="pt-2 border-t flex flex-col gap-1"
+              style={{ borderColor: 'var(--color-border)' }}
+            >
+              <span
+                className="text-[11px] font-semibold uppercase tracking-wider"
+                style={{ color: 'var(--color-muted)' }}
+              >
                 Notes
               </span>
-              <p className="text-xs sm:text-sm text-slate-300 italic bg-slate-800/60 p-2.5 rounded-xl border border-slate-700/50">
+              <p
+                className="text-xs sm:text-sm italic p-2.5 rounded-md"
+                style={{
+                  color: 'var(--color-text)',
+                  background: 'var(--color-surface-raised)',
+                  border: '1px solid var(--color-border)',
+                }}
+              >
                 &ldquo;{session.notes}&rdquo;
               </p>
             </div>
@@ -816,8 +852,14 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
 
             {/* Exercise-by-Exercise Progression Callouts */}
             {comparison.exerciseDeltas.some((d) => d.deltaText) && (
-              <div className="flex flex-col gap-1.5 pt-2 border-t border-slate-800">
-                <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+              <div
+                className="flex flex-col gap-1.5 pt-2 border-t"
+                style={{ borderColor: 'var(--color-border)' }}
+              >
+                <span
+                  className="text-[11px] font-semibold uppercase tracking-wider"
+                  style={{ color: 'var(--color-muted)' }}
+                >
                   Exercise Progression
                 </span>
                 <div className="flex flex-col gap-1.5">
@@ -826,14 +868,16 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
                     .map((d) => (
                       <div
                         key={d.exerciseSlug}
-                        className="flex items-center justify-between text-xs py-1 px-2.5 bg-slate-850 rounded-lg border border-slate-750"
+                        className="flex items-center justify-between text-xs py-1 px-2.5 rounded-md"
+                        style={{
+                          background: 'var(--color-surface-raised)',
+                          border: '1px solid var(--color-border)',
+                        }}
                       >
-                        <span className="font-semibold text-slate-300">{d.exerciseName}</span>
-                        <span
-                          className={`font-bold ${
-                            d.deltaText.startsWith('+') ? 'text-emerald-400' : 'text-amber-300'
-                          }`}
-                        >
+                        <span className="font-semibold" style={{ color: 'var(--color-text)' }}>
+                          {d.exerciseName}
+                        </span>
+                        <span style={{ color: 'var(--color-text)', fontWeight: 700 }}>
                           {d.deltaText}
                         </span>
                       </div>
@@ -843,7 +887,7 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
             )}
           </Card>
         ) : (
-          <Card className="p-4 bg-slate-900/60 border-slate-800 text-center text-xs text-slate-400">
+          <Card className="p-4 text-center text-xs" style={{ color: 'var(--color-muted)' }}>
             First session of this plan day — no previous workout to compare.
           </Card>
         )}

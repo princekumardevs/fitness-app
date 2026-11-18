@@ -101,6 +101,13 @@
 }
 
 /* ─── Base styles ────────────────────────────────────────────────────── */
+html,
+body {
+  overflow-x: hidden;
+  max-width: 100%;
+  width: 100%;
+}
+
 body {
   background-color: var(--color-background);
   color: var(--color-text);
@@ -119,12 +126,10 @@ textarea {
   font-size: 16px;
 }
 
-/* Minimum 44px tap targets */
+/* Minimum 44px tap target height for interactive controls */
 button,
-[role='button'],
-a {
+[role='button'] {
   min-height: var(--tap-min);
-  min-width: var(--tap-min);
 }
 
 /* Safe area insets for PWA */
