@@ -29,3 +29,7 @@ Thumbs.db
 playwright-report/
 test-results/
 
+# Backups
+backups/
+apps/api/backups/
+

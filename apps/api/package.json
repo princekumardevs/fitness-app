@@ -7,6 +7,7 @@
     "dev": "tsx watch src/index.ts",
     "seed": "tsx scripts/seed.ts",
     "migrate-plan": "tsx scripts/migrate-plan.ts",
+    "export-backup": "tsx scripts/export-backup.ts",
     "hash-passcode": "tsx scripts/hash-passcode.ts",
     "build": "tsc",
     "start": "node dist/index.js",
