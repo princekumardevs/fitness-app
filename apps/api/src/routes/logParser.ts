@@ -1,10 +1,25 @@
 import { Router, Request, Response } from 'express';
+import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { requireAuth } from '../middleware/auth.js';
 import { Exercise } from '../models/Exercise.js';
 import { parseWorkoutTextWithGemini } from '../services/gemini.js';
 
 export const logParserRouter = Router();
+
+/**
+ * Rate limiter for the AI log-parser endpoint.
+ * Allows 20 requests per 10-minute window per IP.
+ * Skipped in test environments to keep integration tests unaffected.
+ */
+const logParserLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000, // 10 minutes
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many parse requests — please wait before trying again.' },
+  skip: () => process.env['NODE_ENV'] === 'test',
+});
 
 const parseLogSchema = z.object({
   text: z.string().trim().min(1, 'Text is required'),
@@ -13,6 +28,7 @@ const parseLogSchema = z.object({
 logParserRouter.post(
   '/log/parse',
   requireAuth,
+  logParserLimiter,
   async (req: Request, res: Response): Promise<void> => {
     const parseResult = parseLogSchema.safeParse(req.body);
     if (!parseResult.success) {
@@ -34,7 +50,8 @@ logParserRouter.post(
 
       res.status(200).json(parsedResponse);
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Internal server error while parsing log';
+      const message =
+        err instanceof Error ? err.message : 'Internal server error while parsing log';
       res.status(500).json({ error: message });
     }
   },
