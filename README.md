@@ -54,7 +54,7 @@ fitness-app/
 │           ├── types.ts        # Core domain types
 │           ├── progression.ts  # Double-progression algorithm
 │           ├── volume.ts       # Weekly volume calculator
-│           ├── weightMath.ts   # EMA weight trend
+│           ├── weightMath.ts   # 7-day arithmetic mean weight trend
 │           ├── deload.ts       # Deload evaluator
 │           ├── effortBalance.ts # Push/pull ratios, RIR breakdown
 │           ├── exerciseDetail.ts # Exercise analytics (PRs, stall, 1RM)
@@ -146,7 +146,7 @@ fitness-app/
 
 | Endpoint                    | What it computes                                                                                   |
 | --------------------------- | -------------------------------------------------------------------------------------------------- |
-| `/insights/weight`          | 7-day EMA, daily dots, latest trend point                                                          |
+| `/insights/weight`          | 7-day arithmetic mean, daily dots, latest trend point                                              |
 | `/insights/progression`     | Double-progression suggestion + reason per exercise                                                |
 | `/insights/volume`          | Weekly hard sets per muscle vs. target bands                                                       |
 | `/insights/deload`          | Structured deload evaluator with severity score                                                    |
@@ -182,7 +182,7 @@ fitness-app/
 | `ProgressView`               | Exercise chart + PR list; drill into any exercise                            |
 | `ExerciseDetailView`         | Detailed analytics: best set, volume trend, stall detection, fatigue profile |
 | `DailyView` / `DailyLogForm` | Weight chart + daily log form (weight, steps, sleep, calories, protein)      |
-| `WeightChart`                | Interactive EMA chart (daily dots + 7-day average line)                      |
+| `WeightChart`                | Interactive weight chart (daily dots + 7-day average line)                   |
 | `WeightStatsCard`            | Today's weight, 7-day average, weekly rate                                   |
 | `WeeklyStatsTable`           | Weekly summary table with rate history                                       |
 | `VolumeView`                 | Weekly hard sets per muscle vs. target bands (bar chart)                     |
@@ -274,13 +274,29 @@ fitness-app/
 
 ### Environment Variables
 
-Copy `.env.example` in `apps/api/` and fill in:
+Copy `.env.example` to `apps/api/.env` and fill in:
 
 ```env
-MONGO_URI=mongodb://localhost:27017/fitness-app
-JWT_SECRET=your-secret
-GEMINI_API_KEY=your-gemini-key   # optional — AI features degrade gracefully without it
+# Server
+NODE_ENV=development
+PORT=3001
+
+# Database
+MONGODB_URI=mongodb://localhost:27017/fitness-app
+
+# Security (JWT_SECRET must be at least 32 characters in production)
+JWT_SECRET=change_me_to_a_random_64_byte_hex_string_32_chars_min
+PASSCODE_HASH=$2b$12$...
+
+# CORS (exact comma-separated origin allow-list)
 CORS_ORIGIN=http://localhost:5173
+
+# AI (Google Gemini)
+GEMINI_API_KEY=your-gemini-key   # optional — AI features degrade gracefully without it
+GEMINI_MODEL=gemini-3.8-flash
+
+# Keepalive (optional)
+RENDER_EXTERNAL_URL=
 ```
 
 ### Install & Run
@@ -362,3 +378,114 @@ All endpoints are prefixed with `/api/v1` and require authentication (cookie JWT
 | `GET`              | `/insights/weekly-review`       | Weekly coaching summary + AI phrasing |
 | `GET`              | `/insights/skip-reasons`        | Skip reason breakdown                 |
 | `GET`              | `/insights/adherence`           | Weekly adherence rate                 |
+
+---
+
+## 🚀 Deploying to Render
+
+FitTrack is designed to deploy on **Render** as two services: a Web Service for the API and a Static Site for the React PWA frontend.
+
+### 1. API Web Service
+
+1. Create a new **Web Service** connected to your repository.
+2. Configure settings:
+   - **Environment:** `Node`
+   - **Root Directory:** _(leave blank for repo root)_
+   - **Build Command:**
+     ```bash
+     npm ci && npm run build --workspace=packages/shared && npm run build --workspace=apps/api
+     ```
+   - **Start Command:**
+     ```bash
+     npm run start --workspace=apps/api
+     ```
+   - **Health Check Path:** `/api/v1/health`
+3. Add Environment Variables:
+   | Variable              | Value / Description                                               |
+   | --------------------- | ----------------------------------------------------------------- |
+   | `NODE_ENV`            | `production`                                                      |
+   | `PORT`                | `10000` _(Render sets this automatically)_                        |
+   | `MONGODB_URI`         | `mongodb+srv://...` _(Atlas connection string)_                   |
+   | `JWT_SECRET`          | 64-character random string _(min 32 chars enforced)_              |
+   | `PASSCODE_HASH`       | Bcrypt hash from `apps/api/scripts/hash-passcode.ts`              |
+   | `CORS_ORIGIN`         | Exact frontend URL, e.g. `https://fittrack-web.onrender.com`      |
+   | `GEMINI_API_KEY`      | _(Optional)_ Google AI Studio API key                             |
+   | `GEMINI_MODEL`        | `gemini-3.8-flash`                                                |
+   | `RENDER_EXTERNAL_URL` | _(Optional)_ URL of the service for automated self-ping keepalive |
+
+> [!NOTE]
+> `trust proxy` is set to `1` by default in Express, allowing Render's reverse proxy to pass through the real client IP for login rate limiting.
+
+### 2. Frontend Static Site
+
+1. Create a new **Static Site** on Render.
+2. Configure settings:
+   - **Build Command:**
+     ```bash
+     npm ci && npm run build --workspace=packages/shared && npm run build --workspace=apps/web
+     ```
+   - **Publish Directory:** `apps/web/dist`
+3. Add Environment Variable:
+   - `VITE_API_URL`: `https://your-api-service.onrender.com/api/v1`
+
+---
+
+## 💾 Database Backup & Disaster Recovery
+
+### Option 1: Built-in In-App Export
+
+Navigate to **More → Export** to download full workout data (sessions, sets, daily logs, measurements) as:
+
+- **JSON:** Complete raw backup format.
+- **CSV:** Multi-table document compatible with spreadsheet software.
+  Alternatively, request the authenticated endpoint directly:
+
+```bash
+curl -H "Cookie: token=<JWT>" "https://your-api.onrender.com/api/v1/export?format=json" -o backup.json
+```
+
+### Option 2: Local CLI Backup Script
+
+Run the automated dump script from the API workspace:
+
+```bash
+npm run export-backup --workspace=apps/api
+```
+
+This queries all active database models and generates a timestamped snapshot in `apps/api/backups/backup-<ISO-DATE>.json`.
+
+### Option 3: MongoDB Atlas Managed Backups
+
+If using MongoDB Atlas in production:
+
+1. Enable continuous cloud backups via Atlas UI under **Database Deployments → Backup**.
+2. For command-line dumps:
+   ```bash
+   mongodump --uri="<MONGODB_URI>" --out=./atlas-backup-$(date +%F)
+   ```
+3. To restore:
+   ```bash
+   mongorestore --uri="<MONGODB_URI>" ./atlas-backup-<DATE>/<DB_NAME>
+   ```
+
+---
+
+## 🔧 Troubleshooting
+
+- **Server refuses to start (`JWT_SECRET must be at least 32 characters long`):**
+  In production (`NODE_ENV=production`), startup is blocked if `JWT_SECRET` is weak or missing. Generate a strong key:
+  ```bash
+  node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+  ```
+- **Login fails with 429 Too Many Requests:**
+  Login is rate-limited to 5 attempts per 15-minute window per IP. Wait 15 minutes or flush the rate limit cache.
+- **CORS error in browser console:**
+  Verify that `CORS_ORIGIN` matches the exact client URL (including `https://` without a trailing slash).
+- **Gemini AI summaries / parser return 404 or fails:**
+  Confirm `GEMINI_MODEL=gemini-3.8-flash` is set in the environment. If the API key is invalid or quota is exceeded, the server automatically falls back to deterministic rule-based coaching without crashing.
+- **Log parser returns 429 Too Many Requests:**
+  The natural language parser is protected by a 20 request / 10-minute rate limit.
+- **Missing or expired deleted workout sessions:**
+  Soft-deleted sessions and their child set logs are retained in the Recycle Bin for 30 days. After day 30, they are automatically purged by the scheduled background cleaner and cannot be restored.
+- **Weight trend not showing weekly rate:**
+  The 7-day arithmetic mean requires at least 4 daily log entries within a 7-day sliding window to calculate a reliable weekly rate.
