@@ -72,7 +72,7 @@ describe('Weight Math & Bulking Trend Engine', () => {
     });
   });
 
-  describe('bulking status flags', () => {
+  describe('bulking status flags and stall detection', () => {
     it('flags "gaining_fast" when weekly rate > 0.35 kg/week', () => {
       const entries: DailyWeightEntry[] = [];
       for (let i = 1; i <= 7; i++) {
@@ -105,8 +105,7 @@ describe('Weight Math & Bulking Trend Engine', () => {
       expect(day14?.status).toBe('on_track');
     });
 
-    it('flags "stalled" when weekly rate < 0.10 kg/week for 2 consecutive weeks', () => {
-      // 28 days of flat weight (rates available from day 11 to 28, covering 14+ days of stall)
+    it('flags "stalled" when weekly rate is < 0.10 kg/week for 2 consecutive weeks (consecutive days)', () => {
       const entries: DailyWeightEntry[] = [];
       for (let i = 1; i <= 28; i++) {
         const dayStr = i < 10 ? `0${i}` : `${i}`;
@@ -118,10 +117,82 @@ describe('Weight Math & Bulking Trend Engine', () => {
       expect(day28?.status).toBe('stalled');
     });
 
-    it('flags "insufficient_data" when not enough data exists', () => {
+    it('flags "stalled" with realistic sparse data (missing days) when at least 5 rate points exist in 14 days spanning >= 10 days and all < 0.10', () => {
+      // 3 weeks of sparse logging (only 5 days per week: skips day 3 and day 7 each week)
+      // Flat weight 60.0 kg throughout
+      const entries: DailyWeightEntry[] = [];
+      for (let day = 1; day <= 22; day++) {
+        // Skip days 3, 7, 10, 14, 17, 21
+        if ([3, 7, 10, 14, 17, 21].includes(day)) continue;
+        const dayStr = day < 10 ? `0${day}` : `${day}`;
+        entries.push({ date: `2026-11-${dayStr}`, weightKg: 60.0 });
+      }
+
+      const result = computeWeightTrend(entries);
+      const day22 = result.find((r) => r.date === '2026-11-22');
+
+      expect(day22).toBeDefined();
+      expect(day22?.weeklyRate).not.toBeNull();
+      expect(day22?.weeklyRate).toBe(0);
+      expect(day22?.status).toBe('stalled');
+    });
+
+    it('does not flag "stalled" if fewer than 5 rate points exist in the last 14 days', () => {
+      // Very sparse logging: only 4 entries in the last 14 days
       const entries: DailyWeightEntry[] = [
+        // baseline week 1 so day 8 has a rate
         { date: '2026-11-01', weightKg: 60.0 },
+        { date: '2026-11-02', weightKg: 60.0 },
+        { date: '2026-11-03', weightKg: 60.0 },
+        { date: '2026-11-04', weightKg: 60.0 },
+        // only 3 days in week 2 and 3: Day 8, 15, 20
+        { date: '2026-11-08', weightKg: 60.0 },
+        { date: '2026-11-15', weightKg: 60.0 },
+        { date: '2026-11-20', weightKg: 60.0 },
       ];
+
+      const result = computeWeightTrend(entries);
+      const last = result[result.length - 1];
+      expect(last?.status).not.toBe('stalled');
+    });
+
+    it('does not flag "stalled" if 5 rate points exist but span less than 10 days', () => {
+      // Baseline entries so rate can be computed
+      const entries: DailyWeightEntry[] = [];
+      for (let i = 1; i <= 7; i++) {
+        const dayStr = i < 10 ? `0${i}` : `${i}`;
+        entries.push({ date: `2026-11-${dayStr}`, weightKg: 60.0 });
+      }
+      // Rate points only across days 8 to 12 (5 consecutive rate points, but only 5 days span: 12-8 = 4 days)
+      for (let i = 8; i <= 12; i++) {
+        const dayStr = i < 10 ? `0${i}` : `${i}`;
+        entries.push({ date: `2026-11-${dayStr}`, weightKg: 60.0 });
+      }
+
+      const result = computeWeightTrend(entries);
+      const day12 = result.find((r) => r.date === '2026-11-12');
+      expect(day12?.weeklyRate).toBe(0);
+      expect(day12?.status).toBe('on_track');
+    });
+
+    it('does not flag "stalled" if any rate point in the 14-day window is >= 0.10 kg/week', () => {
+      // 22 days of logging, but on day 15 weight spiked giving rate >= 0.10
+      const entries: DailyWeightEntry[] = [];
+      for (let day = 1; day <= 22; day++) {
+        if ([3, 7, 10, 14, 17, 21].includes(day)) continue;
+        const dayStr = day < 10 ? `0${day}` : `${day}`;
+        // Weight jumps on day 15 onwards to 60.5 kg
+        const weight = day >= 15 ? 60.5 : 60.0;
+        entries.push({ date: `2026-11-${dayStr}`, weightKg: weight });
+      }
+
+      const result = computeWeightTrend(entries);
+      const day22 = result.find((r) => r.date === '2026-11-22');
+      expect(day22?.status).not.toBe('stalled');
+    });
+
+    it('flags "insufficient_data" when not enough data exists', () => {
+      const entries: DailyWeightEntry[] = [{ date: '2026-11-01', weightKg: 60.0 }];
 
       const result = computeWeightTrend(entries);
       expect(result[0]?.status).toBe('insufficient_data');

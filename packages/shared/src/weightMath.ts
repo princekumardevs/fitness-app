@@ -96,22 +96,29 @@ export function computeWeightTrend(entries: DailyWeightEntry[]): WeightTrendPoin
       if (weeklyRate > 0.35) {
         status = 'gaining_fast';
       } else {
-        // Check for sustained stall: < 0.10 kg/week for 2 weeks running (14 consecutive days of rate history)
-        let isStalledFor2Weeks = true;
-        let checksCount = 0;
+        // Check for sustained stall: at least 5 rate points in the last 14 days,
+        // spanning at least 10 days, all below 0.10 kg/week.
+        const windowRates: Array<{ date: string; rate: number }> = [];
 
         for (let offset = -13; offset <= 0; offset++) {
           const checkDate = shiftDate(item.date, offset);
           const pastRate = rateMap.get(checkDate);
-          if (pastRate === undefined || pastRate >= 0.1) {
-            isStalledFor2Weeks = false;
-            break;
+          if (pastRate !== undefined) {
+            windowRates.push({ date: checkDate, rate: pastRate });
           }
-          checksCount++;
         }
 
-        if (isStalledFor2Weeks && checksCount === 14) {
-          status = 'stalled';
+        if (windowRates.length >= 5) {
+          const earliest = parseDateUTC(windowRates[0]!.date).getTime();
+          const latest = parseDateUTC(windowRates[windowRates.length - 1]!.date).getTime();
+          const daySpan = Math.round((latest - earliest) / (1000 * 86400));
+          const allBelowThreshold = windowRates.every((r) => r.rate < 0.1);
+
+          if (daySpan >= 9 && allBelowThreshold) {
+            status = 'stalled';
+          } else {
+            status = 'on_track';
+          }
         } else {
           status = 'on_track';
         }
