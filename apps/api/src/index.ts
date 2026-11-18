@@ -3,6 +3,7 @@ import { app } from './app.js';
 import { connectDb } from './db.js';
 import { seedPlan } from './seed/seedPlan.js';
 import { validateJwtSecretStrength } from './middleware/auth.js';
+import { purgeSoftDeletedRecords } from './services/purgeService.js';
 
 dotenv.config();
 
@@ -21,6 +22,22 @@ async function bootstrap(): Promise<void> {
       await connectDb();
       console.log('[api] Connected to MongoDB');
       await seedPlan();
+      await purgeSoftDeletedRecords();
+
+      // Daily maintenance: purge soft-deleted records older than 30 days
+      const PURGE_INTERVAL = 24 * 60 * 60 * 1000;
+      setInterval(async () => {
+        try {
+          const res = await purgeSoftDeletedRecords();
+          if (res.purgedSessions > 0 || res.purgedSets > 0) {
+            console.log(
+              `[purge] Daily purge: removed ${res.purgedSessions} sessions, ${res.purgedSets} sets`,
+            );
+          }
+        } catch (e) {
+          console.warn('[purge] Scheduled purge notice:', (e as Error).message);
+        }
+      }, PURGE_INTERVAL);
     } else {
       console.warn('[api] MONGODB_URI not set; skipping database connection');
     }

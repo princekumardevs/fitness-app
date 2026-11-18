@@ -12,6 +12,7 @@ import { Session } from '../models/Session.js';
 import { SetLog } from '../models/SetLog.js';
 import { PlanDay } from '../models/PlanDay.js';
 import { computeLastSetsByExercise, computeSessionSummary } from '../services/sessionHelper.js';
+import { purgeSoftDeletedRecords } from '../services/purgeService.js';
 
 export const sessionsRouter = Router();
 
@@ -248,6 +249,9 @@ sessionsRouter.get('/sessions/history', requireAuth, async (req, res) => {
 
 sessionsRouter.get('/sessions/recycle-bin', requireAuth, async (req, res) => {
   try {
+    // Purge records older than 30 days before listing
+    await purgeSoftDeletedRecords();
+
     const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
     const sessions = await Session.find({
       deletedAt: { $exists: true, $gte: cutoff },
@@ -675,8 +679,17 @@ sessionsRouter.post('/sessions/:id/restore', requireAuth, async (req, res) => {
     }
 
     const session = await Session.findById(id);
-    if (!session) {
-      res.status(404).json({ error: 'Session not found' });
+    if (!session || !session.deletedAt) {
+      res.status(404).json({ error: 'Session not found in recycle bin' });
+      return;
+    }
+
+    const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    if (session.deletedAt < cutoff) {
+      await purgeSoftDeletedRecords();
+      res.status(404).json({
+        error: 'Session retention period has expired and cannot be restored',
+      });
       return;
     }
 
