@@ -1,4 +1,5 @@
 import { GoogleGenAI } from '@google/genai';
+import { z } from 'zod';
 import {
   buildGeminiLogPrompt,
   normalizeParsedSets,
@@ -9,11 +10,42 @@ import {
   type WeeklyReviewMetrics,
 } from '@fitness-app/shared';
 
+const geminiLogResponseSchema = z.object({
+  matchedExercise: z
+    .object({
+      slug: z.string().optional(),
+      name: z.string().optional(),
+    })
+    .optional(),
+  sets: z
+    .array(
+      z.object({
+        exerciseSlug: z.string().optional(),
+        exerciseName: z.string().optional(),
+        load: z.number().nullable().optional(),
+        loadUnit: z.enum(['perHand', 'total']).optional(),
+        reps: z.number().optional(),
+        rir: z.number().optional(),
+        isWarmup: z.boolean().optional(),
+      }),
+    )
+    .optional(),
+  warnings: z.array(z.string()).optional(),
+});
+
 export async function parseWorkoutTextWithGemini(
   text: string,
   exercises: ExerciseSummary[],
   apiKey: string = process.env['GEMINI_API_KEY'] || '',
 ): Promise<ParseLogResponse> {
+  if (!text || !text.trim()) {
+    return {
+      raw: text,
+      sets: [],
+      warnings: ['Input text is empty'],
+    };
+  }
+
   if (!apiKey) {
     return {
       raw: text,
@@ -25,9 +57,10 @@ export async function parseWorkoutTextWithGemini(
   try {
     const ai = new GoogleGenAI({ apiKey });
     const prompt = buildGeminiLogPrompt(text, exercises);
+    const model = process.env['GEMINI_MODEL'] || 'gemini-3.8-flash';
 
     const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model,
       contents: prompt,
       config: {
         responseMimeType: 'application/json',
@@ -47,17 +80,46 @@ export async function parseWorkoutTextWithGemini(
       .replace(/```(?:json)?/gi, '')
       .replace(/```/g, '')
       .trim();
-    const parsed = JSON.parse(cleaned);
 
+    let parsedRaw: unknown;
+    try {
+      parsedRaw = JSON.parse(cleaned);
+    } catch {
+      return {
+        raw: text,
+        sets: [],
+        warnings: ['Failed to parse Gemini response as JSON'],
+      };
+    }
+
+    const zodResult = geminiLogResponseSchema.safeParse(parsedRaw);
+    if (!zodResult.success) {
+      return {
+        raw: text,
+        sets: [],
+        warnings: ['Gemini response failed validation: ' + zodResult.error.message],
+      };
+    }
+
+    const parsed = zodResult.data;
+    const warnings = [...(parsed.warnings || [])];
     const matchedExercise = parsed.matchedExercise || undefined;
     const defaultSlug = matchedExercise?.slug || '';
+
+    if (defaultSlug && exercises.length > 0) {
+      const isKnown = exercises.some((e) => e.slug === defaultSlug);
+      if (!isKnown) {
+        warnings.push(`Exercise "${matchedExercise?.name || defaultSlug}" not found in catalog`);
+      }
+    }
+
     const normalizedSets = normalizeParsedSets(parsed.sets || [], defaultSlug);
 
     return {
       raw: text,
       matchedExercise,
       sets: normalizedSets,
-      warnings: parsed.warnings || [],
+      warnings,
     };
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to parse workout text with Gemini';
@@ -83,9 +145,10 @@ export async function generateWeeklyReviewPhrasing(
   try {
     const ai = new GoogleGenAI({ apiKey });
     const prompt = buildWeeklyReviewPrompt(metrics);
+    const model = process.env['GEMINI_MODEL'] || 'gemini-3.8-flash';
 
     const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model,
       contents: prompt,
     });
 

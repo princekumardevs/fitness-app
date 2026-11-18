@@ -513,13 +513,13 @@ export function generateWeeklyReviewSummary(metrics: WeeklyReviewMetrics): strin
     `- **Weight Change**: ${metrics.weightChangeKg !== null ? `${metrics.weightChangeKg > 0 ? '+' : ''}${metrics.weightChangeKg} kg` : 'N/A'}`,
   ];
 
-  if (metrics.prsHit.length > 0) {
+  if (metrics.prsHit && metrics.prsHit.length > 0) {
     lines.push(
       `- **PRs Celebrated**: ${metrics.prsHit.map((p) => `${p.exerciseName} (${p.load}kg × ${p.reps})`).join(', ')}`,
     );
   }
 
-  if (metrics.topMusclesByVolume.length > 0) {
+  if (metrics.topMusclesByVolume && metrics.topMusclesByVolume.length > 0) {
     const top3 = metrics.topMusclesByVolume
       .slice(0, 3)
       .map((m) => `${m.muscle} (${m.hardSets} sets)`)
@@ -532,7 +532,7 @@ export function generateWeeklyReviewSummary(metrics: WeeklyReviewMetrics): strin
 
 export function buildWeeklyReviewPrompt(metrics: WeeklyReviewMetrics): string {
   const prsText =
-    metrics.prsHit.length > 0
+    metrics.prsHit && metrics.prsHit.length > 0
       ? metrics.prsHit
           .map(
             (p) =>
@@ -542,7 +542,7 @@ export function buildWeeklyReviewPrompt(metrics: WeeklyReviewMetrics): string {
       : 'None this week';
 
   const muscleText =
-    metrics.topMusclesByVolume.length > 0
+    metrics.topMusclesByVolume && metrics.topMusclesByVolume.length > 0
       ? metrics.topMusclesByVolume.map((m) => `${m.muscle}: ${m.hardSets} sets`).join(', ')
       : 'None';
 

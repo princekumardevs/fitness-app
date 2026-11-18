@@ -19,7 +19,7 @@ FitTrack is a **mobile-first Progressive Web App (PWA)** with a full REST API ba
 | **Database**           | MongoDB (Mongoose ODM)                        |
 | **Local DB / Offline** | Dexie (IndexedDB)                             |
 | **Shared Logic**       | `@fitness-app/shared` (npm workspace package) |
-| **AI**                 | Google Gemini 2.5 Flash                       |
+| **AI**                 | Google Gemini 3.8 Flash (`gemini-3.8-flash`)  |
 | **Testing**            | Vitest (unit), Playwright (E2E)               |
 | **Monorepo**           | npm workspaces                                |
 | **Code Quality**       | ESLint, Prettier, Husky, Commitlint           |
@@ -164,7 +164,7 @@ fitness-app/
 
 ### 🤖 AI — Google Gemini Integration
 
-- **Natural-language workout log parser** — paste any free-text workout log and Gemini 2.5 Flash parses it into structured sets (exercise match, load, reps, RIR, warm-up flag)
+- **Natural-language workout log parser** — paste any free-text workout log and Gemini (default: `gemini-3.8-flash`) parses it into structured sets (exercise match, load, reps, RIR, warm-up flag)
 - **Weekly review coaching summary** — Gemini generates a personalized, coach-style weekly summary based on deterministic metrics; falls back to a rules-based summary when no API key is configured
 - Prompt builders live in `packages/shared/src/gemini.ts` (fully testable, no AI calls)
 
