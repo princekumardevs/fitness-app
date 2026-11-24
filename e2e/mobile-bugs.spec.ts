@@ -180,10 +180,14 @@ test.describe('Bug 3: Rest timer fails in background', () => {
       localStorage.removeItem('rest_timer_ends_at');
     });
 
-    // Trigger rest timer
-    const setRow = page.locator('[data-testid^="set-row-"]').first();
-    const rirChip = setRow.locator('button:has-text("2")').last();
-    await rirChip.click();
+    // Trigger rest timer by selecting an unselected RIR chip on a set
+    // Find the first set row and locate a chip that isn't currently selected (aria-pressed is not true)
+    const unselectedChip = page
+      .locator('[data-testid^="set-row-"]')
+      .first()
+      .locator('button[aria-pressed="false"]')
+      .first();
+    await unselectedChip.click();
 
     // Verify Rest Timer appears
     const timer = page.locator('aside[aria-label="Rest timer"]');

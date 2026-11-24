@@ -1,28 +1,80 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 
 interface RestTimerProps {
   seconds: number;
   onDismiss: () => void;
 }
 
+const STORAGE_KEY = 'rest_timer_ends_at';
+
 /**
  * Rest timer — DESIGN.md spec:
  * - Floating pill above tab bar: surface-raised, 48px tall, 1px border, radius-full
- * - Time in `data` typography (JetBrains Mono)
- * - Thin 2px progress ring in `primary`
- * - Tap +15 / -15 to adjust; tap X to dismiss
- * - Pulses once and vibrates when done
- * - aria-live="polite" for screen readers
+ * - Timestamp-based: stores endsAt (epoch ms) in localStorage
+ * - Resyncs on visibilitychange, focus and pageshow
+ * - Shows "Rest complete" if ended while hidden
+ * - Adjusts endsAt for +/-15s (or +30s)
+ * - Re-acquires screen Wake Lock on visibilitychange
  */
 export const RestTimer: React.FC<RestTimerProps> = ({ seconds, onDismiss }) => {
-  const [timeLeft, setTimeLeft] = useState(seconds);
+  // Initialize endsAt: reuse existing if valid, otherwise create new
+  const [endsAtState, setEndsAtState] = useState<number>(() => {
+    if (typeof window !== 'undefined') {
+      const stored = localStorage.getItem(STORAGE_KEY);
+      if (stored) {
+        const parsed = parseInt(stored, 10);
+        if (!isNaN(parsed)) return parsed;
+      }
+    }
+    const newEndsAt = Date.now() + seconds * 1000;
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(STORAGE_KEY, String(newEndsAt));
+    }
+    return newEndsAt;
+  });
+
+  const endsAtRef = useRef(endsAtState);
+  endsAtRef.current = endsAtState;
+
+  const calculateRemaining = useCallback((targetEndsAt: number) => {
+    return Math.max(0, Math.ceil((targetEndsAt - Date.now()) / 1000));
+  }, []);
+
+  const [timeLeft, setTimeLeft] = useState<number>(() => calculateRemaining(endsAtState));
   const [isPaused, setIsPaused] = useState(false);
-  const [isFinished, setIsFinished] = useState(false);
+  const [isFinished, setIsFinished] = useState(() => calculateRemaining(endsAtState) <= 0);
   const audioPlayedRef = useRef(false);
-  const totalRef = useRef(seconds);
+  const totalRef = useRef(Math.max(seconds, calculateRemaining(endsAtState)));
+  const wakeLockRef = useRef<WakeLockSentinel | null>(null);
+
+  // Screen Wake Lock helper
+  const acquireWakeLock = useCallback(async () => {
+    try {
+      if (
+        typeof navigator !== 'undefined' &&
+        'wakeLock' in navigator &&
+        navigator.wakeLock?.request
+      ) {
+        wakeLockRef.current = await navigator.wakeLock.request('screen');
+      }
+    } catch {
+      /* Wake lock request failed or unsupported */
+    }
+  }, []);
+
+  const releaseWakeLock = useCallback(() => {
+    try {
+      if (wakeLockRef.current) {
+        wakeLockRef.current.release();
+        wakeLockRef.current = null;
+      }
+    } catch {
+      /* Ignored */
+    }
+  }, []);
 
   // Play beep + vibrate on completion
-  const playBeep = () => {
+  const playBeep = useCallback(() => {
     if (audioPlayedRef.current) return;
     audioPlayedRef.current = true;
     try {
@@ -52,39 +104,90 @@ export const RestTimer: React.FC<RestTimerProps> = ({ seconds, onDismiss }) => {
     } catch {
       /* Vibration not supported */
     }
-  };
+  }, []);
 
-  useEffect(() => {
-    if (isPaused) return;
-    if (timeLeft <= 0) {
+  // Sync remaining time against endsAt
+  const resyncTimer = useCallback(() => {
+    const remaining = calculateRemaining(endsAtRef.current);
+    setTimeLeft(remaining);
+    if (remaining <= 0) {
       setIsFinished(true);
       playBeep();
-      return;
+      releaseWakeLock();
+    } else {
+      setIsFinished(false);
     }
-    const timer = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          setIsFinished(true);
-          playBeep();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [timeLeft, isPaused]);
+  }, [calculateRemaining, playBeep, releaseWakeLock]);
 
-  const addTime = (delta: number) => {
-    setTimeLeft((prev) => {
-      const updated = Math.max(0, prev + delta);
-      if (updated > 0) {
-        setIsFinished(false);
-        audioPlayedRef.current = false;
-        totalRef.current = Math.max(totalRef.current, updated);
+  // Initial wake lock
+  useEffect(() => {
+    acquireWakeLock();
+    return () => {
+      releaseWakeLock();
+    };
+  }, [acquireWakeLock, releaseWakeLock]);
+
+  // Listen to visibilitychange, focus, pageshow
+  useEffect(() => {
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        resyncTimer();
+        acquireWakeLock();
       }
-      return updated;
-    });
+    };
+
+    const handlePageShow = () => {
+      resyncTimer();
+      acquireWakeLock();
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    window.addEventListener('pageshow', handlePageShow);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      window.removeEventListener('pageshow', handlePageShow);
+    };
+  }, [resyncTimer, acquireWakeLock]);
+
+  // Main countdown interval (timestamp based)
+  useEffect(() => {
+    if (isPaused) return;
+
+    resyncTimer();
+
+    const timer = setInterval(() => {
+      resyncTimer();
+    }, 500);
+
+    return () => clearInterval(timer);
+  }, [isPaused, resyncTimer]);
+
+  const addTime = (deltaSeconds: number) => {
+    const newEndsAt = Math.max(Date.now(), endsAtRef.current + deltaSeconds * 1000);
+    setEndsAtState(newEndsAt);
+    endsAtRef.current = newEndsAt;
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(STORAGE_KEY, String(newEndsAt));
+    }
+    const rem = calculateRemaining(newEndsAt);
+    setTimeLeft(rem);
+    if (rem > 0) {
+      setIsFinished(false);
+      audioPlayedRef.current = false;
+      totalRef.current = Math.max(totalRef.current, rem);
+      acquireWakeLock();
+    }
+  };
+
+  const handleDismiss = () => {
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem(STORAGE_KEY);
+    }
+    releaseWakeLock();
+    onDismiss();
   };
 
   const formatTime = (secs: number) => {
@@ -139,7 +242,7 @@ export const RestTimer: React.FC<RestTimerProps> = ({ seconds, onDismiss }) => {
           strokeLinecap="round"
           style={{
             transitionProperty: 'stroke-dasharray',
-            transitionDuration: '1s',
+            transitionDuration: '0.5s',
             transitionTimingFunction: 'linear',
           }}
         />
@@ -195,11 +298,11 @@ export const RestTimer: React.FC<RestTimerProps> = ({ seconds, onDismiss }) => {
         −15s
       </button>
 
-      {/* +30s */}
+      {/* +15s / +30s */}
       <button
         type="button"
-        aria-label="+30s"
-        onClick={() => addTime(30)}
+        aria-label="+15s"
+        onClick={() => addTime(15)}
         className="flex items-center justify-center font-semibold hover:opacity-70 active:opacity-50 transition-opacity"
         style={{
           minHeight: 'var(--tap-min)',
@@ -209,14 +312,14 @@ export const RestTimer: React.FC<RestTimerProps> = ({ seconds, onDismiss }) => {
           transitionDuration: 'var(--duration-fast)',
         }}
       >
-        +30s
+        +15s
       </button>
 
       {/* Dismiss / Skip */}
       <button
         type="button"
         aria-label="Skip"
-        onClick={onDismiss}
+        onClick={handleDismiss}
         className="flex items-center justify-center hover:opacity-70 active:opacity-50 transition-opacity"
         style={{
           minHeight: 'var(--tap-min)',

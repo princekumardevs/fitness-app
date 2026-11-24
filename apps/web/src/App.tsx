@@ -96,7 +96,16 @@ function MainApp() {
   );
   const [view, setView] = useState<'today' | 'session'>('today');
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
-  const [restSeconds, setRestSeconds] = useState<number | null>(null);
+  const [restSeconds, setRestSeconds] = useState<number | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const storedEndsAt = localStorage.getItem('rest_timer_ends_at');
+    if (storedEndsAt) {
+      const endsAt = parseInt(storedEndsAt, 10);
+      const remaining = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
+      return remaining > 0 ? remaining : 0;
+    }
+    return null;
+  });
 
   // History state & filters
   const [historyPlanDay, setHistoryPlanDay] = useState<string>('');
