@@ -93,13 +93,20 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
     };
   }, []);
 
-  // Handle prefilled question from other views
+  const sentInitialRef = useRef<string | null>(null);
+
+  // Handle prefilled question from other views — auto-send it once
   useEffect(() => {
-    if (initialPrompt && initialPrompt.trim()) {
-      setInput(initialPrompt.trim());
+    if (initialPrompt && initialPrompt.trim() && sentInitialRef.current !== initialPrompt) {
+      sentInitialRef.current = initialPrompt;
       onClearInitialPrompt?.();
+      // slight delay so conversation loads first
+      setTimeout(() => {
+        handleSend(initialPrompt.trim());
+      }, 100);
     }
-  }, [initialPrompt, onClearInitialPrompt]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialPrompt]);
 
   const handleSend = async (overrideText?: string) => {
     const textToSend = (overrideText ?? input).trim();
@@ -384,7 +391,7 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
               key={chip}
               type="button"
               onClick={() => handleSend(chip)}
-              disabled={!isOnline}
+              disabled={!isOnline || isStreaming}
               className="shrink-0 px-2.5 py-1 rounded-full text-xs font-mono bg-surface-raised hover:bg-surface border border-border text-muted hover:text-primary transition-colors disabled:opacity-50"
             >
               {chip}
