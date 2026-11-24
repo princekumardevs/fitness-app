@@ -14,11 +14,13 @@ import { Card, CardSkeleton } from './ui/index.ts';
 interface ExerciseDetailViewProps {
   detail: ExerciseDetailResult | null;
   isLoading?: boolean;
+  onAskCoach?: (question: string) => void;
 }
 
 export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
   detail,
   isLoading = false,
+  onAskCoach,
 }) => {
   const [showFormulas, setShowFormulas] = useState(false);
 
@@ -59,13 +61,26 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
         <h3 className="text-xs font-semibold uppercase tracking-wider text-muted font-mono">
           Deep Exercise Analytics
         </h3>
-        <button
-          type="button"
-          onClick={() => setShowFormulas((v) => !v)}
-          className="text-xs font-mono font-medium text-muted hover:text-primary transition-colors min-h-[44px] px-2 flex items-center gap-1"
-        >
-          <span>{showFormulas ? '✕ Hide formulas' : 'ℹ️ Show formulas'}</span>
-        </button>
+        <div className="flex items-center gap-2">
+          {onAskCoach && (
+            <button
+              type="button"
+              onClick={() => onAskCoach(`Review my last ${detail.exerciseSlug}`)}
+              className="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold bg-surface-raised hover:bg-surface border border-border text-primary transition-colors active:scale-95"
+              aria-label="Ask coach about exercise"
+            >
+              <span aria-hidden="true">🤖</span>
+              <span>Ask coach</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowFormulas((v) => !v)}
+            className="text-xs font-mono font-medium text-muted hover:text-primary transition-colors min-h-[44px] px-2 flex items-center gap-1"
+          >
+            <span>{showFormulas ? '✕ Hide formulas' : 'ℹ️ Show formulas'}</span>
+          </button>
+        </div>
       </div>
 
       {/* ── 1. Best Set Card ── */}

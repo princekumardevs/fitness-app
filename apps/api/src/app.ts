@@ -19,6 +19,7 @@ import { syncRouter } from './routes/sync.js';
 import { logParserRouter } from './routes/logParser.js';
 import { measurementsRouter } from './routes/measurements.js';
 import { exportRouter } from './routes/export.js';
+import { coachRouter } from './routes/coach.js';
 
 export const app = express();
 
@@ -73,6 +74,7 @@ app.use('/api/v1', syncRouter);
 app.use('/api/v1', logParserRouter);
 app.use('/api/v1', measurementsRouter);
 app.use('/api/v1', exportRouter);
+app.use('/api/v1', coachRouter);
 
 // Serve frontend in production / single-service deployment if built
 const __filename = fileURLToPath(import.meta.url);

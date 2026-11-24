@@ -21,6 +21,7 @@ interface WeightChartProps {
   projection?: ProjectionPoint[] | null;
   /** The date string of the last real data point (used to anchor projection). */
   lastDate?: string;
+  onAskCoach?: (question: string) => void;
 }
 
 /**
@@ -37,6 +38,7 @@ export const WeightChart: React.FC<WeightChartProps> = ({
   trendBand,
   projection,
   lastDate,
+  onAskCoach,
 }) => {
   if (points.length === 0) {
     return (
@@ -120,16 +122,29 @@ export const WeightChart: React.FC<WeightChartProps> = ({
         >
           Weight &amp; 7-Day Trend
         </h3>
-        <span
-          className="font-semibold tabular-nums"
-          style={{
-            fontFamily: 'var(--font-mono)',
-            fontSize: 'var(--text-overline)',
-            color: 'var(--color-muted)',
-          }}
-        >
-          {points.length} entries
-        </span>
+        <div className="flex items-center gap-2">
+          {onAskCoach && (
+            <button
+              type="button"
+              onClick={() => onAskCoach('Why did my weight stall?')}
+              className="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold bg-surface-raised hover:bg-surface border border-border text-primary transition-colors active:scale-95"
+              aria-label="Ask coach about weight trend"
+            >
+              <span aria-hidden="true">🤖</span>
+              <span>Ask coach</span>
+            </button>
+          )}
+          <span
+            className="font-semibold tabular-nums"
+            style={{
+              fontFamily: 'var(--font-mono)',
+              fontSize: 'var(--text-overline)',
+              color: 'var(--color-muted)',
+            }}
+          >
+            {points.length} entries
+          </span>
+        </div>
       </div>
 
       {/* Legend row */}

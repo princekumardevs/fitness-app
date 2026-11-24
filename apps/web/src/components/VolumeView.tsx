@@ -12,6 +12,7 @@ interface VolumeViewProps {
   onCurrentWeek: () => void;
   isLoading?: boolean;
   effortAndBalance?: EffortAndBalanceSummary | null;
+  onNavigateToCoach?: (prefill?: string) => void;
 }
 
 export const VolumeView: React.FC<VolumeViewProps> = ({
@@ -22,6 +23,7 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
   onCurrentWeek,
   isLoading = false,
   effortAndBalance = null,
+  onNavigateToCoach,
 }) => {
   const [volumeWindow, setVolumeWindow] = useState<'weekly' | 'rolling4'>('weekly');
 
@@ -45,6 +47,30 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
           Volume &amp; Effort
         </h1>
       </header>
+
+      {/* AI Coach Banner */}
+      {onNavigateToCoach && (
+        <div className="p-3.5 rounded-lg border border-border bg-surface-raised flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <span className="text-2xl" aria-hidden="true">
+              🤖
+            </span>
+            <div className="flex flex-col">
+              <span className="text-xs font-semibold text-primary">AI Coach Chat</span>
+              <span className="text-[11px] text-muted">
+                Ask questions about your volume, recovery &amp; progression
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigateToCoach()}
+            className="px-3.5 py-1.5 rounded-md text-xs font-semibold bg-primary text-on-primary hover:opacity-90 active:scale-95 transition-all"
+          >
+            Chat
+          </button>
+        </div>
+      )}
 
       {/* Week navigator */}
       <div className="flex items-center justify-between bg-surface border border-border rounded-lg p-2">

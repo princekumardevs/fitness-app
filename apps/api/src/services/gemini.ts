@@ -3,11 +3,8 @@ import { z } from 'zod';
 import {
   buildGeminiLogPrompt,
   normalizeParsedSets,
-  buildWeeklyReviewPrompt,
-  generateWeeklyReviewSummary,
   type ParseLogResponse,
   type ExerciseSummary,
-  type WeeklyReviewMetrics,
 } from '@fitness-app/shared';
 
 const geminiLogResponseSchema = z.object({
@@ -136,47 +133,6 @@ export async function parseWorkoutTextWithGemini(
       raw: text,
       sets: [],
       warnings: [message],
-    };
-  }
-}
-
-export async function generateWeeklyReviewPhrasing(
-  metrics: WeeklyReviewMetrics,
-  apiKey: string = process.env['GEMINI_API_KEY'] || '',
-): Promise<{ summary: string; aiGenerated: boolean }> {
-  if (!apiKey) {
-    return {
-      summary: generateWeeklyReviewSummary(metrics),
-      aiGenerated: false,
-    };
-  }
-
-  try {
-    const ai = new GoogleGenAI({ apiKey });
-    const prompt = buildWeeklyReviewPrompt(metrics);
-    const model = process.env['GEMINI_MODEL'] || 'gemini-3.8-flash';
-
-    const response = await ai.models.generateContent({
-      model,
-      contents: prompt,
-    });
-
-    const responseText = response.text?.trim() || '';
-    if (!responseText) {
-      return {
-        summary: generateWeeklyReviewSummary(metrics),
-        aiGenerated: false,
-      };
-    }
-
-    return {
-      summary: responseText,
-      aiGenerated: true,
-    };
-  } catch {
-    return {
-      summary: generateWeeklyReviewSummary(metrics),
-      aiGenerated: false,
     };
   }
 }

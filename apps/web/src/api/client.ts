@@ -331,7 +331,7 @@ export const api = {
 
   getWeeklyReview: (weekDate?: string) => {
     const query = weekDate ? `?week=${encodeURIComponent(weekDate)}` : '';
-    return request<{ metrics: WeeklyReviewMetrics; summary: string; aiGenerated: boolean }>(
+    return request<{ metrics: WeeklyReviewMetrics; summary: string }>(
       `/insights/weekly-review${query}`,
     );
   },
@@ -404,6 +404,125 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ operations }),
     }),
+
+  // AI Coach Chat
+  getCoachConversation: () =>
+    request<{
+      conversation: { id: string; title: string };
+      messages: Array<{
+        id: string;
+        role: 'user' | 'assistant';
+        content: string;
+        toolCalls?: Array<{
+          name: string;
+          args?: Record<string, unknown>;
+          result?: Record<string, unknown>;
+          error?: string;
+        }>;
+        createdAt?: string;
+      }>;
+    }>('/coach/conversation'),
+
+  clearCoachHistory: () => request<{ ok: boolean }>('/coach/history', { method: 'DELETE' }),
+
+  streamCoachChat: async (
+    message: string,
+    callbacks: {
+      conversationId?: string;
+      signal?: AbortSignal;
+      onToolCall?: (data: { name: string; args: Record<string, unknown> }) => void;
+      onToolResult?: (data: {
+        name: string;
+        result?: Record<string, unknown>;
+        error?: string;
+      }) => void;
+      onDelta?: (text: string) => void;
+      onDone?: (data: { messageId: string; conversationId: string; toolCalls: unknown[] }) => void;
+      onError?: (err: string) => void;
+    },
+  ) => {
+    const res = await fetch(`${BASE_URL}/coach/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ message, conversationId: callbacks.conversationId }),
+      signal: callbacks.signal,
+    });
+
+    if (!res.ok) {
+      let errText = `Request failed (${res.status})`;
+      try {
+        const j = await res.json();
+        if (j.error) errText = j.error;
+      } catch {
+        // ignore
+      }
+      callbacks.onError?.(errText);
+      return;
+    }
+
+    if (!res.body) {
+      callbacks.onError?.('ReadableStream not supported');
+      return;
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    try {
+      let isReading = true;
+      while (isReading) {
+        const { value, done } = await reader.read();
+        if (done) {
+          isReading = false;
+          break;
+        }
+        buffer += decoder.decode(value, { stream: true });
+
+        const blocks = buffer.split('\n\n');
+        buffer = blocks.pop() ?? '';
+
+        for (const block of blocks) {
+          if (!block.trim()) continue;
+          let event = 'message';
+          let dataStr = '';
+
+          for (const line of block.split('\n')) {
+            if (line.startsWith('event: ')) {
+              event = line.slice(7).trim();
+            } else if (line.startsWith('data: ')) {
+              dataStr = line.slice(6).trim();
+            }
+          }
+
+          if (dataStr) {
+            try {
+              const parsed = JSON.parse(dataStr);
+              if (event === 'tool_call') {
+                callbacks.onToolCall?.(parsed);
+              } else if (event === 'tool_result') {
+                callbacks.onToolResult?.(parsed);
+              } else if (event === 'delta') {
+                callbacks.onDelta?.(parsed.text);
+              } else if (event === 'done') {
+                callbacks.onDone?.(parsed);
+              } else if (event === 'error') {
+                callbacks.onError?.(parsed.error);
+              }
+            } catch {
+              // ignore parse errors
+            }
+          }
+        }
+      }
+    } catch (err: unknown) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        return;
+      }
+      callbacks.onError?.(err instanceof Error ? err.message : String(err));
+    }
+  },
 };
 
 export const apiClient = api;

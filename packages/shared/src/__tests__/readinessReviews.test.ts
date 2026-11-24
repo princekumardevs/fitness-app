@@ -5,7 +5,6 @@ import {
   calculatePRTimeline,
   computeWeeklyReviewMetrics,
   generateWeeklyReviewSummary,
-  buildWeeklyReviewPrompt,
   type ReadinessInput,
   type StructuredDeloadInput,
   type PRTimelineSession,
@@ -304,21 +303,5 @@ describe('Weekly Review: computeWeeklyReviewMetrics & generateWeeklyReviewSummar
     expect(summary).toContain('2026-11-02 – 2026-11-08');
     expect(summary).toContain('**Workouts Completed**: 0');
     expect(summary).toContain('**Avg Calories**: 2500 kcal');
-  });
-
-  it('builds an AI prompt specifying that all numbers must be preserved without hallucination', () => {
-    const metrics = computeWeeklyReviewMetrics({
-      weekStart: '2026-11-02',
-      weekEnd: '2026-11-08',
-      dailyLogs: [],
-      sessions: [],
-      prsHit: [],
-      exerciseMuscleMap: {},
-    });
-
-    const prompt = buildWeeklyReviewPrompt(metrics);
-    expect(prompt).toContain('STRICT RULE');
-    expect(prompt).toContain('Do NOT invent');
-    expect(prompt).toContain('2026-11-02');
   });
 });

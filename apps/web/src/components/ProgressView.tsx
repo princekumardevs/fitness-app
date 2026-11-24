@@ -37,6 +37,7 @@ interface ProgressViewProps {
   isDetailLoading?: boolean;
   prTimelineEvents?: PRTimelineEvent[];
   availableExercises?: Array<{ slug: string; label: string }>;
+  onAskCoach?: (question: string) => void;
 }
 
 const DEFAULT_EXERCISES: Array<{ slug: string; label: string }> = [
@@ -72,6 +73,7 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
   isDetailLoading = false,
   prTimelineEvents = [],
   availableExercises,
+  onAskCoach,
 }) => {
   const [searchFilter, setSearchFilter] = React.useState('');
 
@@ -532,7 +534,13 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
       </Card>
 
       {/* Exercise Detail View */}
-      {exerciseDetail && <ExerciseDetailView detail={exerciseDetail} isLoading={isDetailLoading} />}
+      {exerciseDetail && (
+        <ExerciseDetailView
+          detail={exerciseDetail}
+          isLoading={isDetailLoading}
+          onAskCoach={onAskCoach}
+        />
+      )}
 
       {/* PR Timeline */}
       {prTimelineEvents && prTimelineEvents.length > 0 && (

@@ -56,6 +56,9 @@ const AddPastSessionModal = React.lazy(() =>
 const RecycleBinView = React.lazy(() =>
   import('./components/RecycleBinView.tsx').then((m) => ({ default: m.RecycleBinView })),
 );
+const CoachChatView = React.lazy(() =>
+  import('./components/CoachChatView.tsx').then((m) => ({ default: m.CoachChatView })),
+);
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -91,9 +94,16 @@ function MainApp() {
   const qc = useQueryClient();
   const [todayDate] = useState(() => getTodayDateIST());
   const [selectedKey, setSelectedKey] = useState<PlanDayKey>(() => getDayKeyFromDate(todayDate));
-  const [mainTab, setMainTab] = useState<'training' | 'volume' | 'progress' | 'daily' | 'history'>(
-    'training',
-  );
+  const [mainTab, setMainTab] = useState<
+    'training' | 'volume' | 'progress' | 'daily' | 'history' | 'coach'
+  >('training');
+  const [coachPrefill, setCoachPrefill] = useState<string | undefined>(undefined);
+
+  const handleAskCoach = (question?: string) => {
+    setCoachPrefill(question);
+    setView('today');
+    setMainTab('coach');
+  };
   const [view, setView] = useState<'today' | 'session'>('today');
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [restSeconds, setRestSeconds] = useState<number | null>(() => {
@@ -1371,6 +1381,7 @@ function MainApp() {
             onCurrentWeek={handleCurrentVolumeWeek}
             isLoading={isVolumeLoading}
             effortAndBalance={effortAndBalance}
+            onNavigateToCoach={handleAskCoach}
           />
         </React.Suspense>
       ) : mainTab === 'progress' ? (
@@ -1392,6 +1403,7 @@ function MainApp() {
             isDetailLoading={isDetailLoading}
             prTimelineEvents={prTimelineData?.events ?? []}
             availableExercises={availableExercises}
+            onAskCoach={handleAskCoach}
           />
         </React.Suspense>
       ) : mainTab === 'history' ? (
@@ -1600,6 +1612,21 @@ function MainApp() {
             maintenance={weeklyStats?.maintenance}
             weeklyReview={weeklyReview}
             isReviewLoading={isReviewLoading}
+            onAskCoach={handleAskCoach}
+          />
+        </React.Suspense>
+      ) : mainTab === 'coach' ? (
+        <React.Suspense
+          fallback={
+            <div className="max-w-xl mx-auto space-y-4 pt-4">
+              <CardSkeleton className="h-48" />
+              <CardSkeleton className="h-64" />
+            </div>
+          }
+        >
+          <CoachChatView
+            initialPrompt={coachPrefill}
+            onClearInitialPrompt={() => setCoachPrefill(undefined)}
           />
         </React.Suspense>
       ) : view === 'today' ? (
@@ -1750,15 +1777,17 @@ function MainApp() {
         activeTab={
           view === 'session'
             ? 'training'
-            : mainTab === 'history'
-              ? 'history'
-              : mainTab === 'volume'
-                ? 'more'
-                : mainTab === 'progress'
-                  ? 'progress'
-                  : mainTab === 'daily'
-                    ? 'daily'
-                    : 'today'
+            : mainTab === 'coach'
+              ? 'coach'
+              : mainTab === 'history'
+                ? 'history'
+                : mainTab === 'volume'
+                  ? 'more'
+                  : mainTab === 'progress'
+                    ? 'progress'
+                    : mainTab === 'daily'
+                      ? 'daily'
+                      : 'today'
         }
         onSelectTab={(tab) => {
           if (tab !== 'history') {
@@ -1784,6 +1813,9 @@ function MainApp() {
           } else if (tab === 'daily') {
             setView('today');
             setMainTab('daily');
+          } else if (tab === 'coach') {
+            setView('today');
+            setMainTab('coach');
           } else if (tab === 'more') {
             setView('today');
             setMainTab('volume');

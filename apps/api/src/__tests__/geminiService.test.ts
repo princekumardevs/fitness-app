@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { parseWorkoutTextWithGemini, generateWeeklyReviewPhrasing } from '../services/gemini.js';
-import type { WeeklyReviewMetrics } from '@fitness-app/shared';
+import { parseWorkoutTextWithGemini } from '../services/gemini.js';
 
 const generateContentMock = vi.fn();
 
@@ -166,62 +165,6 @@ describe('Gemini Service unit tests', () => {
 
       expect(result.sets).toHaveLength(0);
       expect(result.warnings).toContain('Quota exceeded');
-    });
-  });
-
-  describe('generateWeeklyReviewPhrasing', () => {
-    const mockMetrics: WeeklyReviewMetrics = {
-      weekStart: '2026-11-09',
-      weekEnd: '2026-11-15',
-      totalWorkouts: 4,
-      totalHardSets: 36,
-      avgSleep: 7.5,
-      avgCalories: 2650,
-      avgProteinPerKg: 2.1,
-      weightChangeKg: 0.3,
-      weeklyRateKg: 0.3,
-      prsHit: [{ exerciseName: 'Weighted Pull-Up', load: 15, reps: 5, estimated1RM: 17.5 }],
-      topMusclesByVolume: [
-        { muscle: 'lats', hardSets: 14 },
-        { muscle: 'chest', hardSets: 12 },
-      ],
-      readinessAvg: 85,
-    };
-
-    it('returns rules-based fallback when GEMINI_API_KEY is missing', async () => {
-      const result = await generateWeeklyReviewPhrasing(mockMetrics, '');
-
-      expect(result.aiGenerated).toBe(false);
-      expect(typeof result.summary).toBe('string');
-      expect(result.summary.length).toBeGreaterThan(0);
-      expect(generateContentMock).not.toHaveBeenCalled();
-    });
-
-    it('uses Gemini response when available and passes GEMINI_MODEL', async () => {
-      process.env['GEMINI_MODEL'] = 'gemini-3.8-flash';
-      generateContentMock.mockResolvedValueOnce({
-        text: 'Great week of training! Solid nutrition and consistent weight gain.',
-      });
-
-      const result = await generateWeeklyReviewPhrasing(mockMetrics, 'fake-key');
-
-      expect(result.aiGenerated).toBe(true);
-      expect(result.summary).toBe(
-        'Great week of training! Solid nutrition and consistent weight gain.',
-      );
-      expect(generateContentMock).toHaveBeenCalledWith(
-        expect.objectContaining({ model: 'gemini-3.8-flash' }),
-      );
-    });
-
-    it('falls back to rules-based summary when Gemini API throws', async () => {
-      generateContentMock.mockRejectedValueOnce(new Error('Network error'));
-
-      const result = await generateWeeklyReviewPhrasing(mockMetrics, 'fake-key');
-
-      expect(result.aiGenerated).toBe(false);
-      expect(typeof result.summary).toBe('string');
-      expect(result.summary.length).toBeGreaterThan(0);
     });
   });
 });

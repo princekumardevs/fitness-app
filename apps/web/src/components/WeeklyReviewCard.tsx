@@ -4,15 +4,15 @@ import type { WeeklyReviewMetrics } from '@fitness-app/shared';
 interface WeeklyReviewCardProps {
   metrics: WeeklyReviewMetrics | null;
   summary: string;
-  aiGenerated: boolean;
   isLoading?: boolean;
+  onAskCoach?: (question: string) => void;
 }
 
 export const WeeklyReviewCard: React.FC<WeeklyReviewCardProps> = ({
   metrics,
   summary,
-  aiGenerated,
   isLoading = false,
+  onAskCoach,
 }) => {
   const [showFormula, setShowFormula] = useState(false);
 
@@ -29,7 +29,7 @@ export const WeeklyReviewCard: React.FC<WeeklyReviewCardProps> = ({
     return null;
   }
 
-  const badgeText = aiGenerated ? 'AI Coach ✨' : 'Computed Review 📊';
+  const badgeText = 'Computed Review 📊';
 
   return (
     <div className="flex flex-col gap-3.5 p-4 rounded-lg bg-surface border border-border">
@@ -103,6 +103,21 @@ export const WeeklyReviewCard: React.FC<WeeklyReviewCardProps> = ({
         {summary}
       </div>
 
+      {/* Ask coach button */}
+      {onAskCoach && (
+        <div className="flex justify-end pt-0.5">
+          <button
+            type="button"
+            onClick={() => onAskCoach('What should I change next week?')}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold bg-surface-raised hover:bg-surface border border-border text-primary transition-colors active:scale-95"
+            aria-label="Ask coach about weekly review"
+          >
+            <span aria-hidden="true">🤖</span>
+            <span>Ask coach</span>
+          </button>
+        </div>
+      )}
+
       {/* Formula & Rule Disclosure Toggle */}
       <div className="pt-1">
         <button
@@ -117,13 +132,8 @@ export const WeeklyReviewCard: React.FC<WeeklyReviewCardProps> = ({
         {showFormula && (
           <div className="mt-2 p-3 rounded-md bg-surface-raised border border-border text-xs text-muted leading-relaxed flex flex-col gap-1.5 font-mono">
             <div>
-              <span className="text-primary font-medium">Rule:</span> All numbers are computed
-              deterministically in pure code from your session and daily records.
-            </div>
-            <div>
-              <span className="text-primary font-medium">Gemini Phrasing:</span> When available,
-              Gemini formats the computed metrics into actionable coaching prose without
-              recalculating or modifying any numbers.
+              <span className="text-primary font-medium">Rule:</span> All numbers and commentary are
+              computed deterministically in pure code from your session and daily records.
             </div>
           </div>
         )}

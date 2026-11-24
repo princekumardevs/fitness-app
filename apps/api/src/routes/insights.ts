@@ -16,6 +16,7 @@ import {
   evaluateStructuredDeload,
   calculatePRTimeline,
   computeWeeklyReviewMetrics,
+  generateWeeklyReviewSummary,
   getWeekRange,
   calculateAdherence,
   type DailyWeightEntry,
@@ -29,7 +30,6 @@ import {
   type SkipReason,
   type SetStatus,
 } from '@fitness-app/shared';
-import { generateWeeklyReviewPhrasing } from '../services/gemini.js';
 import { requireAuth } from '../middleware/auth.js';
 import { DailyLog } from '../models/DailyLog.js';
 import { Exercise } from '../models/Exercise.js';
@@ -38,32 +38,6 @@ import { Session } from '../models/Session.js';
 import { SetLog } from '../models/SetLog.js';
 
 export const insightsRouter = Router();
-
-// ─── Weekly-review in-memory cache ───────────────────────────────────────────
-// Keyed by weekStart (YYYY-MM-DD). TTL: 1 h for past weeks, 5 min for the
-// current week (user may still be logging data).
-interface WeeklyReviewCacheEntry {
-  summary: string;
-  aiGenerated: boolean;
-  cachedAt: number; // Date.now()
-}
-const weeklyReviewCache = new Map<string, WeeklyReviewCacheEntry>();
-
-const WEEKLY_REVIEW_TTL_PAST_MS = 60 * 60 * 1000; // 1 hour
-const WEEKLY_REVIEW_TTL_CURRENT_MS = 5 * 60 * 1000; // 5 minutes
-
-function getWeeklyReviewCacheHit(weekStart: string): WeeklyReviewCacheEntry | null {
-  const entry = weeklyReviewCache.get(weekStart);
-  if (!entry) return null;
-  const { weekStart: currentWeekStart } = getWeekRange();
-  const ttl =
-    weekStart === currentWeekStart ? WEEKLY_REVIEW_TTL_CURRENT_MS : WEEKLY_REVIEW_TTL_PAST_MS;
-  if (Date.now() - entry.cachedAt > ttl) {
-    weeklyReviewCache.delete(weekStart);
-    return null;
-  }
-  return entry;
-}
 
 // GET /insights/weight — calculates 7-day average, weekly rate, and bulk status
 insightsRouter.get('/insights/weight', requireAuth, async (req, res) => {
@@ -763,22 +737,11 @@ insightsRouter.get('/insights/weekly-review', requireAuth, async (req, res) => {
       exerciseMuscleMap,
     });
 
-    // Use cached summary if available (avoids redundant Gemini call)
-    const cached = getWeeklyReviewCacheHit(weekStart);
-    let summary: string;
-    let aiGenerated: boolean;
-
-    if (cached) {
-      ({ summary, aiGenerated } = cached);
-    } else {
-      ({ summary, aiGenerated } = await generateWeeklyReviewPhrasing(metrics));
-      weeklyReviewCache.set(weekStart, { summary, aiGenerated, cachedAt: Date.now() });
-    }
+    const summary = generateWeeklyReviewSummary(metrics);
 
     res.status(200).json({
       metrics,
       summary,
-      aiGenerated,
     });
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });

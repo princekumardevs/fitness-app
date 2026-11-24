@@ -39,8 +39,9 @@ interface DailyViewProps {
   weeklyRows?: WeeklyRow[];
   /** Adaptive maintenance estimate (requires ≥3 qualifying weeks). */
   maintenance?: MaintenanceEstimate | null;
-  weeklyReview?: { metrics: WeeklyReviewMetrics; summary: string; aiGenerated: boolean } | null;
+  weeklyReview?: { metrics: WeeklyReviewMetrics; summary: string } | null;
   isReviewLoading?: boolean;
+  onAskCoach?: (question: string) => void;
 }
 
 function shiftDateString(dateStr: string, deltaDays: number): string {
@@ -70,6 +71,7 @@ export const DailyView: React.FC<DailyViewProps> = ({
   maintenance = null,
   weeklyReview = null,
   isReviewLoading = false,
+  onAskCoach,
 }) => {
   const lastDate =
     [...(trendBand ?? [])].reverse().find((p) => p.movingAverage !== null)?.date ??
@@ -178,6 +180,7 @@ export const DailyView: React.FC<DailyViewProps> = ({
         trendBand={trendBand}
         projection={projection4}
         lastDate={lastDate}
+        onAskCoach={onAskCoach}
       />
 
       {/* Daily Metrics Form */}
@@ -193,8 +196,8 @@ export const DailyView: React.FC<DailyViewProps> = ({
         <WeeklyReviewCard
           metrics={weeklyReview.metrics}
           summary={weeklyReview.summary}
-          aiGenerated={weeklyReview.aiGenerated}
           isLoading={isReviewLoading}
+          onAskCoach={onAskCoach}
         />
       )}
 
