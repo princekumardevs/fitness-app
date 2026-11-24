@@ -20,21 +20,31 @@ export const WeightStatsCard: React.FC<WeightStatsCardProps> = ({
       case 'on_track':
         return {
           label: 'On Track',
+          dot: 'var(--color-primary)',
           sub: 'Lean bulk range: 0.25–0.30 kg/wk',
         };
       case 'gaining_fast':
         return {
           label: 'Gaining Fast',
+          dot: '#f59e0b',
           sub: '>0.35 kg/wk — consider –150 kcal',
         };
       case 'stalled':
         return {
           label: 'Stalled',
+          dot: '#f59e0b',
           sub: '<0.10 kg/wk — bump calories +150 kcal',
+        };
+      case 'losing':
+        return {
+          label: 'Losing Weight',
+          dot: '#ef4444',
+          sub: 'Weight dropping — increase calories to bulk',
         };
       default:
         return {
           label: 'Building Baseline',
+          dot: 'var(--color-muted)',
           sub: 'Log 4+ days in a 7-day window for trend guidance',
         };
     }
@@ -65,10 +75,7 @@ export const WeightStatsCard: React.FC<WeightStatsCardProps> = ({
             color: 'var(--color-text)',
           }}
         >
-          <span
-            className="w-1.5 h-1.5 rounded-full"
-            style={{ background: 'var(--color-primary)' }}
-          />
+          <span className="w-1.5 h-1.5 rounded-full" style={{ background: cfg.dot }} />
           {cfg.label}
         </span>
       </div>

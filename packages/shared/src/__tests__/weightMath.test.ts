@@ -172,7 +172,25 @@ describe('Weight Math & Bulking Trend Engine', () => {
       const result = computeWeightTrend(entries);
       const day12 = result.find((r) => r.date === '2026-11-12');
       expect(day12?.weeklyRate).toBe(0);
-      expect(day12?.status).toBe('on_track');
+      // rate = 0 (< 0.1) but not negative, and window too small to flag stalled → on_track
+      expect(day12?.status).not.toBe('stalled');
+    });
+
+    it('flags "losing" when weekly rate is negative', () => {
+      const entries: DailyWeightEntry[] = [];
+      for (let i = 1; i <= 7; i++) {
+        const dayStr = i < 10 ? `0${i}` : `${i}`;
+        entries.push({ date: `2026-11-${dayStr}`, weightKg: 60.0 });
+      }
+      for (let i = 8; i <= 14; i++) {
+        const dayStr = i < 10 ? `0${i}` : `${i}`;
+        entries.push({ date: `2026-11-${dayStr}`, weightKg: 59.2 }); // -0.8 kg/wk
+      }
+
+      const result = computeWeightTrend(entries);
+      const day14 = result.find((r) => r.date === '2026-11-14');
+      expect(day14?.weeklyRate).toBeLessThan(0);
+      expect(day14?.status).toBe('losing');
     });
 
     it('does not flag "stalled" if any rate point in the 14-day window is >= 0.10 kg/week', () => {

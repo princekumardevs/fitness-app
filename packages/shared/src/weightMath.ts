@@ -3,7 +3,8 @@ export interface DailyWeightEntry {
   weightKg?: number | null;
 }
 
-export type BulkingStatus = 'on_track' | 'gaining_fast' | 'stalled' | 'insufficient_data';
+export type BulkingStatus =
+  'on_track' | 'gaining_fast' | 'stalled' | 'losing' | 'insufficient_data';
 
 export interface WeightTrendPoint {
   date: string;
@@ -95,9 +96,9 @@ export function computeWeightTrend(entries: DailyWeightEntry[]): WeightTrendPoin
     if (weeklyRate !== null) {
       if (weeklyRate > 0.35) {
         status = 'gaining_fast';
-      } else {
-        // Check for sustained stall: at least 5 rate points in the last 14 days,
-        // spanning at least 10 days, all below 0.10 kg/week.
+      } else if (weeklyRate < 0.1) {
+        // Could be losing, stalled near zero, or just very slow —
+        // distinguish sustained stall (rate near 0 for 2 weeks) from active loss.
         const windowRates: Array<{ date: string; rate: number }> = [];
 
         for (let offset = -13; offset <= 0; offset++) {
@@ -108,7 +109,10 @@ export function computeWeightTrend(entries: DailyWeightEntry[]): WeightTrendPoin
           }
         }
 
-        if (windowRates.length >= 5) {
+        if (weeklyRate < 0) {
+          // Actively losing weight — always flag as losing
+          status = 'losing';
+        } else if (windowRates.length >= 5) {
           const earliest = parseDateUTC(windowRates[0]!.date).getTime();
           const latest = parseDateUTC(windowRates[windowRates.length - 1]!.date).getTime();
           const daySpan = Math.round((latest - earliest) / (1000 * 86400));
@@ -122,6 +126,9 @@ export function computeWeightTrend(entries: DailyWeightEntry[]): WeightTrendPoin
         } else {
           status = 'on_track';
         }
+      } else {
+        // 0.10 ≤ weeklyRate ≤ 0.35 — lean bulk sweet spot
+        status = 'on_track';
       }
     }
 

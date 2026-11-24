@@ -70,14 +70,19 @@ describe('CoachChatView Component', () => {
     expect(screen.getByText('get_volume')).toBeDefined();
   });
 
-  it('handles prefilled question from initialPrompt prop', () => {
+  it('handles prefilled question from initialPrompt prop — auto-sends and clears', async () => {
     const onClear = vi.fn();
+    vi.mocked(api.streamCoachChat).mockImplementation(async () => {});
+
     render(
       <CoachChatView initialPrompt="Why did my weight stall?" onClearInitialPrompt={onClear} />,
     );
 
-    const input = screen.getByPlaceholderText(/Ask coach a question/i) as HTMLInputElement;
-    expect(input.value).toBe('Why did my weight stall?');
+    // Auto-send: wait for streamCoachChat to be called
+    await waitFor(() => {
+      expect(api.streamCoachChat).toHaveBeenCalled();
+    });
+    expect(vi.mocked(api.streamCoachChat).mock.calls[0]?.[0]).toBe('Why did my weight stall?');
     expect(onClear).toHaveBeenCalled();
   });
 

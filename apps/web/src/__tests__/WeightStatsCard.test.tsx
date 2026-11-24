@@ -48,4 +48,18 @@ describe('WeightStatsCard', () => {
     // Moving average and rate show em-dash placeholder
     expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(2);
   });
+
+  it('renders "Losing Weight" badge in red when status is losing', () => {
+    render(
+      <WeightStatsCard
+        latestWeight={59.6}
+        movingAverage={59.99}
+        weeklyRate={-0.8}
+        status="losing"
+      />,
+    );
+
+    expect(screen.getByText(/Losing Weight/i)).toBeTruthy();
+    expect(screen.getByText(/increase calories/i)).toBeTruthy();
+  });
 });
