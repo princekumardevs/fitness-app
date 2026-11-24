@@ -141,7 +141,7 @@ coachRouter.post('/coach/chat', requireAuth, coachChatLimiter, async (req, res) 
 
   try {
     const ai = new GoogleGenAI({ apiKey });
-    const model = process.env['GEMINI_MODEL'] || 'gemini-3.8-flash';
+    const model = process.env['GEMINI_MODEL'] || 'gemini-2.5-flash';
 
     // 5. Build trimmed conversation context (last 20 messages)
     const recentMessages = await Message.find({ conversationId: conversation._id })
@@ -258,7 +258,19 @@ coachRouter.post('/coach/chat', requireAuth, coachChatLimiter, async (req, res) 
     });
     res.end();
   } catch (err) {
-    const errorMsg = err instanceof Error ? err.message : 'An error occurred during coach chat.';
+    let errorMsg = 'An error occurred during coach chat.';
+    if (err instanceof Error) {
+      try {
+        const parsed = JSON.parse(err.message);
+        if (parsed.error?.message) {
+          errorMsg = parsed.error.message;
+        } else {
+          errorMsg = err.message;
+        }
+      } catch {
+        errorMsg = err.message;
+      }
+    }
     sendSSE(res, 'error', { error: errorMsg });
     res.end();
   }

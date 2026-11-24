@@ -25,7 +25,7 @@ describe('Gemini Service unit tests', () => {
       { slug: 'pull-up', name: 'Pull-up' },
     ];
 
-    it('uses GEMINI_MODEL env var or defaults to gemini-3.8-flash', async () => {
+    it('uses GEMINI_MODEL env var or defaults to gemini-2.5-flash', async () => {
       generateContentMock.mockResolvedValueOnce({
         text: JSON.stringify({
           matchedExercise: { slug: 'incline-db-press', name: 'Incline DB Press' },
@@ -35,7 +35,7 @@ describe('Gemini Service unit tests', () => {
 
       await parseWorkoutTextWithGemini('incline 15kg 10 reps', catalog, 'fake-key');
       expect(generateContentMock).toHaveBeenCalledWith(
-        expect.objectContaining({ model: 'gemini-3.8-flash' }),
+        expect.objectContaining({ model: 'gemini-2.5-flash' }),
       );
 
       // Custom model

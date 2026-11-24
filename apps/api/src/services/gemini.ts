@@ -54,7 +54,7 @@ export async function parseWorkoutTextWithGemini(
   try {
     const ai = new GoogleGenAI({ apiKey });
     const prompt = buildGeminiLogPrompt(text, exercises);
-    const model = process.env['GEMINI_MODEL'] || 'gemini-3.8-flash';
+    const model = process.env['GEMINI_MODEL'] || 'gemini-2.5-flash';
 
     const response = await ai.models.generateContent({
       model,
