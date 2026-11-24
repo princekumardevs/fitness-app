@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import type {
   IPlanDay,
@@ -7,6 +7,8 @@ import type {
   IExercise,
   ProgressionSuggestion,
   ParsedSetItem,
+  ExerciseStatus,
+  SkipReason,
 } from '@fitness-app/shared';
 import { suggestExerciseAlternative } from '@fitness-app/shared';
 import { ExerciseCard } from './ExerciseCard.tsx';
@@ -35,6 +37,88 @@ interface SessionLoggerProps {
   onUnskipSet?: (clientId: string) => void;
   allExercises?: IExercise[];
 }
+
+interface ExerciseCardItemProps {
+  item: IPlanDay['items'][0];
+  exerciseSets: ISetLog[];
+  lastInfo: { sessionDate: string | null; sets: ISetLog[] } | null;
+  progression: ProgressionSuggestion | null;
+  exerciseEntry?: { status?: ExerciseStatus; skipReason?: SkipReason; skipNote?: string };
+  allExercises: IExercise[];
+  onAddSet: (exerciseSlug: string) => void;
+  onUpdateSet: (clientId: string, updated: Partial<ISetLog>) => void;
+  onDeleteSet: (clientId: string) => void;
+  onTriggerTimer: (restSec: number) => void;
+  onSkipExercise?: (exerciseSlug: string, data: SkipConfirmData) => void;
+  onUnskipExercise?: (exerciseSlug: string) => void;
+  onSkipSet?: (clientId: string, data: SkipConfirmData) => void;
+  onUnskipSet?: (clientId: string) => void;
+}
+
+const ExerciseCardItemComponent: React.FC<ExerciseCardItemProps> = ({
+  item,
+  exerciseSets,
+  lastInfo,
+  progression,
+  exerciseEntry,
+  allExercises,
+  onAddSet,
+  onUpdateSet,
+  onDeleteSet,
+  onTriggerTimer,
+  onSkipExercise,
+  onUnskipExercise,
+  onSkipSet,
+  onUnskipSet,
+}) => {
+  const isSkipped = exerciseEntry?.status === 'skipped';
+  const alternativeSuggestion =
+    isSkipped && allExercises.length > 0
+      ? suggestExerciseAlternative(item.exercise, exerciseEntry?.skipReason, allExercises)
+      : null;
+
+  const handleAdd = useCallback(() => onAddSet(item.exercise), [onAddSet, item.exercise]);
+  const handleSkipEx = useCallback(
+    (data: SkipConfirmData) => onSkipExercise?.(item.exercise, data),
+    [onSkipExercise, item.exercise],
+  );
+  const handleUnskipEx = useCallback(
+    () => onUnskipExercise?.(item.exercise),
+    [onUnskipExercise, item.exercise],
+  );
+  const handleSetLogged = useCallback(
+    () => onTriggerTimer(item.restSec),
+    [onTriggerTimer, item.restSec],
+  );
+
+  return (
+    <ExerciseCard
+      exerciseSlug={item.exercise}
+      targetSets={item.sets}
+      targetRepMin={item.repMin}
+      targetRepMax={item.repMax}
+      restSec={item.restSec}
+      notes={item.notes}
+      sets={exerciseSets}
+      lastSetsInfo={lastInfo}
+      progression={progression}
+      onAddSet={handleAdd}
+      onUpdateSet={onUpdateSet}
+      onDeleteSet={onDeleteSet}
+      onSetLogged={handleSetLogged}
+      status={exerciseEntry?.status ?? 'done'}
+      skipReason={exerciseEntry?.skipReason}
+      skipNote={exerciseEntry?.skipNote}
+      onSkipExercise={handleSkipEx}
+      onUnskipExercise={handleUnskipEx}
+      onSkipSet={onSkipSet}
+      onUnskipSet={onUnskipSet}
+      alternativeSuggestion={alternativeSuggestion}
+    />
+  );
+};
+ExerciseCardItemComponent.displayName = 'ExerciseCardItem';
+const ExerciseCardItem = React.memo(ExerciseCardItemComponent);
 
 export const SessionLogger: React.FC<SessionLoggerProps> = ({
   session,
@@ -210,36 +294,24 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
           const progression =
             progressionByExercise?.[item.exercise] ?? progressionQueries[idx]?.data ?? null;
           const exerciseEntry = session.exercises?.find((e) => e.exercise === item.exercise);
-          const isSkipped = exerciseEntry?.status === 'skipped';
-          const alternativeSuggestion =
-            isSkipped && allExercises.length > 0
-              ? suggestExerciseAlternative(item.exercise, exerciseEntry?.skipReason, allExercises)
-              : null;
 
           return (
-            <ExerciseCard
+            <ExerciseCardItem
               key={item.exercise}
-              exerciseSlug={item.exercise}
-              targetSets={item.sets}
-              targetRepMin={item.repMin}
-              targetRepMax={item.repMax}
-              restSec={item.restSec}
-              notes={item.notes}
-              sets={exerciseSets}
-              lastSetsInfo={lastInfo}
+              item={item}
+              exerciseSets={exerciseSets}
+              lastInfo={lastInfo}
               progression={progression}
-              onAddSet={() => onAddSet(item.exercise)}
+              exerciseEntry={exerciseEntry}
+              allExercises={allExercises}
+              onAddSet={onAddSet}
               onUpdateSet={onUpdateSet}
               onDeleteSet={onDeleteSet}
-              onSetLogged={() => onTriggerTimer(item.restSec)}
-              status={exerciseEntry?.status ?? 'done'}
-              skipReason={exerciseEntry?.skipReason}
-              skipNote={exerciseEntry?.skipNote}
-              onSkipExercise={(data) => onSkipExercise?.(item.exercise, data)}
-              onUnskipExercise={() => onUnskipExercise?.(item.exercise)}
+              onTriggerTimer={onTriggerTimer}
+              onSkipExercise={onSkipExercise}
+              onUnskipExercise={onUnskipExercise}
               onSkipSet={onSkipSet}
               onUnskipSet={onUnskipSet}
-              alternativeSuggestion={alternativeSuggestion}
             />
           );
         })}

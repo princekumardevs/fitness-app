@@ -50,6 +50,7 @@ const StepBtn: React.FC<{
       fontSize: 'clamp(0.75rem, 2.5vw, 0.875rem)',
       fontWeight: 700,
       transitionDuration: 'var(--duration-fast)',
+      touchAction: 'manipulation',
     }}
   >
     {children}
@@ -76,14 +77,20 @@ const SetRowComponent: React.FC<SetRowProps> = ({
     set.reps !== undefined ? String(set.reps) : '',
   );
 
+  const isEditingLoadRef = useRef(false);
+  const isEditingRepsRef = useRef(false);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    setLocalLoad(set.load !== undefined ? String(set.load) : '');
+    if (!isEditingLoadRef.current) {
+      setLocalLoad(set.load !== undefined ? String(set.load) : '');
+    }
   }, [set.load]);
 
   useEffect(() => {
-    setLocalReps(set.reps !== undefined ? String(set.reps) : '');
+    if (!isEditingRepsRef.current) {
+      setLocalReps(set.reps !== undefined ? String(set.reps) : '');
+    }
   }, [set.reps]);
 
   useEffect(() => {
@@ -99,6 +106,10 @@ const SetRowComponent: React.FC<SetRowProps> = ({
     }, 350);
   };
 
+  const handleLoadFocus = () => {
+    isEditingLoadRef.current = true;
+  };
+
   const handleLoadInput = (valStr: string) => {
     setLocalLoad(valStr);
     const parsed = parseFloat(valStr);
@@ -106,17 +117,24 @@ const SetRowComponent: React.FC<SetRowProps> = ({
   };
 
   const handleLoadBlur = () => {
+    isEditingLoadRef.current = false;
     if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
     const parsed = parseFloat(localLoad);
     const finalVal = isNaN(parsed) ? 0 : Math.max(0, Math.round(parsed * 10) / 10);
+    setLocalLoad(String(finalVal));
     if (finalVal !== set.load) onUpdate({ load: finalVal });
   };
 
   const handleStepLoad = (delta: number) => {
     if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-    const next = Math.max(0, Math.round(((set.load ?? 0) + delta) * 10) / 10);
+    const base = set.load ?? 0;
+    const next = Math.max(0, Math.round((base + delta) * 10) / 10);
     setLocalLoad(String(next));
     onUpdate({ load: next });
+  };
+
+  const handleRepsFocus = () => {
+    isEditingRepsRef.current = true;
   };
 
   const handleRepsInput = (valStr: string) => {
@@ -126,22 +144,26 @@ const SetRowComponent: React.FC<SetRowProps> = ({
   };
 
   const handleRepsBlur = () => {
+    isEditingRepsRef.current = false;
     if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
     const parsed = parseInt(localReps, 10);
     const finalVal = isNaN(parsed) ? 0 : Math.max(0, Math.floor(parsed));
+    setLocalReps(String(finalVal));
     if (finalVal !== set.reps) onUpdate({ reps: finalVal });
   };
 
   const handleStepReps = (delta: number) => {
     if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-    const next = Math.max(0, Math.floor((set.reps ?? 0) + delta));
+    const base = set.reps ?? 0;
+    const next = Math.max(0, Math.floor(base + delta));
     setLocalReps(String(next));
     onUpdate({ reps: next });
   };
 
   const handleRirSelect = (rir: number) => {
-    onUpdate({ rir });
-    if (onLogged) onLogged();
+    const nextRir = set.rir === rir ? undefined : rir;
+    onUpdate({ rir: nextRir });
+    if (nextRir !== undefined && onLogged) onLogged();
   };
 
   /* ── Skipped state ──────────────────────────────────────────────── */
@@ -358,6 +380,7 @@ const SetRowComponent: React.FC<SetRowProps> = ({
               step="0.5"
               inputMode="decimal"
               value={localLoad}
+              onFocus={handleLoadFocus}
               onChange={(e) => handleLoadInput(e.target.value)}
               onBlur={handleLoadBlur}
               onKeyDown={(e) => {
@@ -396,6 +419,7 @@ const SetRowComponent: React.FC<SetRowProps> = ({
               type="number"
               inputMode="numeric"
               value={localReps}
+              onFocus={handleRepsFocus}
               onChange={(e) => handleRepsInput(e.target.value)}
               onBlur={handleRepsBlur}
               onKeyDown={(e) => {
@@ -442,6 +466,7 @@ const SetRowComponent: React.FC<SetRowProps> = ({
                   fontFamily: 'var(--font-mono)',
                   fontSize: 'clamp(0.95rem, 3.2vw, 1.25rem)',
                   transitionDuration: 'var(--duration-fast)',
+                  touchAction: 'manipulation',
                 }}
               >
                 {label}

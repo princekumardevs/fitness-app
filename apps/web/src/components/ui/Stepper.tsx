@@ -1,4 +1,4 @@
-import React, { useRef, useCallback } from 'react';
+import React, { useRef, useCallback, useEffect } from 'react';
 
 export interface StepperProps {
   id?: string;
@@ -33,6 +33,8 @@ export const Stepper: React.FC<StepperProps> = ({
   inputMode = 'decimal',
 }) => {
   const longPressRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const valueRef = useRef(value);
+  valueRef.current = value;
 
   const clamp = useCallback(
     (v: number) => {
@@ -44,15 +46,20 @@ export const Stepper: React.FC<StepperProps> = ({
   );
 
   const decrement = useCallback(() => {
-    onChange(clamp(value - step));
-  }, [value, step, clamp, onChange]);
+    const next = clamp(valueRef.current - step);
+    valueRef.current = next;
+    onChange(next);
+  }, [step, clamp, onChange]);
 
   const increment = useCallback(() => {
-    onChange(clamp(value + step));
-  }, [value, step, clamp, onChange]);
+    const next = clamp(valueRef.current + step);
+    valueRef.current = next;
+    onChange(next);
+  }, [step, clamp, onChange]);
 
   const startLongPress = (action: () => void) => {
     action();
+    if (longPressRef.current) clearInterval(longPressRef.current);
     longPressRef.current = setInterval(action, 150);
   };
 
@@ -62,6 +69,15 @@ export const Stepper: React.FC<StepperProps> = ({
       longPressRef.current = null;
     }
   };
+
+  useEffect(() => {
+    return () => {
+      if (longPressRef.current) {
+        clearInterval(longPressRef.current);
+        longPressRef.current = null;
+      }
+    };
+  }, []);
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value;
@@ -96,6 +112,7 @@ export const Stepper: React.FC<StepperProps> = ({
           onPointerDown={() => startLongPress(decrement)}
           onPointerUp={stopLongPress}
           onPointerLeave={stopLongPress}
+          onPointerCancel={stopLongPress}
           disabled={value <= min}
           className="flex items-center justify-center bg-[var(--color-surface-raised)] text-[var(--color-text)] text-xl font-bold
             disabled:opacity-50 disabled:pointer-events-none
@@ -105,6 +122,7 @@ export const Stepper: React.FC<StepperProps> = ({
             width: 'var(--stepper-button)',
             minWidth: 'var(--stepper-button)',
             transitionDuration: 'var(--duration-fast)',
+            touchAction: 'manipulation',
           }}
         >
           −
@@ -137,6 +155,7 @@ export const Stepper: React.FC<StepperProps> = ({
           onPointerDown={() => startLongPress(increment)}
           onPointerUp={stopLongPress}
           onPointerLeave={stopLongPress}
+          onPointerCancel={stopLongPress}
           disabled={max !== undefined && value >= max}
           className="flex items-center justify-center bg-[var(--color-surface-raised)] text-[var(--color-text)] text-xl font-bold
             disabled:opacity-50 disabled:pointer-events-none
@@ -146,6 +165,7 @@ export const Stepper: React.FC<StepperProps> = ({
             width: 'var(--stepper-button)',
             minWidth: 'var(--stepper-button)',
             transitionDuration: 'var(--duration-fast)',
+            touchAction: 'manipulation',
           }}
         >
           +

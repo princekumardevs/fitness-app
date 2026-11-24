@@ -17,9 +17,16 @@ export default defineConfig({
   },
   projects: [
     {
-      name: 'Mobile Chrome',
+      name: 'Pixel 7',
       use: {
         ...devices['Pixel 7'],
+      },
+    },
+    {
+      name: 'iPhone 13',
+      use: {
+        ...devices['iPhone 13'],
+        defaultBrowserType: 'chromium',
       },
     },
   ],
@@ -36,4 +43,3 @@ export default defineConfig({
     },
   ],
 });
-

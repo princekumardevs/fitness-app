@@ -28,9 +28,7 @@ async function loginIfNeeded(page: Page) {
 }
 
 test.describe('Offline Logging and Sync', () => {
-  test('logs daily metrics offline and syncs when network comes back', async ({
-    browser,
-  }) => {
+  test('logs daily metrics offline and syncs when network comes back', async ({ browser }) => {
     const context: BrowserContext = await browser.newContext();
     const page: Page = await context.newPage();
 
@@ -54,7 +52,9 @@ test.describe('Offline Logging and Sync', () => {
       .or(page.locator('input[type="number"]').first());
     await weightInput.fill('61.5');
 
-    const stepsInput = page.locator('input[placeholder="8000"]');
+    const stepsInput = page
+      .locator('input[placeholder="8,000"]')
+      .or(page.locator('input[placeholder="8000"]'));
     await stepsInput.fill('7500');
 
     // Submit the form

@@ -33,6 +33,7 @@ export const Chip: React.FC<ChipProps> = ({
       style={{
         transitionDuration: 'var(--duration-fast)',
         transitionTimingFunction: 'var(--ease)',
+        touchAction: 'manipulation',
       }}
       aria-pressed={active}
       {...props}

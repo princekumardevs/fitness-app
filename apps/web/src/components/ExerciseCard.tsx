@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import type {
   ISetLog,
   ProgressionSuggestion,
@@ -33,6 +33,45 @@ interface ExerciseCardProps {
   alternativeSuggestion?: ExerciseAlternativeSuggestion | null;
   onSelectAlternative?: (slug: string) => void;
 }
+
+interface SetRowItemProps {
+  set: ISetLog;
+  onUpdateSet: (clientId: string, updated: Partial<ISetLog>) => void;
+  onDeleteSet: (clientId: string) => void;
+  onSetLogged?: () => void;
+  onSkipSet: (set: ISetLog) => void;
+  onUnskipSet?: (clientId: string) => void;
+}
+
+const SetRowItemComponent: React.FC<SetRowItemProps> = ({
+  set,
+  onUpdateSet,
+  onDeleteSet,
+  onSetLogged,
+  onSkipSet,
+  onUnskipSet,
+}) => {
+  const handleUpdate = useCallback(
+    (updated: Partial<ISetLog>) => onUpdateSet(set.clientId, updated),
+    [onUpdateSet, set.clientId],
+  );
+  const handleDelete = useCallback(() => onDeleteSet(set.clientId), [onDeleteSet, set.clientId]);
+  const handleSkip = useCallback(() => onSkipSet(set), [onSkipSet, set]);
+  const handleUnskip = useCallback(() => onUnskipSet?.(set.clientId), [onUnskipSet, set.clientId]);
+
+  return (
+    <SetRow
+      set={set}
+      onUpdate={handleUpdate}
+      onDelete={handleDelete}
+      onLogged={onSetLogged}
+      onSkip={handleSkip}
+      onUnskip={handleUnskip}
+    />
+  );
+};
+SetRowItemComponent.displayName = 'SetRowItem';
+const SetRowItem = React.memo(SetRowItemComponent);
 
 const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
   exerciseSlug,
@@ -360,14 +399,14 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
         <>
           <div className="flex flex-col gap-2.5">
             {sets.map((set) => (
-              <SetRow
+              <SetRowItem
                 key={set.clientId}
                 set={set}
-                onUpdate={(updated) => onUpdateSet(set.clientId, updated)}
-                onDelete={() => onDeleteSet(set.clientId)}
-                onLogged={onSetLogged}
-                onSkip={() => setTargetSetForSkip(set)}
-                onUnskip={() => onUnskipSet?.(set.clientId)}
+                onUpdateSet={onUpdateSet}
+                onDeleteSet={onDeleteSet}
+                onSetLogged={onSetLogged}
+                onSkipSet={setTargetSetForSkip}
+                onUnskipSet={onUnskipSet}
               />
             ))}
           </div>
