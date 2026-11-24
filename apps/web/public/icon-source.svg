@@ -1,0 +1,14 @@
+<!-- Source SVG for generating all PNG icon sizes (192, 512, maskable 512, 180 apple-touch, 32, 16) -->
+<!-- DESIGN.md: monochrome — inverted trapezoid (V-taper) outline in white on #0A0A0A rounded square -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <!-- Background -->
+  <rect width="512" height="512" rx="112" fill="#0A0A0A"/>
+  <!-- V-taper outline, proportionally scaled to 512x512 -->
+  <path
+    d="M 80 128 L 432 128 L 304 400 L 208 400 Z"
+    stroke="#FFFFFF"
+    stroke-width="20"
+    stroke-linejoin="round"
+    fill="none"
+  />
+</svg>

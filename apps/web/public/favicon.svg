@@ -1,26 +1,18 @@
+<!-- DESIGN.md: monochrome logo — inverted trapezoid (V-taper) outline in white on near-black #0A0A0A rounded square -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <defs>
-    <linearGradient id="gold" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FDE68A"/>
-      <stop offset="50%" stop-color="#F59E0B"/>
-      <stop offset="100%" stop-color="#D97706"/>
-    </linearGradient>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="64" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#1E293B"/>
-      <stop offset="100%" stop-color="#0F172A"/>
-    </linearGradient>
-  </defs>
-  <rect width="64" height="64" rx="16" fill="url(#bg)"/>
-  <rect x="0.5" y="0.5" width="63" height="63" rx="15.5" stroke="#334155" stroke-width="1"/>
-  <!-- Dumbbell Handle -->
-  <rect x="18" y="29.5" width="28" height="5" rx="2.5" fill="url(#gold)"/>
-  <!-- Left Weight Plates -->
-  <rect x="13" y="21" width="5" height="22" rx="2" fill="url(#gold)"/>
-  <rect x="7" y="25" width="5" height="14" rx="1.5" fill="url(#gold)"/>
-  <!-- Right Weight Plates -->
-  <rect x="46" y="21" width="5" height="22" rx="2" fill="url(#gold)"/>
-  <rect x="52" y="25" width="5" height="14" rx="1.5" fill="url(#gold)"/>
-  <!-- Collars -->
-  <rect x="19" y="27" width="2" height="10" rx="1" fill="#FEF3C7"/>
-  <rect x="43" y="27" width="2" height="10" rx="1" fill="#FEF3C7"/>
+  <!-- Background: near-black rounded square -->
+  <rect width="64" height="64" rx="14" fill="#0A0A0A"/>
+  <!--
+    Inverted trapezoid (V-taper silhouette):
+    Wide top edge, narrows to a point at the bottom — like shoulders tapering to waist.
+    Drawn as an outline only, stroke in white (#FFFFFF), 2.5px stroke-width.
+    Safe zone safe (fits well within 4px inset at 64px).
+  -->
+  <path
+    d="M 10 16 L 54 16 L 38 50 L 26 50 Z"
+    stroke="#FFFFFF"
+    stroke-width="2.5"
+    stroke-linejoin="round"
+    fill="none"
+  />
 </svg>
