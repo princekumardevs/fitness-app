@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import type { SkipReason } from '@fitness-app/shared';
 import { Button } from './ui/Button.tsx';
+import { Portal } from './ui/Portal.tsx';
 
 export interface SkipConfirmData {
   skipReason: SkipReason;
@@ -136,349 +137,354 @@ export const SkipBottomSheet: React.FC<SkipBottomSheetProps> = ({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="skip-sheet-title"
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
-      style={{ background: 'rgba(0,0,0,0.6)' }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
+    <Portal onEscape={onClose} trapFocus lockScroll>
       <div
-        className="w-full sm:max-w-lg max-h-[90vh] flex flex-col overflow-hidden"
-        style={{
-          background: 'var(--color-surface-raised)',
-          border: '1px solid var(--color-border)',
-          borderTopLeftRadius: 'var(--radius-lg)',
-          borderTopRightRadius: 'var(--radius-lg)',
-          borderBottomLeftRadius: '0',
-          borderBottomRightRadius: '0',
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="skip-sheet-title"
+        className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
+        style={{ background: 'rgba(0,0,0,0.6)' }}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose();
         }}
-        // sm: all corners rounded
       >
-        {/* Drag handle */}
         <div
-          className="w-10 h-1 mx-auto mt-3 mb-1 shrink-0 sm:hidden"
-          style={{ background: 'var(--color-border)', borderRadius: 'var(--radius-full)' }}
-          aria-hidden="true"
-        />
-
-        {/* Header */}
-        <header
-          className="flex items-center justify-between px-5 pt-3 pb-3 shrink-0"
-          style={{ borderBottom: '1px solid var(--color-border)' }}
+          className="w-full sm:max-w-lg max-h-[90dvh] flex flex-col overflow-hidden pb-safe"
+          style={{
+            background: 'var(--color-surface-raised)',
+            border: '1px solid var(--color-border)',
+            borderTopLeftRadius: 'var(--radius-lg)',
+            borderTopRightRadius: 'var(--radius-lg)',
+            borderBottomLeftRadius: '0',
+            borderBottomRightRadius: '0',
+          }}
+          // sm: all corners rounded
         >
-          <div className="flex flex-col gap-0.5">
-            <h2
-              id="skip-sheet-title"
-              style={{ fontSize: 'var(--text-h3)', fontWeight: 600, color: 'var(--color-text)' }}
-            >
-              {getHeaderTitle()}
-            </h2>
-            <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}>
-              Select a reason so your streaks &amp; volume stay accurate
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close skip sheet"
-            className="flex items-center justify-center hover:opacity-70 active:opacity-50 transition-opacity"
-            style={{
-              minHeight: 'var(--tap-min)',
-              minWidth: 'var(--tap-min)',
-              color: 'var(--color-muted)',
-              transitionDuration: 'var(--duration-fast)',
-            }}
-          >
-            ✕
-          </button>
-        </header>
-
-        {/* Scrollable content */}
-        <div className="flex flex-col gap-4 p-5 overflow-y-auto">
-          {/* Reason rows — 48px each, 1px border separated */}
+          {/* Drag handle */}
           <div
-            className="flex flex-col"
-            style={{ border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)' }}
-          >
-            {(Object.keys(REASON_CONFIG) as SkipReason[]).map((reasonKey, idx, arr) => {
-              const config = REASON_CONFIG[reasonKey];
-              const isSelected = selectedReason === reasonKey;
-              return (
-                <button
-                  key={reasonKey}
-                  type="button"
-                  onClick={() => setSelectedReason(reasonKey)}
-                  aria-pressed={isSelected}
-                  className="flex items-center gap-3 text-left hover:opacity-80 active:opacity-60 transition-opacity"
-                  style={{
-                    minHeight: '48px',
-                    padding: '0 var(--space-4)',
-                    background: isSelected ? 'var(--color-primary)' : 'transparent',
-                    color: isSelected ? 'var(--color-on-primary)' : 'var(--color-text)',
-                    borderBottom: idx < arr.length - 1 ? '1px solid var(--color-border)' : 'none',
-                    transitionDuration: 'var(--duration-fast)',
-                  }}
-                >
-                  <span className="text-lg shrink-0" aria-hidden="true">
-                    {config.icon}
-                  </span>
-                  <div className="flex flex-col leading-tight min-w-0">
-                    <span className="font-semibold text-sm truncate">{config.label}</span>
-                    <span
-                      className="text-xs truncate"
-                      style={{
-                        color: isSelected ? 'var(--color-on-primary)' : 'var(--color-muted)',
-                        opacity: 0.9,
-                      }}
-                    >
-                      {config.description}
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+            className="w-10 h-1 mx-auto mt-3 mb-1 shrink-0 sm:hidden"
+            style={{ background: 'var(--color-border)', borderRadius: 'var(--radius-full)' }}
+            aria-hidden="true"
+          />
 
-          {/* Pain / Injury fields */}
-          {selectedReason === 'injury_pain' && (
-            <div
-              className="flex flex-col gap-3 p-4"
+          {/* Header */}
+          <header
+            className="flex items-center justify-between px-5 pt-3 pb-3 shrink-0"
+            style={{ borderBottom: '1px solid var(--color-border)' }}
+          >
+            <div className="flex flex-col gap-0.5">
+              <h2
+                id="skip-sheet-title"
+                style={{ fontSize: 'var(--text-h3)', fontWeight: 600, color: 'var(--color-text)' }}
+              >
+                {getHeaderTitle()}
+              </h2>
+              <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}>
+                Select a reason so your streaks &amp; volume stay accurate
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close skip sheet"
+              className="flex items-center justify-center hover:opacity-70 active:opacity-50 transition-opacity"
               style={{
-                background: 'var(--color-surface)',
-                border: '1px solid var(--color-border)',
-                borderRadius: 'var(--radius-md)',
+                minHeight: 'var(--tap-min)',
+                minWidth: 'var(--tap-min)',
+                color: 'var(--color-muted)',
+                transitionDuration: 'var(--duration-fast)',
               }}
             >
-              <div className="flex flex-col gap-1">
-                <label
-                  className="font-semibold"
-                  style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
-                >
-                  Body Area / Joint
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Left shoulder, Right knee..."
-                  value={bodyArea}
-                  onChange={(e) => setBodyArea(e.target.value)}
-                  className="focus:outline-2 focus:outline-offset-2"
-                  style={{
-                    minHeight: 'var(--control-height)',
-                    padding: '0 var(--space-4)',
-                    background: 'var(--color-surface-raised)',
-                    border: '1px solid var(--color-border)',
-                    borderRadius: 'var(--radius-md)',
-                    color: 'var(--color-text)',
-                    fontSize: '16px',
-                  }}
-                />
-                <div className="flex flex-wrap gap-2 pt-1">
-                  {COMMON_BODY_AREAS.map((area) => (
-                    <button
-                      key={area}
-                      type="button"
-                      onClick={() => setBodyArea(area)}
-                      className="text-xs font-semibold px-3 hover:opacity-70 active:opacity-50 transition-opacity"
-                      style={{
-                        minHeight: 'var(--tap-min)',
-                        border:
-                          bodyArea.toLowerCase() === area.toLowerCase()
-                            ? '1px solid var(--color-primary)'
-                            : '1px solid var(--color-border)',
-                        borderRadius: 'var(--radius-full)',
-                        background:
-                          bodyArea.toLowerCase() === area.toLowerCase()
-                            ? 'var(--color-primary)'
-                            : 'var(--color-surface)',
-                        color:
-                          bodyArea.toLowerCase() === area.toLowerCase()
-                            ? 'var(--color-on-primary)'
-                            : 'var(--color-muted)',
-                        transitionDuration: 'var(--duration-fast)',
-                      }}
-                    >
-                      {area}
-                    </button>
-                  ))}
+              ✕
+            </button>
+          </header>
+
+          {/* Scrollable content */}
+          <div className="flex flex-col gap-4 p-5 overflow-y-auto">
+            {/* Reason rows — 48px each, 1px border separated */}
+            <div
+              className="flex flex-col"
+              style={{ border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)' }}
+            >
+              {(Object.keys(REASON_CONFIG) as SkipReason[]).map((reasonKey, idx, arr) => {
+                const config = REASON_CONFIG[reasonKey];
+                const isSelected = selectedReason === reasonKey;
+                return (
+                  <button
+                    key={reasonKey}
+                    type="button"
+                    onClick={() => setSelectedReason(reasonKey)}
+                    aria-pressed={isSelected}
+                    className="flex items-center gap-3 text-left hover:opacity-80 active:opacity-60 transition-opacity"
+                    style={{
+                      minHeight: '48px',
+                      padding: '0 var(--space-4)',
+                      background: isSelected ? 'var(--color-primary)' : 'transparent',
+                      color: isSelected ? 'var(--color-on-primary)' : 'var(--color-text)',
+                      borderBottom: idx < arr.length - 1 ? '1px solid var(--color-border)' : 'none',
+                      transitionDuration: 'var(--duration-fast)',
+                    }}
+                  >
+                    <span className="text-lg shrink-0" aria-hidden="true">
+                      {config.icon}
+                    </span>
+                    <div className="flex flex-col leading-tight min-w-0">
+                      <span className="font-semibold text-sm truncate">{config.label}</span>
+                      <span
+                        className="text-xs truncate"
+                        style={{
+                          color: isSelected ? 'var(--color-on-primary)' : 'var(--color-muted)',
+                          opacity: 0.9,
+                        }}
+                      >
+                        {config.description}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Pain / Injury fields */}
+            {selectedReason === 'injury_pain' && (
+              <div
+                className="flex flex-col gap-3 p-4"
+                style={{
+                  background: 'var(--color-surface)',
+                  border: '1px solid var(--color-border)',
+                  borderRadius: 'var(--radius-md)',
+                }}
+              >
+                <div className="flex flex-col gap-1">
+                  <label
+                    className="font-semibold"
+                    style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
+                  >
+                    Body Area / Joint
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Left shoulder, Right knee..."
+                    value={bodyArea}
+                    onChange={(e) => setBodyArea(e.target.value)}
+                    className="focus:outline-2 focus:outline-offset-2"
+                    style={{
+                      minHeight: 'var(--control-height)',
+                      padding: '0 var(--space-4)',
+                      background: 'var(--color-surface-raised)',
+                      border: '1px solid var(--color-border)',
+                      borderRadius: 'var(--radius-md)',
+                      color: 'var(--color-text)',
+                      fontSize: '16px',
+                    }}
+                  />
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {COMMON_BODY_AREAS.map((area) => (
+                      <button
+                        key={area}
+                        type="button"
+                        onClick={() => setBodyArea(area)}
+                        className="text-xs font-semibold px-3 hover:opacity-70 active:opacity-50 transition-opacity"
+                        style={{
+                          minHeight: 'var(--tap-min)',
+                          border:
+                            bodyArea.toLowerCase() === area.toLowerCase()
+                              ? '1px solid var(--color-primary)'
+                              : '1px solid var(--color-border)',
+                          borderRadius: 'var(--radius-full)',
+                          background:
+                            bodyArea.toLowerCase() === area.toLowerCase()
+                              ? 'var(--color-primary)'
+                              : 'var(--color-surface)',
+                          color:
+                            bodyArea.toLowerCase() === area.toLowerCase()
+                              ? 'var(--color-on-primary)'
+                              : 'var(--color-muted)',
+                          transitionDuration: 'var(--duration-fast)',
+                        }}
+                      >
+                        {area}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <label
+                    className="font-semibold"
+                    style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
+                  >
+                    Pain Severity (1–5)
+                  </label>
+                  <div className="flex items-center gap-2">
+                    {[1, 2, 3, 4, 5].map((lvl) => (
+                      <button
+                        key={lvl}
+                        type="button"
+                        onClick={() => setSeverity(lvl)}
+                        aria-pressed={severity === lvl}
+                        className="flex-1 flex items-center justify-center font-semibold active:scale-[0.98] transition-[transform,background,color]"
+                        style={{
+                          minHeight: 'var(--control-height)',
+                          background:
+                            severity === lvl ? 'var(--color-danger)' : 'var(--color-surface)',
+                          color: severity === lvl ? 'var(--color-on-danger)' : 'var(--color-text)',
+                          border: '1px solid var(--color-border)',
+                          borderRadius: 'var(--radius-md)',
+                          fontFamily: 'var(--font-mono)',
+                          transitionDuration: 'var(--duration-fast)',
+                        }}
+                      >
+                        {lvl}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
+            )}
 
-              <div className="flex flex-col gap-1">
+            {/* Whole-day scheduling options */}
+            {level === 'day' && (
+              <div
+                className="flex flex-col gap-3 p-4"
+                style={{
+                  background: 'var(--color-surface)',
+                  border: '1px solid var(--color-border)',
+                  borderRadius: 'var(--radius-md)',
+                }}
+              >
                 <label
                   className="font-semibold"
                   style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
                 >
-                  Pain Severity (1–5)
+                  Schedule Adjustments
                 </label>
-                <div className="flex items-center gap-2">
-                  {[1, 2, 3, 4, 5].map((lvl) => (
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    { val: false, label: 'Skip Only', sub: 'Keep rest of week' },
+                    { val: true, label: 'Shift Week', sub: 'Push rest by 1 day' },
+                  ].map(({ val, label, sub }) => (
                     <button
-                      key={lvl}
+                      key={String(val)}
                       type="button"
-                      onClick={() => setSeverity(lvl)}
-                      aria-pressed={severity === lvl}
-                      className="flex-1 flex items-center justify-center font-semibold active:scale-[0.98] transition-[transform,background,color]"
+                      onClick={() => setShiftRestOfWeek(val)}
+                      aria-pressed={shiftRestOfWeek === val}
+                      className="flex flex-col items-center justify-center gap-0.5 p-3 active:scale-[0.98] transition-[transform,background,color]"
                       style={{
-                        minHeight: 'var(--control-height)',
-                        background:
-                          severity === lvl ? 'var(--color-danger)' : 'var(--color-surface)',
-                        color: severity === lvl ? 'var(--color-on-danger)' : 'var(--color-text)',
+                        minHeight: '56px',
                         border: '1px solid var(--color-border)',
                         borderRadius: 'var(--radius-md)',
-                        fontFamily: 'var(--font-mono)',
+                        background:
+                          shiftRestOfWeek === val ? 'var(--color-primary)' : 'var(--color-surface)',
+                        color:
+                          shiftRestOfWeek === val ? 'var(--color-on-primary)' : 'var(--color-text)',
                         transitionDuration: 'var(--duration-fast)',
                       }}
                     >
-                      {lvl}
+                      <span className="text-sm font-semibold">{label}</span>
+                      <span
+                        className="text-xs"
+                        style={{
+                          color:
+                            shiftRestOfWeek === val
+                              ? 'var(--color-on-primary)'
+                              : 'var(--color-muted)',
+                          opacity: 0.9,
+                        }}
+                      >
+                        {sub}
+                      </span>
                     </button>
                   ))}
                 </div>
-              </div>
-            </div>
-          )}
 
-          {/* Whole-day scheduling options */}
-          {level === 'day' && (
-            <div
-              className="flex flex-col gap-3 p-4"
-              style={{
-                background: 'var(--color-surface)',
-                border: '1px solid var(--color-border)',
-                borderRadius: 'var(--radius-md)',
-              }}
-            >
+                <div
+                  className="flex flex-col gap-2"
+                  style={{
+                    paddingTop: 'var(--space-2)',
+                    borderTop: '1px solid var(--color-border)',
+                  }}
+                >
+                  <label className="flex items-center gap-2 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={isMultiDay}
+                      onChange={(e) => setIsMultiDay(e.target.checked)}
+                      className="w-4 h-4"
+                      style={{ accentColor: 'var(--color-primary)' }}
+                    />
+                    <span style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}>
+                      Skip multiple days (e.g. travel or sick leave)
+                    </span>
+                  </label>
+                  {isMultiDay && (
+                    <div className="flex items-center gap-2 pl-6">
+                      <span style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}>
+                        Through:
+                      </span>
+                      <input
+                        type="date"
+                        value={multiDayEnd}
+                        onChange={(e) => setMultiDayEnd(e.target.value)}
+                        style={{
+                          minHeight: 'var(--control-height)',
+                          padding: '0 var(--space-4)',
+                          background: 'var(--color-surface-raised)',
+                          border: '1px solid var(--color-border)',
+                          borderRadius: 'var(--radius-md)',
+                          color: 'var(--color-text)',
+                          fontSize: '16px',
+                        }}
+                      />
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Optional note */}
+            <div className="flex flex-col gap-1">
               <label
                 className="font-semibold"
                 style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
               >
-                Schedule Adjustments
+                Optional Note
               </label>
-              <div className="grid grid-cols-2 gap-2">
-                {[
-                  { val: false, label: 'Skip Only', sub: 'Keep rest of week' },
-                  { val: true, label: 'Shift Week', sub: 'Push rest by 1 day' },
-                ].map(({ val, label, sub }) => (
-                  <button
-                    key={String(val)}
-                    type="button"
-                    onClick={() => setShiftRestOfWeek(val)}
-                    aria-pressed={shiftRestOfWeek === val}
-                    className="flex flex-col items-center justify-center gap-0.5 p-3 active:scale-[0.98] transition-[transform,background,color]"
-                    style={{
-                      minHeight: '56px',
-                      border: '1px solid var(--color-border)',
-                      borderRadius: 'var(--radius-md)',
-                      background:
-                        shiftRestOfWeek === val ? 'var(--color-primary)' : 'var(--color-surface)',
-                      color:
-                        shiftRestOfWeek === val ? 'var(--color-on-primary)' : 'var(--color-text)',
-                      transitionDuration: 'var(--duration-fast)',
-                    }}
-                  >
-                    <span className="text-sm font-semibold">{label}</span>
-                    <span
-                      className="text-xs"
-                      style={{
-                        color:
-                          shiftRestOfWeek === val
-                            ? 'var(--color-on-primary)'
-                            : 'var(--color-muted)',
-                        opacity: 0.9,
-                      }}
-                    >
-                      {sub}
-                    </span>
-                  </button>
-                ))}
-              </div>
-
-              <div
-                className="flex flex-col gap-2"
-                style={{ paddingTop: 'var(--space-2)', borderTop: '1px solid var(--color-border)' }}
-              >
-                <label className="flex items-center gap-2 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={isMultiDay}
-                    onChange={(e) => setIsMultiDay(e.target.checked)}
-                    className="w-4 h-4"
-                    style={{ accentColor: 'var(--color-primary)' }}
-                  />
-                  <span style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}>
-                    Skip multiple days (e.g. travel or sick leave)
-                  </span>
-                </label>
-                {isMultiDay && (
-                  <div className="flex items-center gap-2 pl-6">
-                    <span style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}>
-                      Through:
-                    </span>
-                    <input
-                      type="date"
-                      value={multiDayEnd}
-                      onChange={(e) => setMultiDayEnd(e.target.value)}
-                      style={{
-                        minHeight: 'var(--control-height)',
-                        padding: '0 var(--space-4)',
-                        background: 'var(--color-surface-raised)',
-                        border: '1px solid var(--color-border)',
-                        borderRadius: 'var(--radius-md)',
-                        color: 'var(--color-text)',
-                        fontSize: '16px',
-                      }}
-                    />
-                  </div>
-                )}
-              </div>
+              <input
+                type="text"
+                placeholder="Add details, symptoms, or why you're skipping..."
+                value={skipNote}
+                onChange={(e) => setSkipNote(e.target.value)}
+                style={{
+                  minHeight: 'var(--control-height)',
+                  padding: '0 var(--space-4)',
+                  background: 'var(--color-surface)',
+                  border: '1px solid var(--color-border)',
+                  borderRadius: 'var(--radius-md)',
+                  color: 'var(--color-text)',
+                  fontSize: '16px',
+                }}
+              />
             </div>
-          )}
-
-          {/* Optional note */}
-          <div className="flex flex-col gap-1">
-            <label
-              className="font-semibold"
-              style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
-            >
-              Optional Note
-            </label>
-            <input
-              type="text"
-              placeholder="Add details, symptoms, or why you're skipping..."
-              value={skipNote}
-              onChange={(e) => setSkipNote(e.target.value)}
-              style={{
-                minHeight: 'var(--control-height)',
-                padding: '0 var(--space-4)',
-                background: 'var(--color-surface)',
-                border: '1px solid var(--color-border)',
-                borderRadius: 'var(--radius-md)',
-                color: 'var(--color-text)',
-                fontSize: '16px',
-              }}
-            />
           </div>
-        </div>
 
-        {/* Footer actions */}
-        <footer
-          className="flex items-center gap-3 p-4 shrink-0"
-          style={{
-            borderTop: '1px solid var(--color-border)',
-            background: 'var(--color-surface-raised)',
-          }}
-        >
-          <Button variant="ghost" size="md" onClick={onClose} fullWidth>
-            Cancel
-          </Button>
-          <Button variant="primary" size="md" onClick={handleConfirm} fullWidth>
-            Confirm Skip
-          </Button>
-        </footer>
+          {/* Footer actions */}
+          <footer
+            className="flex items-center gap-3 p-4 shrink-0"
+            style={{
+              borderTop: '1px solid var(--color-border)',
+              background: 'var(--color-surface-raised)',
+            }}
+          >
+            <Button variant="ghost" size="md" onClick={onClose} fullWidth>
+              Cancel
+            </Button>
+            <Button variant="primary" size="md" onClick={handleConfirm} fullWidth>
+              Confirm Skip
+            </Button>
+          </footer>
+        </div>
       </div>
-    </div>
+    </Portal>
   );
 };

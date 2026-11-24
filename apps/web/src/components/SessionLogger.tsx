@@ -15,6 +15,7 @@ import { ExerciseCard } from './ExerciseCard.tsx';
 import { QuickLogModal } from './QuickLogModal.tsx';
 import { SkipBottomSheet, type SkipConfirmData } from './SkipBottomSheet.tsx';
 import { Button } from './ui/Button.tsx';
+import { Portal } from './ui/Portal.tsx';
 import { api } from '../api/client.ts';
 
 interface SessionLoggerProps {
@@ -319,133 +320,135 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
 
       {/* ── Finish session modal ───────────────────────────────────── */}
       {showFinishModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="finish-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4"
-          style={{ background: 'rgba(0,0,0,0.6)' }}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowFinishModal(false);
-          }}
-        >
+        <Portal onEscape={() => setShowFinishModal(false)} trapFocus lockScroll>
           <div
-            className="w-full max-w-sm flex flex-col gap-5"
-            style={{
-              background: 'var(--color-surface-raised)',
-              border: '1px solid var(--color-border)',
-              borderRadius: 'var(--radius-lg)',
-              padding: 'var(--space-6)',
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="finish-modal-title"
+            className="fixed inset-0 z-60 flex items-center justify-center p-4"
+            style={{ background: 'rgba(0,0,0,0.6)' }}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setShowFinishModal(false);
             }}
           >
-            <h3
-              id="finish-modal-title"
-              className="text-center font-semibold"
-              style={{ fontSize: 'var(--text-h3)', color: 'var(--color-text)' }}
+            <div
+              className="w-full max-w-sm max-h-[90dvh] overflow-y-auto flex flex-col gap-5 pb-safe"
+              style={{
+                background: 'var(--color-surface-raised)',
+                border: '1px solid var(--color-border)',
+                borderRadius: 'var(--radius-lg)',
+                padding: 'var(--space-6)',
+              }}
             >
-              Complete Workout
-            </h3>
-
-            {/* Fatigue rating */}
-            <div className="flex flex-col gap-2">
-              <label
-                className="font-semibold"
-                style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
+              <h3
+                id="finish-modal-title"
+                className="text-center font-semibold"
+                style={{ fontSize: 'var(--text-h3)', color: 'var(--color-text)' }}
               >
-                Fatigue (1 = fresh, 5 = wiped out)
-              </label>
-              <div className="flex items-center gap-2">
-                {[1, 2, 3, 4, 5].map((lvl) => (
+                Complete Workout
+              </h3>
+
+              {/* Fatigue rating */}
+              <div className="flex flex-col gap-2">
+                <label
+                  className="font-semibold"
+                  style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
+                >
+                  Fatigue (1 = fresh, 5 = wiped out)
+                </label>
+                <div className="flex items-center gap-2">
+                  {[1, 2, 3, 4, 5].map((lvl) => (
+                    <button
+                      key={lvl}
+                      type="button"
+                      onClick={() => setFatigueRating(lvl)}
+                      aria-pressed={fatigueRating === lvl}
+                      className="flex-1 flex items-center justify-center font-semibold active:scale-[0.98] transition-[transform,background,color]"
+                      style={{
+                        minHeight: 'var(--control-height)',
+                        background:
+                          fatigueRating === lvl ? 'var(--color-primary)' : 'var(--color-surface)',
+                        color:
+                          fatigueRating === lvl ? 'var(--color-on-primary)' : 'var(--color-text)',
+                        border: '1px solid var(--color-border)',
+                        borderRadius: 'var(--radius-md)',
+                        fontFamily: 'var(--font-mono)',
+                        fontSize: 'var(--text-h3)',
+                        transitionDuration: 'var(--duration-fast)',
+                      }}
+                    >
+                      {lvl}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Session notes */}
+              <div className="flex flex-col gap-1">
+                <label
+                  className="font-semibold"
+                  style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
+                >
+                  Session Notes
+                </label>
+                <textarea
+                  value={sessionNotes}
+                  onChange={(e) => setSessionNotes(e.target.value)}
+                  placeholder="How did the session feel? Any PRs or tweaks?"
+                  rows={3}
+                  className="resize-none"
+                  style={{
+                    padding: 'var(--space-3) var(--space-4)',
+                    background: 'var(--color-surface)',
+                    border: '1px solid var(--color-border)',
+                    borderRadius: 'var(--radius-md)',
+                    color: 'var(--color-text)',
+                    fontSize: '16px',
+                    lineHeight: 1.5,
+                  }}
+                />
+              </div>
+
+              {/* Divider */}
+              <div style={{ height: '1px', background: 'var(--color-border)' }} />
+
+              {/* Actions */}
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center gap-3">
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    fullWidth
+                    onClick={() => setShowFinishModal(false)}
+                  >
+                    Continue
+                  </Button>
+                  <Button variant="primary" size="md" fullWidth onClick={handleConfirmFinish}>
+                    Save &amp; Finish
+                  </Button>
+                </div>
+                {onSkipRestOfSession && (
                   <button
-                    key={lvl}
                     type="button"
-                    onClick={() => setFatigueRating(lvl)}
-                    aria-pressed={fatigueRating === lvl}
-                    className="flex-1 flex items-center justify-center font-semibold active:scale-[0.98] transition-[transform,background,color]"
+                    onClick={() => {
+                      setShowFinishModal(false);
+                      setShowSkipSessionSheet(true);
+                    }}
+                    className="w-full font-semibold hover:opacity-70 active:opacity-50 transition-opacity"
                     style={{
-                      minHeight: 'var(--control-height)',
-                      background:
-                        fatigueRating === lvl ? 'var(--color-primary)' : 'var(--color-surface)',
-                      color:
-                        fatigueRating === lvl ? 'var(--color-on-primary)' : 'var(--color-text)',
-                      border: '1px solid var(--color-border)',
-                      borderRadius: 'var(--radius-md)',
-                      fontFamily: 'var(--font-mono)',
-                      fontSize: 'var(--text-h3)',
+                      minHeight: 'var(--tap-min)',
+                      color: 'var(--color-muted)',
+                      fontSize: 'var(--text-sm)',
                       transitionDuration: 'var(--duration-fast)',
                     }}
                   >
-                    {lvl}
+                    Or skip rest of workout instead
                   </button>
-                ))}
+                )}
               </div>
-            </div>
-
-            {/* Session notes */}
-            <div className="flex flex-col gap-1">
-              <label
-                className="font-semibold"
-                style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
-              >
-                Session Notes
-              </label>
-              <textarea
-                value={sessionNotes}
-                onChange={(e) => setSessionNotes(e.target.value)}
-                placeholder="How did the session feel? Any PRs or tweaks?"
-                rows={3}
-                className="resize-none"
-                style={{
-                  padding: 'var(--space-3) var(--space-4)',
-                  background: 'var(--color-surface)',
-                  border: '1px solid var(--color-border)',
-                  borderRadius: 'var(--radius-md)',
-                  color: 'var(--color-text)',
-                  fontSize: '16px',
-                  lineHeight: 1.5,
-                }}
-              />
-            </div>
-
-            {/* Divider */}
-            <div style={{ height: '1px', background: 'var(--color-border)' }} />
-
-            {/* Actions */}
-            <div className="flex flex-col gap-2">
-              <div className="flex items-center gap-3">
-                <Button
-                  variant="secondary"
-                  size="md"
-                  fullWidth
-                  onClick={() => setShowFinishModal(false)}
-                >
-                  Continue
-                </Button>
-                <Button variant="primary" size="md" fullWidth onClick={handleConfirmFinish}>
-                  Save &amp; Finish
-                </Button>
-              </div>
-              {onSkipRestOfSession && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowFinishModal(false);
-                    setShowSkipSessionSheet(true);
-                  }}
-                  className="w-full font-semibold hover:opacity-70 active:opacity-50 transition-opacity"
-                  style={{
-                    minHeight: 'var(--tap-min)',
-                    color: 'var(--color-muted)',
-                    fontSize: 'var(--text-sm)',
-                    transitionDuration: 'var(--duration-fast)',
-                  }}
-                >
-                  Or skip rest of workout instead
-                </button>
-              )}
             </div>
           </div>
-        </div>
+        </Portal>
       )}
 
       {/* ── Skip session sheet ─────────────────────────────────────── */}

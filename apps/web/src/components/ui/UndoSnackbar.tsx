@@ -38,7 +38,7 @@ export const UndoSnackbar: React.FC<UndoSnackbarProps> = ({
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md flex flex-col gap-2"
+      className="fixed bottom-20 left-1/2 -translate-x-1/2 z-70 w-[92%] max-w-md flex flex-col gap-2"
       style={{
         background: 'var(--color-surface-raised)',
         border: '1px solid var(--color-border)',
