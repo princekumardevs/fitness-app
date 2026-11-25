@@ -5,6 +5,9 @@ import {
   enqueueOperation,
   flushSyncQueue,
   getPendingSyncCount,
+  getFailedSyncOperations,
+  retryFailedOperation,
+  dismissFailedOperation,
 } from '../db/syncManager.js';
 import { apiClient } from '../api/client.js';
 
@@ -90,5 +93,160 @@ describe('syncManager', () => {
 
     const remaining = await getPendingSyncCount();
     expect(remaining).toBe(1);
+  });
+
+  it('collapses offline create + edit + edit into a single upsert', async () => {
+    await enqueueOperation(
+      {
+        opId: 'op-c1',
+        entity: 'set',
+        action: 'upsert',
+        clientId: 'client-set-1',
+        updatedAt: '2026-11-02T08:00:00.000Z',
+        isNew: true,
+        payload: {
+          sessionId: 'sess-1',
+          exercise: 'incline-db-press',
+          setIndex: 1,
+          load: 10,
+          reps: 10,
+        },
+      },
+      { autoFlush: false },
+    );
+
+    await enqueueOperation(
+      {
+        opId: 'op-c2',
+        entity: 'set',
+        action: 'upsert',
+        clientId: 'client-set-1',
+        updatedAt: '2026-11-02T08:01:00.000Z',
+        payload: { load: 12.5, reps: 12 },
+      },
+      { autoFlush: false },
+    );
+
+    expect(await getPendingSyncCount()).toBe(1);
+    const items = await db.syncQueue.toArray();
+    expect(items[0]?.payload['load']).toBe(12.5);
+    expect(items[0]?.payload['reps']).toBe(12);
+    expect(items[0]?.payload['exercise']).toBe('incline-db-press');
+  });
+
+  it('collapses offline create + edit + delete into zero queued operations', async () => {
+    await enqueueOperation(
+      {
+        opId: 'op-create',
+        entity: 'set',
+        action: 'upsert',
+        clientId: 'client-set-del',
+        updatedAt: '2026-11-02T08:00:00.000Z',
+        isNew: true,
+        payload: { sessionId: 'sess-1', exercise: 'incline-db-press', setIndex: 1, load: 10 },
+      },
+      { autoFlush: false },
+    );
+
+    await enqueueOperation(
+      {
+        opId: 'op-del',
+        entity: 'set',
+        action: 'delete',
+        clientId: 'client-set-del',
+        updatedAt: '2026-11-02T08:02:00.000Z',
+        payload: {},
+      },
+      { autoFlush: false },
+    );
+
+    expect(await getPendingSyncCount()).toBe(0);
+    expect(await db.syncQueue.count()).toBe(0);
+  });
+
+  it('isolates conflict failures without blocking other operations and exposes failed items', async () => {
+    vi.spyOn(apiClient, 'sync').mockResolvedValue({
+      results: [
+        { id: 'op-bad', status: 'conflict', error: 'Invalid reps' },
+        { id: 'op-good', status: 'applied' },
+      ],
+    });
+
+    await enqueueOperation(
+      {
+        opId: 'op-bad',
+        entity: 'set',
+        action: 'upsert',
+        clientId: 'client-bad',
+        updatedAt: '2026-11-02T08:00:00.000Z',
+        payload: { reps: 999 },
+      },
+      { autoFlush: false },
+    );
+    await enqueueOperation(
+      {
+        opId: 'op-good',
+        entity: 'daily',
+        action: 'upsert',
+        clientId: 'daily-2026-11-02',
+        updatedAt: '2026-11-02T08:01:00.000Z',
+        payload: { date: '2026-11-02', weightKg: 60 },
+      },
+      { autoFlush: false },
+    );
+
+    const res = await flushSyncQueue();
+    expect(res.syncedCount).toBe(1);
+    expect(res.failedCount).toBe(1);
+
+    // Pending queue is 0 (won't block future syncs), failed item is visible
+    expect(await getPendingSyncCount()).toBe(0);
+    const failed = await getFailedSyncOperations();
+    expect(failed).toHaveLength(1);
+    expect(failed[0]?.opId).toBe('op-bad');
+    expect(failed[0]?.lastError).toBe('Invalid reps');
+
+    // Dismissing removes it
+    await dismissFailedOperation(failed[0]!.id!);
+    expect(await getFailedSyncOperations()).toHaveLength(0);
+  });
+
+  it('applies exponential backoff on transient failures and marks permanently failed after max retries', async () => {
+    vi.spyOn(apiClient, 'sync').mockRejectedValue(new Error('Server 503'));
+
+    await enqueueOperation(
+      {
+        opId: 'op-retry-1',
+        entity: 'daily',
+        action: 'upsert',
+        clientId: 'daily-2026-11-03',
+        updatedAt: '2026-11-03T08:00:00.000Z',
+        payload: { date: '2026-11-03', weightKg: 60 },
+      },
+      { autoFlush: false },
+    );
+
+    await flushSyncQueue();
+    const afterFirst = await db.syncQueue.toArray();
+    expect(afterFirst[0]?.retryCount).toBe(1);
+    expect(afterFirst[0]?.nextRetryAt).toBeGreaterThan(Date.now());
+
+    // Immediate second flush skips item because backoff hasn't elapsed
+    const secondRes = await flushSyncQueue();
+    expect(secondRes.syncedCount).toBe(0);
+    expect(secondRes.failedCount).toBe(0);
+
+    // Simulate max retries reached and retryFailedOperation works
+    await db.syncQueue.update(afterFirst[0]!.id!, { retryCount: 4, nextRetryAt: 0 });
+    await flushSyncQueue();
+    const failed = await getFailedSyncOperations();
+    expect(failed).toHaveLength(1);
+
+    vi.spyOn(apiClient, 'sync').mockResolvedValue({
+      results: [{ id: 'op-retry-1', status: 'applied' }],
+    });
+    await retryFailedOperation(failed[0]!.id!);
+    expect(await getFailedSyncOperations()).toHaveLength(0);
+    expect(await getPendingSyncCount()).toBe(0);
   });
 });

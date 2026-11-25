@@ -16,6 +16,11 @@ export interface SyncQueueItem {
   updatedAt: string;
   payload: Record<string, unknown>;
   createdAt: number;
+  isNew?: boolean;
+  status?: 'pending' | 'failed';
+  retryCount?: number;
+  nextRetryAt?: number;
+  lastError?: string;
 }
 
 export interface CachedSession {
@@ -98,6 +103,9 @@ export class FitnessAppDatabase extends Dexie {
     this.version(3).stores({
       cachedSessions: 'clientId, date, planDayKey, deletedAt, status',
       cachedSets: 'clientId, sessionId, exercise, deletedAt, status',
+    });
+    this.version(4).stores({
+      syncQueue: '++id, opId, entity, action, clientId, createdAt, status',
     });
   }
 }
