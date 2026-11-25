@@ -1,4 +1,5 @@
 import { calculate1RM, MAX_REPS_FOR_1RM_ESTIMATE } from './prs.js';
+import { isValidWorkingSet, type SetStatus } from './types.js';
 
 // ─── Interfaces ──────────────────────────────────────────────────────────────
 
@@ -7,6 +8,8 @@ export interface ExerciseSetInput {
   reps?: number;
   rir?: number;
   isWarmup?: boolean;
+  status?: SetStatus;
+  deletedAt?: string | Date | null;
   updatedAt?: string; // ISO timestamp
 }
 
@@ -121,9 +124,8 @@ export function findBestSet(sessions: ExerciseSessionInput[]): BestSetResult | n
 
   for (const session of sessions) {
     for (const set of session.sets) {
-      if (set.isWarmup) continue;
+      if (!isValidWorkingSet(set)) continue;
       const reps = set.reps ?? 0;
-      if (reps <= 0) continue;
 
       const load = typeof set.load === 'number' && !isNaN(set.load) ? set.load : null;
       let score = 0;
@@ -173,9 +175,8 @@ export function calculateRepsAtLoadOverTime(sessions: ExerciseSessionInput[]): L
     const sessionLoadSets = new Map<number, number[]>();
 
     for (const set of session.sets) {
-      if (set.isWarmup) continue;
+      if (!isValidWorkingSet(set)) continue;
       const reps = set.reps ?? 0;
-      if (reps <= 0) continue;
 
       const load = typeof set.load === 'number' && !isNaN(set.load) ? set.load : 0;
       const currentList = sessionLoadSets.get(load) ?? [];
@@ -224,7 +225,7 @@ export function calculateVolumeTrend(
   const result: VolumeTrendPoint[] = [];
 
   for (const session of sortedSessions) {
-    const workingSets = session.sets.filter((s) => !s.isWarmup && (s.reps ?? 0) > 0);
+    const workingSets = session.sets.filter((s) => isValidWorkingSet(s));
     if (workingSets.length === 0) continue;
 
     let totalVolume = 0;
@@ -324,24 +325,26 @@ export function detectExerciseStall(
     currentLoad?: number;
   },
 ): StallDetectionResult {
-  const sortedSessions = [...sessions].sort((a, b) => a.date.localeCompare(b.date));
+  const validSessions = [...sessions]
+    .filter((s) => s.sets.some((x) => isValidWorkingSet(x)))
+    .sort((a, b) => a.date.localeCompare(b.date));
 
-  // Must have at least 3 completed sessions
-  if (sortedSessions.length < 3) {
+  // Must have at least 3 valid completed sessions
+  if (validSessions.length < 3) {
     return {
       isStalled: false,
-      sessionsChecked: sortedSessions.length,
+      sessionsChecked: validSessions.length,
       reason: 'At least 3 completed sessions required to evaluate stall status.',
       suggestions: [],
     };
   }
 
-  // Inspect the last 3 sessions
-  const last3 = sortedSessions.slice(-3);
+  // Inspect the last 3 valid sessions
+  const last3 = validSessions.slice(-3);
 
   // Get top working set stats for each session
   const stats = last3.map((s) => {
-    const working = s.sets.filter((x) => !x.isWarmup && (x.reps ?? 0) > 0);
+    const working = s.sets.filter((x) => isValidWorkingSet(x));
     const topLoad = Math.max(0, ...working.map((w) => w.load ?? 0));
     const topRepsAtTopLoad = Math.max(
       0,
@@ -421,7 +424,7 @@ export function calculateFatigueProfile(sessions: ExerciseSessionInput[]): Fatig
   const result: FatigueProfilePoint[] = [];
 
   for (const session of sortedSessions) {
-    const workingSets = session.sets.filter((s) => !s.isWarmup && (s.reps ?? 0) > 0);
+    const workingSets = session.sets.filter((s) => isValidWorkingSet(s));
     // Requires at least 2 working sets to measure drop
     if (workingSets.length < 2) continue;
 
@@ -516,7 +519,7 @@ export function calculateExerciseDetail(input: ExerciseDetailCompositeInput): Ex
   // Compute rest intervals from consecutive sets' updatedAt timestamps (if available)
   const allIntervals: number[] = [];
   for (const session of sessions) {
-    const working = session.sets.filter((s) => !s.isWarmup && s.updatedAt);
+    const working = session.sets.filter((s) => isValidWorkingSet(s) && s.updatedAt);
     for (let i = 1; i < working.length; i++) {
       const prevTime = new Date(working[i - 1]!.updatedAt!).getTime();
       const currTime = new Date(working[i]!.updatedAt!).getTime();

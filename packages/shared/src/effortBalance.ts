@@ -1,4 +1,6 @@
-import { DEFAULT_VOLUME_BANDS, getWeekRange, type VolumeBand } from './volume.js';
+import { getWeekRange, shiftDateIST } from './date.js';
+import { isHardSet, type SetStatus } from './types.js';
+import { DEFAULT_VOLUME_BANDS, type VolumeBand } from './volume.js';
 
 // ─── Interfaces ──────────────────────────────────────────────────────────────
 
@@ -8,6 +10,8 @@ export interface TimedSetInput {
   rir?: number;
   isWarmup?: boolean;
   reps?: number;
+  status?: SetStatus;
+  deletedAt?: string | Date | null;
 }
 
 export type EffortStatus = 'high_effort' | 'moderate_effort' | 'low_effort' | 'insufficient_data';
@@ -101,9 +105,22 @@ export interface EffortAndBalanceSummary {
  *   - insufficient_data: 0 working sets
  */
 export function calculateEffortShare(
-  sets: Array<{ rir?: number; isWarmup?: boolean; reps?: number }>,
+  sets: Array<{
+    rir?: number;
+    isWarmup?: boolean;
+    reps?: number;
+    status?: SetStatus;
+    deletedAt?: string | Date | null;
+  }>,
 ): EffortShareResult {
-  const workingSets = sets.filter((s) => !s.isWarmup && (s.reps === undefined || s.reps > 0));
+  const workingSets = sets.filter(
+    (s) =>
+      !s.isWarmup &&
+      s.status !== 'skipped' &&
+      s.status !== 'planned' &&
+      !s.deletedAt &&
+      (s.reps === undefined || s.reps > 0),
+  );
 
   if (workingSets.length === 0) {
     return {
@@ -169,13 +186,8 @@ export function calculateFourWeekVolume(
 ): FourWeekVolumeSummary {
   // Determine the 4-week window bounds [windowStart, windowEnd]
   const { weekEnd } = getWeekRange(referenceDate);
-  const [ey, em, ed] = weekEnd.split('-').map(Number);
-  const endSunday = new Date(Date.UTC(ey ?? 2026, (em ?? 1) - 1, ed ?? 1, 12, 0, 0));
-
   // 4 weeks = 28 days -> start Monday is 27 days prior to end Sunday
-  const startMonday = new Date(endSunday);
-  startMonday.setUTCDate(startMonday.getUTCDate() - 27);
-  const windowStart = startMonday.toISOString().slice(0, 10);
+  const windowStart = shiftDateIST(weekEnd, -27);
   const windowEnd = weekEnd;
 
   const counts: Record<string, number> = {};
@@ -187,8 +199,9 @@ export function calculateFourWeekVolume(
 
   for (const set of sets) {
     if (set.date < windowStart || set.date > windowEnd) continue;
-    if (set.isWarmup) continue;
-    if (set.rir === undefined || set.rir === null || set.rir > 2) continue;
+    // Preserve backward compat if reps omitted on TimedSetInput in existing callers, otherwise require >= 1
+    const effectiveSet = set.reps === undefined ? { ...set, reps: 1 } : set;
+    if (!isHardSet(effectiveSet)) continue;
 
     const primaryMuscle = exerciseMuscleMap[set.exercise];
     if (primaryMuscle && counts[primaryMuscle] !== undefined) {

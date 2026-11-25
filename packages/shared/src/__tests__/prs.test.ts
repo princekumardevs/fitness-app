@@ -40,45 +40,93 @@ describe('Lift Progress & PR History (calculateLiftProgress)', () => {
 
   it('tracks progression history and flags new PR sessions sequentially', () => {
     const sessions: LiftSessionInput[] = [
-      // Session 1: 10kg x 12 -> 1RM 14 (first session = PR)
+      // Session 1: 10kg x 8 -> 1RM 12.7 (first session -> isPR false)
       {
         sessionId: 's1',
         date: '2026-10-15',
         sets: [
-          { load: 10, reps: 12, isWarmup: false },
-          { load: 10, reps: 10, isWarmup: false },
+          { load: 10, reps: 8, isWarmup: false },
+          { load: 10, reps: 7, isWarmup: false },
         ],
       },
-      // Session 2: 10kg x 15 -> 1RM 15 (improved 1RM = PR)
+      // Session 2: 10kg x 10 -> 1RM 13.3 (improved 1RM = PR)
       {
         sessionId: 's2',
         date: '2026-10-18',
-        sets: [{ load: 10, reps: 15, isWarmup: false }],
+        sets: [{ load: 10, reps: 10, isWarmup: false }],
       },
-      // Session 3: 10kg x 13 -> 1RM 14.3 (not a PR)
+      // Session 3: 10kg x 9 -> 1RM 13.0 (not a PR)
       {
         sessionId: 's3',
         date: '2026-10-22',
-        sets: [{ load: 10, reps: 13, isWarmup: false }],
+        sets: [{ load: 10, reps: 9, isWarmup: false }],
       },
-      // Session 4: 12.5kg x 12 -> 1RM 17.5 (improved load & 1RM = PR)
+      // Session 4: 12.5kg x 8 -> 1RM 15.8 (improved load & 1RM = PR)
       {
         sessionId: 's4',
         date: '2026-10-26',
-        sets: [{ load: 12.5, reps: 12, isWarmup: false }],
+        sets: [{ load: 12.5, reps: 8, isWarmup: false }],
       },
     ];
 
     const progress = calculateLiftProgress(sessions, 'incline-db-press');
 
     expect(progress.maxLoad).toBe(12.5);
-    expect(progress.best1RM).toBe(17.5);
+    expect(progress.best1RM).toBe(15.8);
     expect(progress.history).toHaveLength(4);
 
-    expect(progress.history[0]?.isPR).toBe(true);
+    // First session has no earlier set to beat -> isPR is false
+    expect(progress.history[0]?.isPR).toBe(false);
     expect(progress.history[1]?.isPR).toBe(true);
     expect(progress.history[2]?.isPR).toBe(false);
     expect(progress.history[3]?.isPR).toBe(true);
+  });
+
+  it('does not mark ties as PRs and ignores >10 rep sets for 1RM PRs', () => {
+    const sessions: LiftSessionInput[] = [
+      {
+        sessionId: 's1',
+        date: '2026-10-15',
+        sets: [{ load: 15, reps: 8, isWarmup: false }], // 1RM = 19.0
+      },
+      {
+        sessionId: 's2',
+        date: '2026-10-18',
+        sets: [{ load: 15, reps: 8, isWarmup: false }], // exact tie -> NOT PR
+      },
+      {
+        sessionId: 's3',
+        date: '2026-10-20',
+        sets: [{ load: 15, reps: 15, isWarmup: false }], // >10 reps, same load -> no 1RM PR
+      },
+    ];
+
+    const progress = calculateLiftProgress(sessions, 'incline-db-press');
+    expect(progress.history[0]?.isPR).toBe(false);
+    expect(progress.history[1]?.isPR).toBe(false);
+    expect(progress.history[2]?.isPR).toBe(false);
+  });
+
+  it('ignores skipped and soft-deleted sets', () => {
+    const sessions: LiftSessionInput[] = [
+      {
+        sessionId: 's1',
+        date: '2026-10-15',
+        sets: [{ load: 10, reps: 8, isWarmup: false }],
+      },
+      {
+        sessionId: 's2',
+        date: '2026-10-18',
+        sets: [
+          { load: 20, reps: 8, isWarmup: false, status: 'skipped' },
+          { load: 20, reps: 8, isWarmup: false, deletedAt: '2026-10-18T10:00:00Z' },
+        ],
+      },
+    ];
+
+    const progress = calculateLiftProgress(sessions, 'incline-db-press');
+    expect(progress.maxLoad).toBe(10);
+    expect(progress.history).toHaveLength(1);
   });
 
   it('ignores warmup sets when determining top load, reps, and PRs', () => {
@@ -89,15 +137,15 @@ describe('Lift Progress & PR History (calculateLiftProgress)', () => {
         sets: [
           // Warmup with high weight (e.g. walkout or testing)
           { load: 20, reps: 5, isWarmup: true },
-          // Working set
-          { load: 10, reps: 12, isWarmup: false },
+          // Working set (<= 10 reps so 1RM is estimated)
+          { load: 10, reps: 9, isWarmup: false },
         ],
       },
     ];
 
     const progress = calculateLiftProgress(sessions, 'incline-db-press');
     expect(progress.maxLoad).toBe(10);
-    expect(progress.best1RM).toBe(14);
+    expect(progress.best1RM).toBe(13);
   });
 
   // ─── Estimated 1RM cap boundary tests ───────────────────────────────────────
@@ -131,8 +179,8 @@ describe('Lift Progress & PR History (calculateLiftProgress)', () => {
     const progress = calculateLiftProgress(sessions, 'bench-press');
     const point = progress.history[0]!;
     expect(point.estimated1RM).toBeUndefined();
-    // internal best1RM is still tracked for PR comparisons
-    expect(progress.best1RM).toBeGreaterThan(0);
+    // >10 rep sets do not produce an estimated 1RM
+    expect(progress.best1RM).toBe(0);
   });
 
   it('uses correct estimated1RM cap when session mixes ≤10 and >10 rep sets', () => {
@@ -151,8 +199,7 @@ describe('Lift Progress & PR History (calculateLiftProgress)', () => {
 
     const progress = calculateLiftProgress(sessions, 'bench-press');
     const point = progress.history[0]!;
-    // The session best Epley score comes from the 15-rep set, so estimated1RM
-    // must be undefined because the winning set exceeded the cap
-    expect(point.estimated1RM).toBeUndefined();
+    // The 15-rep set (>10 reps) is excluded from 1RM calculation, so the 10-rep set (26.7) is used
+    expect(point.estimated1RM).toBeCloseTo(26.7, 1);
   });
 });

@@ -1,7 +1,11 @@
+import { isValidWorkingSet, type SetStatus } from './types.js';
+
 export interface LiftSet {
   load?: number;
   reps?: number;
   isWarmup?: boolean;
+  status?: SetStatus;
+  deletedAt?: string | Date | null;
 }
 
 export interface LiftSessionInput {
@@ -70,8 +74,7 @@ export function calculateLiftProgress(
 
   for (const session of sortedSessions) {
     const workingSets = session.sets.filter(
-      (s) =>
-        !s.isWarmup && s.load !== undefined && s.load > 0 && s.reps !== undefined && s.reps > 0,
+      (s) => isValidWorkingSet(s) && s.load !== undefined && s.load > 0,
     );
 
     if (workingSets.length === 0) continue;
@@ -79,13 +82,11 @@ export function calculateLiftProgress(
     let sessionTopLoad = 0;
     let sessionTopReps = 0;
     let sessionBest1RM = 0;
-    // Track the reps that produced the session best 1RM (for the ≤10 cap check)
-    let sessionBest1RMReps = 0;
 
     for (const set of workingSets) {
       const load = set.load ?? 0;
       const reps = set.reps ?? 0;
-      const est1RM = calculate1RM(load, reps);
+      const est1RM = reps <= MAX_REPS_FOR_1RM_ESTIMATE ? calculate1RM(load, reps) : 0;
 
       if (load > sessionTopLoad || (load === sessionTopLoad && reps > sessionTopReps)) {
         sessionTopLoad = load;
@@ -94,21 +95,18 @@ export function calculateLiftProgress(
 
       if (est1RM > sessionBest1RM) {
         sessionBest1RM = est1RM;
-        sessionBest1RMReps = reps;
       }
     }
 
     const isFirst = history.length === 0;
     const isWeightPR = sessionTopLoad > runningMaxLoad;
-    const is1RMPR = sessionBest1RM > runningBest1RM;
-    const isPR = isFirst || isWeightPR || is1RMPR;
+    const is1RMPR = sessionBest1RM > 0 && sessionBest1RM > runningBest1RM;
+    const isPR = !isFirst && (isWeightPR || is1RMPR);
 
     if (sessionTopLoad > runningMaxLoad) runningMaxLoad = sessionTopLoad;
     if (sessionBest1RM > runningBest1RM) runningBest1RM = sessionBest1RM;
 
-    // Only expose estimated1RM when the best-1RM set used ≤ 10 reps
-    const estimated1RM =
-      sessionBest1RMReps <= MAX_REPS_FOR_1RM_ESTIMATE ? sessionBest1RM : undefined;
+    const estimated1RM = sessionBest1RM > 0 ? sessionBest1RM : undefined;
 
     history.push({
       sessionId: session.sessionId,
