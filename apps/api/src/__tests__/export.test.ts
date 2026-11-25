@@ -91,4 +91,47 @@ describe('Data Export API (GET /api/v1/export)', () => {
     expect(res.text).toContain('incline-db-press');
     expect(res.text).toContain('59.5');
   });
+
+  it('excludes soft-deleted sessions and sets by default, and includes them when includeDeleted=true', async () => {
+    const deletedAt = new Date('2026-11-02T10:00:00.000Z');
+    const delSession = await Session.create({
+      date: '2026-11-02',
+      planDayKey: 'D2',
+      deletedAt,
+    });
+    await SetLog.create({
+      sessionId: delSession._id,
+      exercise: 'deleted-exercise-slug',
+      setIndex: 1,
+      load: 20,
+      reps: 10,
+      rir: 1,
+      isWarmup: false,
+      clientId: 'deleted-set-export-1',
+      updatedAt: deletedAt,
+      deletedAt,
+    });
+
+    // Default export excludes soft-deleted data
+    const jsonRes = await request(app)
+      .get('/api/v1/export?format=json')
+      .set('Cookie', `token=${authToken}`);
+    expect(jsonRes.status).toBe(200);
+    expect(jsonRes.body.sessions).toHaveLength(1);
+    expect(jsonRes.body.sets).toHaveLength(1);
+
+    const csvRes = await request(app)
+      .get('/api/v1/export?format=csv')
+      .set('Cookie', `token=${authToken}`);
+    expect(csvRes.status).toBe(200);
+    expect(csvRes.text).not.toContain('deleted-exercise-slug');
+
+    // includeDeleted=true includes soft-deleted data
+    const incRes = await request(app)
+      .get('/api/v1/export?format=json&includeDeleted=true')
+      .set('Cookie', `token=${authToken}`);
+    expect(incRes.status).toBe(200);
+    expect(incRes.body.sessions).toHaveLength(2);
+    expect(incRes.body.sets).toHaveLength(2);
+  });
 });
