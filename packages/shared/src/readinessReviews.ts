@@ -22,7 +22,7 @@ export interface ReadinessScoreResult {
   score: number; // 0-100
   rating: 'optimal' | 'moderate' | 'low';
   components: ReadinessComponent[];
-  missingInputs: string[];
+  missingInputs?: string[];
   note?: string;
   summary: string;
   formula: string;

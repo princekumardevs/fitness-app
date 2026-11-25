@@ -67,15 +67,38 @@ export function normalizeParsedSets(
 }
 
 /**
+ * Validates parsed exercise slugs against the known catalog and returns warnings for any unknown exercise.
+ */
+export function flagUnknownExercises(
+  parsed: ParseLogResponse,
+  catalog: ExerciseSummary[],
+): string[] {
+  const knownSlugs = new Set(catalog.map((e) => e.slug));
+  const warnings = [...(parsed.warnings ?? [])];
+
+  if (parsed.matchedExercise?.slug && !knownSlugs.has(parsed.matchedExercise.slug)) {
+    warnings.push(
+      `Unknown exercise slug: "${parsed.matchedExercise.slug}". Please select a valid exercise.`,
+    );
+  }
+
+  for (const set of parsed.sets) {
+    if (!set.exerciseSlug || !knownSlugs.has(set.exerciseSlug)) {
+      const msg = `Unknown exercise in set: "${set.exerciseSlug || 'empty'}".`;
+      if (!warnings.includes(msg)) {
+        warnings.push(msg);
+      }
+    }
+  }
+
+  return warnings;
+}
+
+/**
  * Builds the structured prompt instructing Gemini to parse workout notes into JSON.
  */
-export function buildGeminiLogPrompt(
-  text: string,
-  exerciseCatalog: ExerciseSummary[],
-): string {
-  const catalogList = exerciseCatalog
-    .map((e) => `- ${e.name} (slug: "${e.slug}")`)
-    .join('\n');
+export function buildGeminiLogPrompt(text: string, exerciseCatalog: ExerciseSummary[]): string {
+  const catalogList = exerciseCatalog.map((e) => `- ${e.name} (slug: "${e.slug}")`).join('\n');
 
   return `You are an AI assistant for a workout logging PWA.
 The user enters freeform workout log text, for example:
