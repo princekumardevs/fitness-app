@@ -30,8 +30,8 @@ export function readLlmConfig(): LlmConfig {
     fallbackProvider: fallback,
     groq: {
       apiKey: process.env['GROQ_API_KEY'] ?? '',
-      modelChat: process.env['GROQ_MODEL_CHAT'] ?? 'llama-3.3-70b-versatile',
-      modelParser: process.env['GROQ_MODEL_PARSER'] ?? 'llama-3.1-8b-instant',
+      modelChat: process.env['GROQ_MODEL_CHAT'] ?? 'openai/gpt-oss-120b',
+      modelParser: process.env['GROQ_MODEL_PARSER'] ?? 'openai/gpt-oss-20b',
       baseUrl: 'https://api.groq.com/openai/v1',
     },
     gemini: {

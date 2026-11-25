@@ -182,7 +182,7 @@ FitTrack uses a **provider-agnostic LLM service layer** (`apps/api/src/services/
 
 **AI features:**
 
-- **Natural-language workout log parser** — paste any free-text workout log and the LLM (default: Groq `llama-3.1-8b-instant`) parses it into structured sets (exercise match, load, reps, RIR, warm-up flag)
+- **Natural-language workout log parser** — paste any free-text workout log and the LLM (default: Groq `openai/gpt-oss-20b`) parses it into structured sets (exercise match, load, reps, RIR, warm-up flag)
 - **Coach chat** — multi-turn, tool-calling coach with 11 data tools (weight trend, volume, session history, deload, readiness, etc.), streamed via Server-Sent Events
 - **Weekly review summary** — deterministic rules-based summary (no AI call)
 - Prompt builders live in `packages/shared/src/gemini.ts` (pure functions, fully testable, no AI calls)
@@ -316,8 +316,8 @@ LLM_PROVIDER_FALLBACK=gemini       # groq | gemini | none
 
 # Groq (primary — get key at https://console.groq.com/keys)
 GROQ_API_KEY=your-groq-key
-GROQ_MODEL_CHAT=llama-3.3-70b-versatile
-GROQ_MODEL_PARSER=llama-3.1-8b-instant
+GROQ_MODEL_CHAT=openai/gpt-oss-120b
+GROQ_MODEL_PARSER=openai/gpt-oss-20b
 
 # Gemini (fallback + vision — optional when fallback=gemini)
 GEMINI_API_KEY=your-gemini-key
@@ -444,8 +444,8 @@ FitTrack is designed to deploy on **Render** as two services: a Web Service for 
    | `LLM_PROVIDER_PRIMARY`     | `groq` _(default)_                                                |
    | `LLM_PROVIDER_FALLBACK`    | `gemini` _(default)_                                              |
    | `GROQ_API_KEY`             | Groq API key from https://console.groq.com/keys                   |
-   | `GROQ_MODEL_CHAT`          | `llama-3.3-70b-versatile` _(default)_                             |
-   | `GROQ_MODEL_PARSER`        | `llama-3.1-8b-instant` _(default)_                                |
+   | `GROQ_MODEL_CHAT`          | `openai/gpt-oss-120b` _(default)_                                 |
+   | `GROQ_MODEL_PARSER`        | `openai/gpt-oss-20b` _(default)_                                  |
    | `GEMINI_API_KEY`           | _(Optional)_ Google AI Studio key — used as fallback              |
    | `GEMINI_MODEL`             | `gemini-2.5-flash` _(default fallback model)_                     |
    | `LLM_DAILY_REQUEST_BUDGET` | `200` _(requests/day before coach warns user)_                    |
