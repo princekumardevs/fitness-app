@@ -319,22 +319,25 @@ insightsRouter.get('/insights/lifts', requireAuth, async (req, res) => {
     }
 
     // Find all sets for this exercise (support weighted sets as well as bodyweight load >= 0)
-    // Only include sets from non-deleted sessions
+    // Only include sets from non-deleted, non-skipped sessions
     const activeSessions = await Session.find({
       deletedAt: { $exists: false },
+      status: { $ne: 'skipped' },
     }).select('_id');
     const activeSessionIds = activeSessions.map((s) => s._id);
 
     const sets = await SetLog.find({
       exercise: { $in: matchingSlugs },
       sessionId: { $in: activeSessionIds },
+      deletedAt: { $exists: false },
+      status: { $ne: 'skipped' },
       reps: { $gt: 0 },
     });
 
     // Group sets by sessionId
     const setsBySession: Record<
       string,
-      Array<{ load?: number; reps?: number; isWarmup?: boolean }>
+      Array<{ load?: number; reps?: number; isWarmup?: boolean; status?: SetStatus }>
     > = {};
     for (const s of sets) {
       const sid = String(s.sessionId);
@@ -345,6 +348,7 @@ insightsRouter.get('/insights/lifts', requireAuth, async (req, res) => {
         load: s.load,
         reps: s.reps,
         isWarmup: s.isWarmup,
+        status: s.status as SetStatus | undefined,
       });
     }
 
@@ -468,8 +472,11 @@ insightsRouter.get('/insights/exercise-detail', requireAuth, async (req, res) =>
       }
     }
 
-    // Lookup all sets for this exercise (or its aliases)
-    const sets = await SetLog.find({ exercise: { $in: matchingSlugs } }).sort({ setIndex: 1 });
+    // Lookup all non-deleted sets for this exercise (or its aliases)
+    const sets = await SetLog.find({
+      exercise: { $in: matchingSlugs },
+      deletedAt: { $exists: false },
+    }).sort({ setIndex: 1 });
 
     // Group sets by sessionId
     const setsBySession: Record<string, ExerciseSessionInput['sets']> = {};
@@ -483,13 +490,21 @@ insightsRouter.get('/insights/exercise-detail', requireAuth, async (req, res) =>
         reps: s.reps,
         rir: s.rir,
         isWarmup: s.isWarmup,
+        status: s.status as SetStatus | undefined,
         updatedAt: s.updatedAt ? s.updatedAt.toISOString() : undefined,
       });
     }
 
-    // Lookup session dates
+    // Lookup non-deleted, non-skipped session dates
     const sessionIds = Object.keys(setsBySession);
-    const sessions = sessionIds.length > 0 ? await Session.find({ _id: { $in: sessionIds } }) : [];
+    const sessions =
+      sessionIds.length > 0
+        ? await Session.find({
+            _id: { $in: sessionIds },
+            deletedAt: { $exists: false },
+            status: { $ne: 'skipped' },
+          })
+        : [];
     const sessionMap = new Map<string, string>();
     for (const s of sessions) {
       sessionMap.set(String(s._id), s.date);
@@ -548,9 +563,11 @@ insightsRouter.get('/insights/effort-balance', requireAuth, async (req, res) => 
       referenceDate: refDateStr,
     }).fourWeekVolume;
 
-    // Find all sessions in this 4-week window
+    // Find all active sessions in this 4-week window
     const sessions = await Session.find({
       date: { $gte: windowStart, $lte: windowEnd },
+      deletedAt: { $exists: false },
+      status: { $nin: ['planned', 'skipped'] },
     });
 
     const sessionIds = sessions.map((s) => s._id);
@@ -559,8 +576,11 @@ insightsRouter.get('/insights/effort-balance', requireAuth, async (req, res) => 
       sessionDateMap.set(String(s._id), s.date);
     }
 
-    // Find all sets for these sessions
-    const sets = sessionIds.length > 0 ? await SetLog.find({ sessionId: { $in: sessionIds } }) : [];
+    // Find all non-deleted sets for these sessions
+    const sets =
+      sessionIds.length > 0
+        ? await SetLog.find({ sessionId: { $in: sessionIds }, deletedAt: { $exists: false } })
+        : [];
 
     const timedSets = sets.map((s) => ({
       date: sessionDateMap.get(String(s.sessionId)) ?? '',
@@ -568,6 +588,7 @@ insightsRouter.get('/insights/effort-balance', requireAuth, async (req, res) => 
       rir: s.rir,
       isWarmup: s.isWarmup,
       reps: s.reps,
+      status: s.status as SetStatus | undefined,
     }));
 
     const result = calculateEffortAndBalance({
