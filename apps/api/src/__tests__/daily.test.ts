@@ -98,4 +98,22 @@ describe('Daily Log and Weight Insights API (/api/v1/daily, /api/v1/insights/wei
     expect(res.body).toHaveProperty('latest');
     expect(res.body.latest).toHaveProperty('movingAverage');
   });
+
+  it('rejects out-of-range fields and future dates on PUT /api/v1/daily/:date', async () => {
+    const cases = [
+      { date: '2026-11-01', body: { weightKg: 25 } },
+      { date: '2026-11-01', body: { weightKg: 305 } },
+      { date: '2026-11-01', body: { steps: 150000 } },
+      { date: '2026-11-01', body: { calories: 25000 } },
+      { date: '2026-11-01', body: { proteinG: 1500 } },
+      { date: '2099-01-01', body: { weightKg: 60 } },
+    ];
+    for (const c of cases) {
+      const res = await request(app)
+        .put(`/api/v1/daily/${c.date}`)
+        .set('Cookie', [`token=${authToken}`])
+        .send(c.body);
+      expect(res.status).toBe(400);
+    }
+  });
 });

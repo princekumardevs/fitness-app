@@ -1,15 +1,16 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
+import { isFutureDateIST } from '@fitness-app/shared';
 import { requireAuth } from '../middleware/auth.js';
 import { Measurement } from '../models/Measurement.js';
 
 export const measurementsRouter = Router();
 
 const measurementInputSchema = z.object({
-  waist: z.number().optional(),
-  chest: z.number().optional(),
-  arm: z.number().optional(),
-  shoulders: z.number().optional(),
+  waist: z.number().min(40).max(200).optional(),
+  chest: z.number().min(50).max(200).optional(),
+  arm: z.number().min(15).max(80).optional(),
+  shoulders: z.number().min(60).max(200).optional(),
   notes: z.string().optional(),
   updatedAt: z.string().optional(),
 });
@@ -19,7 +20,16 @@ measurementsRouter.put(
   '/measurements/:date',
   requireAuth,
   async (req: Request, res: Response): Promise<void> => {
-    const { date } = req.params;
+    const dateParam = req.params['date'];
+    const date = typeof dateParam === 'string' ? dateParam : '';
+    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      res.status(400).json({ error: 'Valid date (YYYY-MM-DD) is required' });
+      return;
+    }
+    if (isFutureDateIST(date)) {
+      res.status(400).json({ error: 'Measurement date cannot be in the future' });
+      return;
+    }
     const parsed = measurementInputSchema.safeParse(req.body);
 
     if (!parsed.success) {
@@ -67,4 +77,3 @@ measurementsRouter.get(
     }
   },
 );
-

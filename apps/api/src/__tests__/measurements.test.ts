@@ -69,4 +69,22 @@ describe('Measurements API (/api/v1/measurements)', () => {
     expect(res.body[0].date).toBe('2026-11-01');
     expect(res.body[1].date).toBe('2026-11-08');
   });
+
+  it('rejects out-of-range measurements, invalid dates, and future dates with 400', async () => {
+    const cases = [
+      { date: 'invalid-date', body: { waist: 76 } },
+      { date: '2099-01-01', body: { waist: 76 } },
+      { date: '2026-11-01', body: { waist: 10 } },
+      { date: '2026-11-01', body: { chest: 300 } },
+      { date: '2026-11-01', body: { arm: 5 } },
+      { date: '2026-11-01', body: { shoulders: 300 } },
+    ];
+    for (const c of cases) {
+      const res = await request(app)
+        .put(`/api/v1/measurements/${c.date}`)
+        .set('Cookie', `token=${authToken}`)
+        .send(c.body);
+      expect(res.status).toBe(400);
+    }
+  });
 });
