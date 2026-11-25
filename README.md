@@ -12,17 +12,17 @@ FitTrack is a **mobile-first Progressive Web App (PWA)** with a full REST API ba
 
 ## Tech Stack
 
-| Layer                  | Technology                                    |
-| ---------------------- | --------------------------------------------- |
-| **Frontend**           | React 18, TypeScript, Vite, Tailwind CSS      |
-| **Backend**            | Node.js, Express, TypeScript                  |
-| **Database**           | MongoDB (Mongoose ODM)                        |
-| **Local DB / Offline** | Dexie (IndexedDB)                             |
-| **Shared Logic**       | `@fitness-app/shared` (npm workspace package) |
-| **AI**                 | Google Gemini 3.8 Flash (`gemini-3.8-flash`)  |
-| **Testing**            | Vitest (unit), Playwright (E2E)               |
-| **Monorepo**           | npm workspaces                                |
-| **Code Quality**       | ESLint, Prettier, Husky, Commitlint           |
+| Layer                  | Technology                                            |
+| ---------------------- | ----------------------------------------------------- |
+| **Frontend**           | React 18, TypeScript, Vite, Tailwind CSS              |
+| **Backend**            | Node.js, Express, TypeScript                          |
+| **Database**           | MongoDB (Mongoose ODM)                                |
+| **Local DB / Offline** | Dexie (IndexedDB)                                     |
+| **Shared Logic**       | `@fitness-app/shared` (npm workspace package)         |
+| **AI**                 | Groq (primary, OpenAI-compatible) + Gemini (fallback) |
+| **Testing**            | Vitest (unit), Playwright (E2E)                       |
+| **Monorepo**           | npm workspaces                                        |
+| **Code Quality**       | ESLint, Prettier, Husky, Commitlint                   |
 
 ---
 
@@ -35,7 +35,7 @@ fitness-app/
 │   │   ├── src/
 │   │   │   ├── routes/   # API route handlers
 │   │   │   ├── models/   # Mongoose models
-│   │   │   ├── services/ # Gemini AI service, session helpers
+│   │   │   ├── services/ # LLM service (Groq + Gemini), coach tools, session helpers
 │   │   │   ├── middleware/ # Auth middleware (cookie-based JWT)
 │   │   │   └── seed/     # Seed data for plan days
 │   │   └── scripts/      # hash-passcode, seed utilities
@@ -62,7 +62,7 @@ fitness-app/
 │           ├── weeklyStats.ts  # Weekly summary table
 │           ├── prs.ts          # PR timeline
 │           ├── adherence.ts    # Workout adherence
-│           ├── gemini.ts       # Gemini prompt builders
+│           ├── gemini.ts       # Log-parser prompt builders (pure, no AI calls)
 │           └── export.ts       # CSV serializers
 ├── e2e/                  # Playwright offline sync E2E test
 ├── docs/PRD.md           # Product Requirements Document
@@ -162,11 +162,30 @@ fitness-app/
 
 ---
 
-### 🤖 AI — Google Gemini Integration
+### 🤖 AI — Groq + Gemini Integration
 
-- **Natural-language workout log parser** — paste any free-text workout log and Gemini (default: `gemini-3.8-flash`) parses it into structured sets (exercise match, load, reps, RIR, warm-up flag)
-- **Weekly review coaching summary** — Gemini generates a personalized, coach-style weekly summary based on deterministic metrics; falls back to a rules-based summary when no API key is configured
-- Prompt builders live in `packages/shared/src/gemini.ts` (fully testable, no AI calls)
+FitTrack uses a **provider-agnostic LLM service layer** (`apps/api/src/services/llm/`) with:
+
+- **Primary:** Groq (OpenAI-compatible, `https://api.groq.com/openai/v1`) — fast, free-tier friendly
+- **Fallback:** Gemini — used automatically if Groq hits a rate limit (429), request-too-large error (413), or is unavailable
+
+**Rate-limit handling:** reads `x-ratelimit-*` headers and `Retry-After`; backs off on 429, retries once, then fails over. The user sees a friendly message — never a stack trace.
+
+**Token budget per call** (enforced by the service layer):
+
+- System prompt: ≤ 800 tokens (3,200 chars)
+- History: last 6 messages only
+- Each tool result: ≤ 500 tokens (2,000 chars, truncated with `...[truncated]`)
+- `max_tokens`: 600
+
+**Daily usage counter:** requests and tokens tracked per day in MongoDB. The Coach UI shows a warning at 80% of the configured daily budget.
+
+**AI features:**
+
+- **Natural-language workout log parser** — paste any free-text workout log and the LLM (default: Groq `llama-3.1-8b-instant`) parses it into structured sets (exercise match, load, reps, RIR, warm-up flag)
+- **Coach chat** — multi-turn, tool-calling coach with 11 data tools (weight trend, volume, session history, deload, readiness, etc.), streamed via Server-Sent Events
+- **Weekly review summary** — deterministic rules-based summary (no AI call)
+- Prompt builders live in `packages/shared/src/gemini.ts` (pure functions, fully testable, no AI calls)
 
 ---
 
@@ -291,9 +310,22 @@ PASSCODE_HASH=$2b$12$...
 # CORS (exact comma-separated origin allow-list)
 CORS_ORIGIN=http://localhost:5173
 
-# AI (Google Gemini)
-GEMINI_API_KEY=your-gemini-key   # optional — AI features degrade gracefully without it
-GEMINI_MODEL=gemini-3.8-flash
+# AI — Provider Config
+LLM_PROVIDER_PRIMARY=groq          # groq | gemini
+LLM_PROVIDER_FALLBACK=gemini       # groq | gemini | none
+
+# Groq (primary — get key at https://console.groq.com/keys)
+GROQ_API_KEY=your-groq-key
+GROQ_MODEL_CHAT=llama-3.3-70b-versatile
+GROQ_MODEL_PARSER=llama-3.1-8b-instant
+
+# Gemini (fallback + vision — optional when fallback=gemini)
+GEMINI_API_KEY=your-gemini-key
+GEMINI_MODEL=gemini-2.5-flash
+
+# Daily budget — warning shown in Coach UI at 80%
+LLM_DAILY_REQUEST_BUDGET=200
+LLM_DAILY_TOKEN_BUDGET=50000
 
 # Keepalive (optional)
 RENDER_EXTERNAL_URL=
@@ -401,17 +433,24 @@ FitTrack is designed to deploy on **Render** as two services: a Web Service for 
      ```
    - **Health Check Path:** `/api/v1/health`
 3. Add Environment Variables:
-   | Variable              | Value / Description                                               |
-   | --------------------- | ----------------------------------------------------------------- |
-   | `NODE_ENV`            | `production`                                                      |
-   | `PORT`                | `10000` _(Render sets this automatically)_                        |
-   | `MONGODB_URI`         | `mongodb+srv://...` _(Atlas connection string)_                   |
-   | `JWT_SECRET`          | 64-character random string _(min 32 chars enforced)_              |
-   | `PASSCODE_HASH`       | Bcrypt hash from `apps/api/scripts/hash-passcode.ts`              |
-   | `CORS_ORIGIN`         | Exact frontend URL, e.g. `https://fittrack-web.onrender.com`      |
-   | `GEMINI_API_KEY`      | _(Optional)_ Google AI Studio API key                             |
-   | `GEMINI_MODEL`        | `gemini-3.8-flash`                                                |
-   | `RENDER_EXTERNAL_URL` | _(Optional)_ URL of the service for automated self-ping keepalive |
+   | Variable                   | Value / Description                                               |
+   | -------------------------- | ----------------------------------------------------------------- |
+   | `NODE_ENV`                 | `production`                                                      |
+   | `PORT`                     | `10000` _(Render sets this automatically)_                        |
+   | `MONGODB_URI`              | `mongodb+srv://...` _(Atlas connection string)_                   |
+   | `JWT_SECRET`               | 64-character random string _(min 32 chars enforced)_              |
+   | `PASSCODE_HASH`            | Bcrypt hash from `apps/api/scripts/hash-passcode.ts`              |
+   | `CORS_ORIGIN`              | Exact frontend URL, e.g. `https://fittrack-web.onrender.com`      |
+   | `LLM_PROVIDER_PRIMARY`     | `groq` _(default)_                                                |
+   | `LLM_PROVIDER_FALLBACK`    | `gemini` _(default)_                                              |
+   | `GROQ_API_KEY`             | Groq API key from https://console.groq.com/keys                   |
+   | `GROQ_MODEL_CHAT`          | `llama-3.3-70b-versatile` _(default)_                             |
+   | `GROQ_MODEL_PARSER`        | `llama-3.1-8b-instant` _(default)_                                |
+   | `GEMINI_API_KEY`           | _(Optional)_ Google AI Studio key — used as fallback              |
+   | `GEMINI_MODEL`             | `gemini-2.5-flash` _(default fallback model)_                     |
+   | `LLM_DAILY_REQUEST_BUDGET` | `200` _(requests/day before coach warns user)_                    |
+   | `LLM_DAILY_TOKEN_BUDGET`   | `50000` _(tokens/day before coach warns user)_                    |
+   | `RENDER_EXTERNAL_URL`      | _(Optional)_ URL of the service for automated self-ping keepalive |
 
 > [!NOTE]
 > `trust proxy` is set to `1` by default in Express, allowing Render's reverse proxy to pass through the real client IP for login rate limiting.
@@ -482,7 +521,7 @@ If using MongoDB Atlas in production:
 - **CORS error in browser console:**
   Verify that `CORS_ORIGIN` matches the exact client URL (including `https://` without a trailing slash).
 - **Gemini AI summaries / parser return 404 or fails:**
-  Confirm `GEMINI_MODEL=gemini-3.8-flash` is set in the environment. If the API key is invalid or quota is exceeded, the server automatically falls back to deterministic rule-based coaching without crashing.
+  Confirm `GROQ_API_KEY` is set in the environment. If GROQ is not configured, set `LLM_PROVIDER_PRIMARY=gemini` and add `GEMINI_API_KEY`. Both providers degrade gracefully when their key is absent — the server falls back to whichever provider is configured.
 - **Log parser returns 429 Too Many Requests:**
   The natural language parser is protected by a 20 request / 10-minute rate limit.
 - **Missing or expired deleted workout sessions:**
