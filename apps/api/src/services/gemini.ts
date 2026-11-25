@@ -1,4 +1,9 @@
-import { GoogleGenAI } from '@google/genai';
+/**
+ * LLM-powered workout log parser.
+ * Replaces the direct Gemini SDK call with the provider-agnostic LlmService.
+ * Keeps the same public function signature for backward compatibility.
+ */
+
 import { z } from 'zod';
 import {
   buildGeminiLogPrompt,
@@ -6,8 +11,11 @@ import {
   type ParseLogResponse,
   type ExerciseSummary,
 } from '@fitness-app/shared';
+import { getLlmService } from './llm/index.js';
 
-const geminiLogResponseSchema = z.object({
+// ─── Response schema (unchanged from before) ──────────────────────────────────
+
+const llmLogResponseSchema = z.object({
   matchedExercise: z
     .object({
       slug: z.string().optional(),
@@ -30,10 +38,24 @@ const geminiLogResponseSchema = z.object({
   warnings: z.array(z.string()).optional(),
 });
 
+// ─── System prompt for the parser (stable across calls to benefit caching) ───
+
+const PARSER_SYSTEM_PROMPT =
+  'You are a structured-data extractor for a workout logging app. ' +
+  'Parse the user workout text into the exact JSON schema provided. ' +
+  'Return ONLY valid JSON. No markdown, no explanation.';
+
+// ─── Main function ────────────────────────────────────────────────────────────
+
+/**
+ * Parses free-text workout input into structured sets using the LLM service.
+ * Falls back gracefully — never throws, always returns a ParseLogResponse.
+ *
+ * Function name kept for backward compatibility with logParser.ts route.
+ */
 export async function parseWorkoutTextWithGemini(
   text: string,
   exercises: ExerciseSummary[],
-  apiKey: string = process.env['GEMINI_API_KEY'] || '',
 ): Promise<ParseLogResponse> {
   if (!text || !text.trim()) {
     return {
@@ -43,36 +65,39 @@ export async function parseWorkoutTextWithGemini(
     };
   }
 
-  if (!apiKey) {
+  // Check that at least one provider has a key configured
+  const hasGroqKey = Boolean(process.env['GROQ_API_KEY']);
+  const hasGeminiKey = Boolean(process.env['GEMINI_API_KEY']);
+  if (!hasGroqKey && !hasGeminiKey) {
     return {
       raw: text,
       sets: [],
-      warnings: ['GEMINI_API_KEY is not configured on server'],
+      warnings: ['AI parser is not configured on server (no API key set)'],
     };
   }
 
   try {
-    const ai = new GoogleGenAI({ apiKey });
-    const prompt = buildGeminiLogPrompt(text, exercises);
-    const model = process.env['GEMINI_MODEL'] || 'gemini-2.5-flash';
+    const llm = getLlmService();
+    const userPrompt = buildGeminiLogPrompt(text, exercises);
 
-    const response = await ai.models.generateContent({
-      model,
-      contents: prompt,
-      config: {
-        responseMimeType: 'application/json',
+    const responseText = await llm.jsonOutput({
+      systemPrompt: PARSER_SYSTEM_PROMPT,
+      userPrompt,
+      budget: {
+        maxTokens: 600,
+        maxSystemPromptChars: 400,
       },
     });
 
-    const responseText = response.text || '';
     if (!responseText) {
       return {
         raw: text,
         sets: [],
-        warnings: ['Empty response received from Gemini'],
+        warnings: ['Empty response received from AI parser'],
       };
     }
 
+    // Strip markdown fences if model added them despite instructions
     const cleaned = responseText
       .replace(/```(?:json)?/gi, '')
       .replace(/```/g, '')
@@ -85,16 +110,16 @@ export async function parseWorkoutTextWithGemini(
       return {
         raw: text,
         sets: [],
-        warnings: ['Failed to parse Gemini response as JSON'],
+        warnings: ['Failed to parse AI response as JSON'],
       };
     }
 
-    const zodResult = geminiLogResponseSchema.safeParse(parsedRaw);
+    const zodResult = llmLogResponseSchema.safeParse(parsedRaw);
     if (!zodResult.success) {
       return {
         raw: text,
         sets: [],
-        warnings: ['Gemini response failed validation: ' + zodResult.error.message],
+        warnings: ['AI response failed validation: ' + zodResult.error.message],
       };
     }
 
@@ -128,7 +153,8 @@ export async function parseWorkoutTextWithGemini(
       warnings,
     };
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Failed to parse workout text with Gemini';
+    const message =
+      err instanceof Error ? err.message : 'Failed to parse workout text with AI parser';
     return {
       raw: text,
       sets: [],
