@@ -74,8 +74,10 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
   const [calories, setCalories] = useState<number | null>(initialData?.calories ?? null);
   const [proteinG, setProteinG] = useState<number | null>(initialData?.proteinG ?? null);
   const [note, setNote] = useState<string>(initialData?.note ?? '');
+  const [error, setError] = useState<string>('');
 
   useEffect(() => {
+    setError('');
     if (initialData) {
       setWeightKg(initialData.weightKg ?? null);
       setSteps(initialData.steps ?? null);
@@ -101,6 +103,30 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSaving) return;
+
+    if (weightKg !== null && (weightKg < 30 || weightKg > 300)) {
+      setError('Weight must be between 30 and 300 kg.');
+      return;
+    }
+    if (steps !== null && (steps < 0 || steps > 100000)) {
+      setError('Steps must be between 0 and 100,000.');
+      return;
+    }
+    if (sleepHours !== null && (sleepHours < 0 || sleepHours > 24)) {
+      setError('Sleep must be between 0 and 24 hours.');
+      return;
+    }
+    if (calories !== null && (calories < 0 || calories > 20000)) {
+      setError('Calories must be between 0 and 20,000.');
+      return;
+    }
+    if (proteinG !== null && (proteinG < 0 || proteinG > 1000)) {
+      setError('Protein must be between 0 and 1,000 g.');
+      return;
+    }
+
+    setError('');
     onSave({
       date,
       weightKg: weightKg !== null && !isNaN(weightKg) ? weightKg : undefined,
@@ -284,12 +310,19 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
         />
       </div>
 
+      {error && (
+        <p className="text-xs font-medium text-danger" role="alert">
+          {error}
+        </p>
+      )}
+
       {/* Submit button */}
       <Button
         type="submit"
         variant="primary"
         size="md"
         isLoading={isSaving}
+        disabled={isSaving}
         className="w-full mt-1"
       >
         <span>Save Daily Log</span>

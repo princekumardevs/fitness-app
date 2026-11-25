@@ -92,4 +92,22 @@ describe('MeasurementsSection', () => {
     // Delta arm & chest: 34.5 - 34.0 = +0.5 cm, 98 - 97.5 = +0.5 cm
     expect(screen.getAllByText(/\+0\.5 cm/i).length).toBe(2);
   });
+
+  it('rejects out-of-range measurements without calling onSave', () => {
+    const onSave = vi.fn();
+    render(
+      <MeasurementsSection
+        date="2026-11-02"
+        currentMeasurement={{ ...currentMeasurement, waist: 10 }}
+        history={history}
+        onSave={onSave}
+      />,
+    );
+
+    const saveBtn = screen.getByRole('button', { name: /save measurements/i });
+    fireEvent.submit(saveBtn.closest('form')!);
+
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert').textContent).toMatch(/40 and 200/i);
+  });
 });

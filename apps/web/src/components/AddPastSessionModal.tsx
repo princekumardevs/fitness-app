@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import type { IPlanDay } from '@fitness-app/shared';
-import { getTodayDateIST } from '@fitness-app/shared';
+import { getTodayDateIST, shiftDateIST } from '@fitness-app/shared';
 import { Button } from './ui/Button.tsx';
 import { Portal } from './ui/Portal.tsx';
 
@@ -18,12 +18,9 @@ export interface AddPastSessionModalProps {
   isSubmitting?: boolean;
 }
 
-/** Returns yesterday's date in YYYY-MM-DD */
+/** Returns yesterday's date in YYYY-MM-DD (IST) */
 function getYesterdayDateIST(): string {
-  const today = getTodayDateIST();
-  const d = new Date(today);
-  d.setDate(d.getDate() - 1);
-  return d.toISOString().split('T')[0] ?? today;
+  return shiftDateIST(getTodayDateIST(), -1);
 }
 
 export const AddPastSessionModal: React.FC<AddPastSessionModalProps> = ({

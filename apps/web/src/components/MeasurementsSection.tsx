@@ -25,8 +25,10 @@ export const MeasurementsSection: React.FC<MeasurementsSectionProps> = ({
   const [arm, setArm] = useState<string>('');
   const [shoulders, setShoulders] = useState<string>('');
   const [notes, setNotes] = useState<string>('');
+  const [error, setError] = useState<string>('');
 
   useEffect(() => {
+    setError('');
     setWaist(currentMeasurement?.waist !== undefined ? String(currentMeasurement.waist) : '');
     setChest(currentMeasurement?.chest !== undefined ? String(currentMeasurement.chest) : '');
     setArm(currentMeasurement?.arm !== undefined ? String(currentMeasurement.arm) : '');
@@ -38,11 +40,36 @@ export const MeasurementsSection: React.FC<MeasurementsSectionProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSaving) return;
+
+    const w = waist ? parseFloat(waist) : undefined;
+    const c = chest ? parseFloat(chest) : undefined;
+    const a = arm ? parseFloat(arm) : undefined;
+    const s = shoulders ? parseFloat(shoulders) : undefined;
+
+    if (w !== undefined && (isNaN(w) || w < 40 || w > 200)) {
+      setError('Waist must be between 40 and 200 cm.');
+      return;
+    }
+    if (c !== undefined && (isNaN(c) || c < 50 || c > 200)) {
+      setError('Chest must be between 50 and 200 cm.');
+      return;
+    }
+    if (a !== undefined && (isNaN(a) || a < 15 || a > 80)) {
+      setError('Arm must be between 15 and 80 cm.');
+      return;
+    }
+    if (s !== undefined && (isNaN(s) || s < 60 || s > 200)) {
+      setError('Shoulders must be between 60 and 200 cm.');
+      return;
+    }
+
+    setError('');
     onSave({
-      waist: waist ? parseFloat(waist) : undefined,
-      chest: chest ? parseFloat(chest) : undefined,
-      arm: arm ? parseFloat(arm) : undefined,
-      shoulders: shoulders ? parseFloat(shoulders) : undefined,
+      waist: w,
+      chest: c,
+      arm: a,
+      shoulders: s,
       notes: notes.trim() || undefined,
     });
   };
@@ -197,6 +224,12 @@ export const MeasurementsSection: React.FC<MeasurementsSectionProps> = ({
             style={{ fontSize: '16px' }}
           />
         </div>
+
+        {error && (
+          <p className="text-xs font-medium text-danger" role="alert">
+            {error}
+          </p>
+        )}
 
         <Button
           type="submit"

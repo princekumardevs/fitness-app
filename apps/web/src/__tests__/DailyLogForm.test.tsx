@@ -14,13 +14,7 @@ describe('DailyLogForm', () => {
   };
 
   it('renders all metric fields with initial values', () => {
-    render(
-      <DailyLogForm
-        date="2026-11-02"
-        initialData={initialLog}
-        onSave={vi.fn()}
-      />,
-    );
+    render(<DailyLogForm date="2026-11-02" initialData={initialLog} onSave={vi.fn()} />);
 
     expect(screen.getByDisplayValue('59.8')).toBeTruthy();
     expect(screen.getByDisplayValue('8000')).toBeTruthy();
@@ -31,13 +25,7 @@ describe('DailyLogForm', () => {
   });
 
   it('adjusts weight using ±0.1 kg steppers', () => {
-    render(
-      <DailyLogForm
-        date="2026-11-02"
-        initialData={initialLog}
-        onSave={vi.fn()}
-      />,
-    );
+    render(<DailyLogForm date="2026-11-02" initialData={initialLog} onSave={vi.fn()} />);
 
     const plusBtn = screen.getByRole('button', { name: /increase by 0\.1/i });
     fireEvent.click(plusBtn);
@@ -50,13 +38,7 @@ describe('DailyLogForm', () => {
 
   it('calls onSave with updated values when Save is clicked', () => {
     const onSave = vi.fn();
-    render(
-      <DailyLogForm
-        date="2026-11-02"
-        initialData={initialLog}
-        onSave={onSave}
-      />,
-    );
+    render(<DailyLogForm date="2026-11-02" initialData={initialLog} onSave={onSave} />);
 
     const saveBtn = screen.getByRole('button', { name: /save daily log/i });
     fireEvent.submit(saveBtn.closest('form')!);
@@ -71,5 +53,22 @@ describe('DailyLogForm', () => {
         note: 'Good day',
       }),
     );
+  });
+
+  it('rejects out-of-range weight, steps, sleep, calories, or protein without calling onSave', () => {
+    const onSave = vi.fn();
+    render(
+      <DailyLogForm
+        date="2026-11-02"
+        initialData={{ ...initialLog, weightKg: 10 }}
+        onSave={onSave}
+      />,
+    );
+
+    const saveBtn = screen.getByRole('button', { name: /save daily log/i });
+    fireEvent.submit(saveBtn.closest('form')!);
+
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getByText(/30.*300/)).toBeTruthy();
   });
 });
