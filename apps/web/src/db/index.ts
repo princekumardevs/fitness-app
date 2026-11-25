@@ -107,6 +107,58 @@ export class FitnessAppDatabase extends Dexie {
     this.version(4).stores({
       syncQueue: '++id, opId, entity, action, clientId, createdAt, status',
     });
+    this.version(5)
+      .stores({
+        syncQueue: '++id, opId, entity, action, clientId, createdAt, status',
+        cachedSessions: 'clientId, date, planDayKey, deletedAt, status',
+        cachedSets: 'clientId, sessionId, exercise, deletedAt, status',
+        cachedDailyLogs: 'date',
+      })
+      .upgrade(async (tx) => {
+        const resolvePullUpSlug = (slug: string, load?: number): string => {
+          if (slug !== 'pull-up' && slug !== 'pullup') return slug;
+          return typeof load === 'number' && load > 0 ? 'weighted-pull-up' : 'pull-up-bw';
+        };
+
+        await tx
+          .table('cachedSets')
+          .toCollection()
+          .modify((set: CachedSet) => {
+            if (set.exercise === 'pull-up' || set.exercise === 'pullup') {
+              set.exercise = resolvePullUpSlug(set.exercise, set.load);
+            }
+          });
+
+        await tx
+          .table('syncQueue')
+          .toCollection()
+          .modify((item: SyncQueueItem) => {
+            if (item.entity === 'set' && item.payload) {
+              const ex = item.payload['exercise'];
+              if (ex === 'pull-up' || ex === 'pullup') {
+                const load = item.payload['load'] as number | undefined;
+                item.payload['exercise'] = resolvePullUpSlug(ex, load);
+              }
+            }
+          });
+
+        await tx
+          .table('cachedSessions')
+          .toCollection()
+          .modify((session: CachedSession) => {
+            if (session.sets) {
+              for (const s of session.sets) {
+                if (s.exercise === 'pull-up' || s.exercise === 'pullup') {
+                  s.exercise = resolvePullUpSlug(s.exercise, s.load);
+                }
+              }
+            }
+            if (session.lastSetsByExercise) {
+              delete session.lastSetsByExercise['pull-up'];
+              delete session.lastSetsByExercise['pullup'];
+            }
+          });
+      });
   }
 }
 

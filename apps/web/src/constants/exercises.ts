@@ -85,14 +85,6 @@ export const CATALOG_EXERCISES: IExercise[] = [
     increment: 2.5,
   },
   {
-    slug: 'pull-up',
-    name: 'Pull-up',
-    primaryMuscle: 'lats',
-    secondaryMuscles: ['biceps'],
-    type: 'bodyweight',
-    increment: 0,
-  },
-  {
     slug: 'pull-up-bw',
     name: 'Pull-Up (BW)',
     primaryMuscle: 'lats',

@@ -31,11 +31,11 @@ describe('Exercise Detail API (GET /api/v1/insights/exercise-detail)', () => {
         increment: 2.5,
       },
       {
-        slug: 'pull-up',
-        name: 'Pull-up',
+        slug: 'weighted-pull-up',
+        name: 'Weighted Pull-Up',
         primaryMuscle: 'lats',
         secondaryMuscles: ['biceps'],
-        type: 'bodyweight',
+        type: 'load',
         increment: 2.5,
       },
     ]);
@@ -133,7 +133,7 @@ describe('Exercise Detail API (GET /api/v1/insights/exercise-detail)', () => {
     const s = await Session.create({ date: '2026-11-02', planDayKey: 'D2' });
     await SetLog.create({
       sessionId: s._id,
-      exercise: 'pull-up',
+      exercise: 'weighted-pull-up',
       setIndex: 1,
       load: 10,
       reps: 8,
@@ -144,7 +144,7 @@ describe('Exercise Detail API (GET /api/v1/insights/exercise-detail)', () => {
     });
 
     const res = await request(app)
-      .get('/api/v1/insights/exercise-detail?exercise=pull-up')
+      .get('/api/v1/insights/exercise-detail?exercise=weighted-pull-up')
       .set('Cookie', [`token=${authToken}`]);
 
     expect(res.status).toBe(200);

@@ -9,6 +9,16 @@ import { apiClient } from '../api/client.js';
 
 const MAX_RETRIES = 5;
 
+function reKeyPullUpSlug(payload: Record<string, unknown>): Record<string, unknown> {
+  const ex = payload['exercise'];
+  if (ex === 'pull-up' || ex === 'pullup') {
+    const load = payload['load'];
+    const targetSlug = typeof load === 'number' && load > 0 ? 'weighted-pull-up' : 'pull-up-bw';
+    return { ...payload, exercise: targetSlug };
+  }
+  return payload;
+}
+
 type StatusListener = () => void;
 const listeners = new Set<StatusListener>();
 
@@ -64,9 +74,11 @@ export async function dismissFailedOperation(id: number): Promise<void> {
 }
 
 export async function enqueueOperation(
-  op: Omit<SyncQueueItem, 'id' | 'createdAt'>,
+  opInput: Omit<SyncQueueItem, 'id' | 'createdAt'>,
   options: { autoFlush?: boolean } = { autoFlush: true },
 ): Promise<void> {
+  const op =
+    opInput.entity === 'set' ? { ...opInput, payload: reKeyPullUpSlug(opInput.payload) } : opInput;
   // Collapse pending operations for the same (entity, clientId)
   const existingPending = (await db.syncQueue.toArray()).filter(
     (item) =>
@@ -208,7 +220,7 @@ export async function flushSyncQueue(): Promise<{ syncedCount: number; failedCou
       action: item.action,
       clientId: item.clientId,
       updatedAt: item.updatedAt,
-      payload: item.payload,
+      payload: item.entity === 'set' ? reKeyPullUpSlug(item.payload) : item.payload,
     }));
 
     const response = await apiClient.sync(operations);

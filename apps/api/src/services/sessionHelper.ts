@@ -1,13 +1,6 @@
 import { Session } from '../models/Session.js';
 import { SetLog } from '../models/SetLog.js';
 
-export function getExerciseAliases(slug: string): string[] {
-  if (slug === 'pull-up' || slug === 'pullup') return ['pull-up', 'weighted-pull-up', 'pull-up-bw'];
-  if (slug === 'weighted-pull-up') return ['weighted-pull-up', 'pull-up', 'pull-up-bw'];
-  if (slug === 'pull-up-bw') return ['pull-up-bw', 'pull-up', 'weighted-pull-up'];
-  return [slug];
-}
-
 export interface PriorSessionSetsInfo {
   sessionDate: string | null;
   sets: Array<{
@@ -34,9 +27,9 @@ export async function computeLastSetsByExercise(
 
   await Promise.all(
     exerciseSlugs.map(async (slug) => {
-      const aliases = getExerciseAliases(slug);
+      // Each slug is treated as its own isolated exercise. No cross-variant aliasing.
       const query: Record<string, unknown> = {
-        exercise: { $in: aliases },
+        exercise: slug,
         deletedAt: { $exists: false },
       };
       if (currentSessionId) {
@@ -50,7 +43,7 @@ export async function computeLastSetsByExercise(
         Session.findById(lastSet.sessionId).lean(),
         SetLog.find({
           sessionId: lastSet.sessionId,
-          exercise: { $in: aliases },
+          exercise: slug,
           deletedAt: { $exists: false },
         })
           .sort({ setIndex: 1 })
@@ -75,9 +68,6 @@ export async function computeLastSetsByExercise(
       };
 
       result[slug] = entry;
-      for (const a of aliases) {
-        result[a] = entry;
-      }
     }),
   );
 
