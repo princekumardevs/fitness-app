@@ -45,30 +45,92 @@ describe('Deload Insights API (GET /api/v1/insights/deload)', () => {
     const prevSession = await Session.create({
       date: '2026-10-28',
       planDayKey: 'D1',
+      status: 'completed',
       fatigue: 2,
       startedAt: new Date('2026-10-28T07:00:00Z'),
       finishedAt: new Date('2026-10-28T08:00:00Z'),
     });
 
     await SetLog.create([
-      { sessionId: prevSession._id, exercise: 'incline-db-press', setIndex: 1, load: 12.5, reps: 20, rir: 1, isWarmup: false, clientId: 'd1', updatedAt: now },
-      { sessionId: prevSession._id, exercise: 'lateral-raise', setIndex: 1, load: 7.5, reps: 20, rir: 1, isWarmup: false, clientId: 'd2', updatedAt: now },
-      { sessionId: prevSession._id, exercise: 'db-fly', setIndex: 1, load: 10, reps: 15, rir: 1, isWarmup: false, clientId: 'd3', updatedAt: now },
+      {
+        sessionId: prevSession._id,
+        exercise: 'incline-db-press',
+        setIndex: 1,
+        load: 12.5,
+        reps: 20,
+        rir: 1,
+        isWarmup: false,
+        clientId: 'd1',
+        updatedAt: now,
+      },
+      {
+        sessionId: prevSession._id,
+        exercise: 'lateral-raise',
+        setIndex: 1,
+        load: 7.5,
+        reps: 20,
+        rir: 1,
+        isWarmup: false,
+        clientId: 'd2',
+        updatedAt: now,
+      },
+      {
+        sessionId: prevSession._id,
+        exercise: 'db-fly',
+        setIndex: 1,
+        load: 10,
+        reps: 15,
+        rir: 1,
+        isWarmup: false,
+        clientId: 'd3',
+        updatedAt: now,
+      },
     ]);
 
     // Latest session: D1 with dropped reps and high fatigue
     const latestSession = await Session.create({
       date: '2026-11-01',
       planDayKey: 'D1',
+      status: 'completed',
       fatigue: 4,
       startedAt: new Date('2026-11-01T07:00:00Z'),
       finishedAt: new Date('2026-11-01T08:00:00Z'),
     });
 
     await SetLog.create([
-      { sessionId: latestSession._id, exercise: 'incline-db-press', setIndex: 1, load: 12.5, reps: 14, rir: 1, isWarmup: false, clientId: 'd4', updatedAt: now },
-      { sessionId: latestSession._id, exercise: 'lateral-raise', setIndex: 1, load: 7.5, reps: 15, rir: 1, isWarmup: false, clientId: 'd5', updatedAt: now },
-      { sessionId: latestSession._id, exercise: 'db-fly', setIndex: 1, load: 10, reps: 10, rir: 1, isWarmup: false, clientId: 'd6', updatedAt: now },
+      {
+        sessionId: latestSession._id,
+        exercise: 'incline-db-press',
+        setIndex: 1,
+        load: 12.5,
+        reps: 14,
+        rir: 1,
+        isWarmup: false,
+        clientId: 'd4',
+        updatedAt: now,
+      },
+      {
+        sessionId: latestSession._id,
+        exercise: 'lateral-raise',
+        setIndex: 1,
+        load: 7.5,
+        reps: 15,
+        rir: 1,
+        isWarmup: false,
+        clientId: 'd5',
+        updatedAt: now,
+      },
+      {
+        sessionId: latestSession._id,
+        exercise: 'db-fly',
+        setIndex: 1,
+        load: 10,
+        reps: 10,
+        rir: 1,
+        isWarmup: false,
+        clientId: 'd6',
+        updatedAt: now,
+      },
     ]);
 
     const res = await request(app)
