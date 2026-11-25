@@ -56,7 +56,7 @@ describe('calculateReadinessScore', () => {
     expect(result!.rating).toBe('low');
   });
 
-  it('normalizes weights when only sleep is present', () => {
+  it('normalizes weights when only sleep is present and includes missing inputs note', () => {
     const input: ReadinessInput = {
       sleepHours: 6,
     };
@@ -67,6 +67,8 @@ describe('calculateReadinessScore', () => {
     expect(result!.score).toBe(75);
     expect(result!.rating).toBe('moderate');
     expect(result!.components).toHaveLength(1);
+    expect(result!.missingInputs).toEqual(['Fatigue', 'Spacing']);
+    expect(result!.note).toMatch(/missing/i);
   });
 
   it('normalizes weights when only fatigue is present', () => {
@@ -285,6 +287,28 @@ describe('Weekly Review: computeWeeklyReviewMetrics & generateWeeklyReviewSummar
     expect(metrics.prsHit).toHaveLength(1);
     expect(metrics.topMusclesByVolume[0]!.muscle).toBe('chest');
     expect(metrics.topMusclesByVolume[0]!.hardSets).toBe(2);
+  });
+
+  it('does not count sets with undefined RIR or RIR >= 3 as hard sets in weekly review', () => {
+    const metrics = computeWeeklyReviewMetrics({
+      weekStart: '2026-11-02',
+      weekEnd: '2026-11-08',
+      dailyLogs: [],
+      sessions: [
+        {
+          sessionId: 's1',
+          date: '2026-11-03',
+          sets: [
+            { exercise: 'bench', load: 80, reps: 8, rir: 1, isWarmup: false }, // hard
+            { exercise: 'bench', load: 80, reps: 8, isWarmup: false }, // missing RIR -> not hard
+            { exercise: 'bench', load: 80, reps: 8, rir: 3, isWarmup: false }, // RIR 3 -> not hard
+          ],
+        },
+      ],
+      prsHit: [],
+      exerciseMuscleMap: { bench: 'chest' },
+    });
+    expect(metrics.totalHardSets).toBe(1);
   });
 
   it('generates a clean markdown deterministic fallback summary using the metrics', () => {

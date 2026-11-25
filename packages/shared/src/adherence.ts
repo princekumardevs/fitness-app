@@ -1,3 +1,4 @@
+import { getTodayDateIST } from './date.js';
 import type { SessionStatus, SkipReason, IExercise } from './types.js';
 
 export interface AdherenceSessionInput {
@@ -9,8 +10,9 @@ export interface AdherenceSessionInput {
 export interface AdherenceResult {
   completedSessions: number;
   plannedSessions: number;
-  adherenceRate: number; // completed / planned (0 to 1)
-  adherencePercent: number; // 0 to 100
+  adherenceRate: number | null; // completed / planned (0 to 1), null if 0 planned
+  adherencePercent: number | null; // 0 to 100, null if 0 planned
+  adherenceExcludingExcused: number | null; // completed / (planned - excused), null if <= 0
   excusedSkips: number;
   unexcusedSkips: number;
   excusedBreakdown: {
@@ -75,14 +77,20 @@ export function calculateAdherence(
   }
 
   const planned = Math.max(plannedCount ?? sessions.length, completedCount);
-  const adherenceRate = planned > 0 ? Math.round((completedCount / planned) * 100) / 100 : 0;
-  const adherencePercent = Math.round(adherenceRate * 100);
+  const adherenceRate = planned > 0 ? Math.round((completedCount / planned) * 100) / 100 : null;
+  const adherencePercent = adherenceRate !== null ? Math.round(adherenceRate * 100) : null;
+  const plannedExcludingExcused = Math.max(0, planned - excusedCount);
+  const adherenceExcludingExcused =
+    plannedExcludingExcused > 0
+      ? Math.round((completedCount / plannedExcludingExcused) * 100) / 100
+      : null;
 
   return {
     completedSessions: completedCount,
     plannedSessions: planned,
     adherenceRate,
     adherencePercent,
+    adherenceExcludingExcused,
     excusedSkips: excusedCount,
     unexcusedSkips: unexcusedCount,
     excusedBreakdown,
@@ -108,17 +116,23 @@ export interface PainWarning {
   warning: string;
 }
 
+function parseDateUTCNoon(dateStr: string): Date {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(Date.UTC(y ?? 2026, (m ?? 1) - 1, d ?? 1, 12, 0, 0));
+}
+
 /**
  * Checks if pain skips are repeated 3 or more times for the same body area in a 14-day window.
  */
 export function checkPainSkipWarnings(logs: PainLogItem[], currentDateStr?: string): PainWarning[] {
-  const refDate = currentDateStr ? new Date(currentDateStr) : new Date();
+  const resolvedRef = currentDateStr ?? getTodayDateIST();
+  const refDate = parseDateUTCNoon(resolvedRef);
   const fourteenDaysMs = 14 * 24 * 60 * 60 * 1000;
 
   // Filter logs within 14 days of refDate with injury_pain or bodyArea
   const recentPainLogs = logs.filter((item) => {
     if (item.skipReason !== 'injury_pain' && !item.bodyArea) return false;
-    const itemDate = new Date(item.date);
+    const itemDate = parseDateUTCNoon(item.date);
     const diff = refDate.getTime() - itemDate.getTime();
     return diff >= 0 && diff <= fourteenDaysMs;
   });

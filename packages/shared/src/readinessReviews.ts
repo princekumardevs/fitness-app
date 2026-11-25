@@ -1,4 +1,5 @@
 import { calculate1RM } from './prs.js';
+import { isHardSet, type SetStatus } from './types.js';
 
 // --- Readiness Score ---
 
@@ -21,6 +22,8 @@ export interface ReadinessScoreResult {
   score: number; // 0-100
   rating: 'optimal' | 'moderate' | 'low';
   components: ReadinessComponent[];
+  missingInputs: string[];
+  note?: string;
   summary: string;
   formula: string;
 }
@@ -99,6 +102,13 @@ export function calculateReadinessScore(input: ReadinessInput): ReadinessScoreRe
   const weightedSum = components.reduce((acc, c) => acc + c.score * c.weight, 0);
   const finalScore = Math.round(weightedSum / totalWeight);
 
+  const presentNames = new Set(components.map((c) => c.name));
+  const missingInputs = ['Sleep', 'Fatigue', 'Spacing'].filter((name) => !presentNames.has(name));
+  const note =
+    missingInputs.length > 0
+      ? `Missing inputs (${missingInputs.join(', ')}) excluded; score re-weighted over available data.`
+      : undefined;
+
   let rating: 'optimal' | 'moderate' | 'low' = 'low';
   let summary = 'Body needs recovery. Keep intensity conservative (RIR 2–3).';
   if (finalScore >= 80) {
@@ -113,6 +123,8 @@ export function calculateReadinessScore(input: ReadinessInput): ReadinessScoreRe
     score: finalScore,
     rating,
     components,
+    missingInputs,
+    ...(note ? { note } : {}),
     summary,
     formula:
       'Readiness = Σ(component score × normalized weight). 80+ Optimal, 60–79 Moderate, <60 Low.',
@@ -381,6 +393,8 @@ export interface WeeklyReviewSessionSet {
   reps?: number;
   rir?: number;
   isWarmup?: boolean;
+  status?: SetStatus;
+  deletedAt?: string | Date | null;
 }
 
 export interface WeeklyReviewSession {
@@ -432,9 +446,7 @@ export function computeWeeklyReviewMetrics(input: WeeklyReviewInput): WeeklyRevi
 
   for (const session of sessions) {
     for (const set of session.sets) {
-      if (set.isWarmup) continue;
-      const isHard = set.rir === undefined || set.rir <= 2;
-      if (isHard) {
+      if (isHardSet(set)) {
         totalHardSets += 1;
         const muscle = exerciseMuscleMap[set.exercise] || 'other';
         muscleSetCount[muscle] = (muscleSetCount[muscle] || 0) + 1;

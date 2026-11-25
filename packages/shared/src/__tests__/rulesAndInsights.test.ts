@@ -21,15 +21,21 @@ describe('Rules: Volume with Skips', () => {
   it('skipped sets, exercises and days never count as hard sets or toward weekly volume', () => {
     const sets = [
       // Completed hard set -> should count
-      { exercise: 'bench-press', rir: 1, isWarmup: false, status: 'done' as const },
+      { exercise: 'bench-press', reps: 10, rir: 1, isWarmup: false, status: 'done' as const },
       // Skipped set with RIR <= 2 -> should NOT count
-      { exercise: 'bench-press', rir: 1, isWarmup: false, status: 'skipped' as const },
+      { exercise: 'bench-press', reps: 10, rir: 1, isWarmup: false, status: 'skipped' as const },
       // Skipped exercise sets -> should NOT count
-      { exercise: 'incline-dumbbell-press', rir: 2, isWarmup: false, status: 'skipped' as const },
+      {
+        exercise: 'incline-dumbbell-press',
+        reps: 10,
+        rir: 2,
+        isWarmup: false,
+        status: 'skipped' as const,
+      },
       // Warmup -> should NOT count
-      { exercise: 'bench-press', rir: 0, isWarmup: true, status: 'done' as const },
+      { exercise: 'bench-press', reps: 10, rir: 0, isWarmup: true, status: 'done' as const },
       // Another completed hard set
-      { exercise: 'pull-up', rir: 2, isWarmup: false, status: 'done' as const },
+      { exercise: 'pull-up', reps: 10, rir: 2, isWarmup: false, status: 'done' as const },
     ];
 
     const volume = calculateWeeklyVolume(sets, muscleMap);
@@ -140,7 +146,7 @@ describe('Rules: Deload Detector with Skips', () => {
       ],
     });
 
-    expect(recommendation.suggestDeload).toBe(true);
+    expect(recommendation.suggestDeload).toBe(false);
     expect(recommendation.suggestEasyReturn).toBe(true);
     expect(recommendation.reason).toMatch(/easier return week/i);
   });
@@ -158,13 +164,22 @@ describe('Rules: Adherence and Streak Pause', () => {
 
     const result = calculateAdherence(sessions, 5);
     // completed = 2, planned = 5 -> adherence = 2 / 5 = 0.40 (40%)
+    // excluding 1 excused skip -> 2 / (5 - 1) = 0.50 (50%)
     expect(result.completedSessions).toBe(2);
     expect(result.plannedSessions).toBe(5);
     expect(result.adherenceRate).toBe(0.4);
+    expect(result.adherenceExcludingExcused).toBe(0.5);
     expect(result.excusedSkips).toBe(1);
     expect(result.unexcusedSkips).toBe(1);
     expect(result.excusedBreakdown.sick).toBe(1);
     expect(result.unexcusedBreakdown.no_time).toBe(1);
+  });
+
+  it('returns null adherenceRate when plannedSessions is 0', () => {
+    const result = calculateAdherence([], 0);
+    expect(result.adherenceRate).toBeNull();
+    expect(result.adherencePercent).toBeNull();
+    expect(result.adherenceExcludingExcused).toBeNull();
   });
 
   it('pauses streak on excused skips (sick, injury, travel) instead of breaking', () => {
