@@ -1,11 +1,12 @@
 import { Router } from 'express';
 import { Types } from 'mongoose';
 import { z } from 'zod';
-import type {
-  SessionStatus,
-  SkipReason,
-  SetStatus,
-  ISessionExerciseEntry,
+import {
+  isFutureDateIST,
+  type SessionStatus,
+  type SkipReason,
+  type SetStatus,
+  type ISessionExerciseEntry,
 } from '@fitness-app/shared';
 import { requireAuth } from '../middleware/auth.js';
 import { Session } from '../models/Session.js';
@@ -13,6 +14,43 @@ import { SetLog } from '../models/SetLog.js';
 import { DailyLog } from '../models/DailyLog.js';
 
 export const syncRouter = Router();
+
+const MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
+
+const syncSessionPayloadSchema = z
+  .object({
+    date: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Invalid date format')
+      .optional(),
+    fatigue: z.number().min(1).max(5).optional().nullable(),
+    severity: z.number().int().min(1).max(5).optional().nullable(),
+  })
+  .passthrough();
+
+const syncSetPayloadSchema = z
+  .object({
+    load: z.number().min(0).max(200).optional().nullable(),
+    reps: z.number().int().min(1).max(100).optional().nullable(),
+    rir: z.number().min(0).max(5).optional().nullable(),
+    setIndex: z.number().int().min(1).optional(),
+    severity: z.number().int().min(1).max(5).optional().nullable(),
+  })
+  .passthrough();
+
+const syncDailyPayloadSchema = z
+  .object({
+    date: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Invalid date format')
+      .optional(),
+    weightKg: z.number().min(30).max(300).optional().nullable(),
+    steps: z.number().int().min(0).max(100000).optional().nullable(),
+    sleepHours: z.number().min(0).max(24).optional().nullable(),
+    calories: z.number().min(0).max(20000).optional().nullable(),
+    proteinG: z.number().min(0).max(1000).optional().nullable(),
+  })
+  .passthrough();
 
 const syncOperationSchema = z.object({
   id: z.string(),
@@ -47,13 +85,42 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
   for (const op of operations) {
     try {
       const opDate = new Date(op.updatedAt);
+      if (Number.isNaN(opDate.getTime()) || opDate.getTime() > Date.now() + MAX_FUTURE_SKEW_MS) {
+        results.push({
+          id: op.id,
+          status: 'conflict',
+          error: 'Invalid or future updatedAt timestamp (> 5 minutes ahead)',
+        });
+        continue;
+      }
 
       if (op.entity === 'session') {
         if (op.action === 'upsert') {
+          const validPayload = syncSessionPayloadSchema.safeParse(op.payload);
+          if (!validPayload.success) {
+            results.push({
+              id: op.id,
+              status: 'conflict',
+              error: validPayload.error.errors[0]?.message ?? 'Invalid session payload',
+            });
+            continue;
+          }
+          if (validPayload.data.date && isFutureDateIST(validPayload.data.date)) {
+            results.push({
+              id: op.id,
+              status: 'conflict',
+              error: 'Session date cannot be in the future',
+            });
+            continue;
+          }
+
           const existing = await Session.findOne({ clientId: op.clientId });
           if (existing) {
             sessionClientIdMap.set(op.clientId, existing._id as Types.ObjectId);
-            if (existing.updatedAt && existing.updatedAt > opDate) {
+            if (
+              (existing.updatedAt && existing.updatedAt > opDate) ||
+              (existing.deletedAt && existing.deletedAt >= opDate)
+            ) {
               results.push({ id: op.id, status: 'skipped' });
               continue;
             }
@@ -121,10 +188,10 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
             }
 
             existing.updatedAt = opDate;
-            await existing.save();
+            await existing.save({ timestamps: false });
             results.push({ id: op.id, status: 'applied' });
           } else {
-            const newSession = await Session.create({
+            const newSession = new Session({
               date: op.payload['date'],
               planDayKey: op.payload['planDayKey'],
               status: (op.payload['status'] as SessionStatus) || 'planned',
@@ -146,19 +213,39 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
               shiftRestOfWeek: Boolean(op.payload['shiftRestOfWeek']),
               exercises: op.payload['exercises'] as ISessionExerciseEntry[] | undefined,
             });
+            await newSession.save({ timestamps: false });
             sessionClientIdMap.set(op.clientId, newSession._id as Types.ObjectId);
             results.push({ id: op.id, status: 'applied' });
           }
         } else if (op.action === 'delete') {
           const existing = await Session.findOne({ clientId: op.clientId });
           if (existing) {
-            await Session.updateOne({ _id: existing._id }, { $set: { deletedAt: opDate } });
-            await SetLog.updateMany({ sessionId: existing._id }, { $set: { deletedAt: opDate } });
+            if (existing.updatedAt && existing.updatedAt > opDate) {
+              results.push({ id: op.id, status: 'skipped' });
+              continue;
+            }
+            await Session.updateOne(
+              { _id: existing._id },
+              { $set: { deletedAt: opDate, updatedAt: opDate } },
+            );
+            await SetLog.updateMany(
+              { sessionId: existing._id },
+              { $set: { deletedAt: opDate, updatedAt: opDate } },
+            );
           }
           results.push({ id: op.id, status: 'applied' });
         }
       } else if (op.entity === 'set') {
         if (op.action === 'upsert') {
+          const validPayload = syncSetPayloadSchema.safeParse(op.payload);
+          if (!validPayload.success) {
+            results.push({
+              id: op.id,
+              status: 'conflict',
+              error: validPayload.error.errors[0]?.message ?? 'Invalid set payload',
+            });
+            continue;
+          }
           let resolvedSessionId: Types.ObjectId | undefined;
           const rawSessionId = op.payload['sessionId'] as string | undefined;
 
@@ -187,7 +274,10 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
 
           const existing = await SetLog.findOne({ clientId: op.clientId });
           if (existing) {
-            if (existing.updatedAt && existing.updatedAt > opDate) {
+            if (
+              (existing.updatedAt && existing.updatedAt > opDate) ||
+              (existing.deletedAt && existing.deletedAt >= opDate)
+            ) {
               results.push({ id: op.id, status: 'skipped' });
               continue;
             }
@@ -221,10 +311,10 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
             }
 
             existing.updatedAt = opDate;
-            await existing.save();
+            await existing.save({ timestamps: false });
             results.push({ id: op.id, status: 'applied' });
           } else {
-            await SetLog.create({
+            const newSet = new SetLog({
               sessionId: resolvedSessionId,
               exercise: op.payload['exercise'],
               setIndex: op.payload['setIndex'],
@@ -241,20 +331,44 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
               bodyArea: op.payload['bodyArea'] as string | undefined,
               severity: op.payload['severity'] as number | undefined,
             });
+            await newSet.save({ timestamps: false });
             results.push({ id: op.id, status: 'applied' });
           }
         } else if (op.action === 'delete') {
-          await SetLog.updateOne({ clientId: op.clientId }, { $set: { deletedAt: opDate } });
+          const existing = await SetLog.findOne({ clientId: op.clientId });
+          if (existing) {
+            if (existing.updatedAt && existing.updatedAt > opDate) {
+              results.push({ id: op.id, status: 'skipped' });
+              continue;
+            }
+            await SetLog.updateOne(
+              { _id: existing._id },
+              { $set: { deletedAt: opDate, updatedAt: opDate } },
+            );
+          }
           results.push({ id: op.id, status: 'applied' });
         }
       } else if (op.entity === 'daily') {
         const date = (op.payload['date'] as string) || op.clientId.replace(/^daily-/, '');
-        if (!date) {
-          results.push({ id: op.id, status: 'conflict', error: 'Missing date for daily log' });
+        if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date) || isFutureDateIST(date)) {
+          results.push({
+            id: op.id,
+            status: 'conflict',
+            error: 'Missing, invalid, or future date for daily log',
+          });
           continue;
         }
 
         if (op.action === 'upsert') {
+          const validPayload = syncDailyPayloadSchema.safeParse(op.payload);
+          if (!validPayload.success) {
+            results.push({
+              id: op.id,
+              status: 'conflict',
+              error: validPayload.error.errors[0]?.message ?? 'Invalid daily payload',
+            });
+            continue;
+          }
           const existing = await DailyLog.findOne({ date });
           if (existing) {
             if (existing.updatedAt && existing.updatedAt > opDate) {
@@ -274,10 +388,10 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
             if ('note' in op.payload) existing.note = op.payload['note'] as string | undefined;
 
             existing.updatedAt = opDate;
-            await existing.save();
+            await existing.save({ timestamps: false });
             results.push({ id: op.id, status: 'applied' });
           } else {
-            await DailyLog.create({
+            const newDaily = new DailyLog({
               date,
               weightKg: op.payload['weightKg'] as number | undefined,
               steps: op.payload['steps'] as number | undefined,
@@ -287,6 +401,7 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
               note: op.payload['note'] as string | undefined,
               updatedAt: opDate,
             });
+            await newDaily.save({ timestamps: false });
             results.push({ id: op.id, status: 'applied' });
           }
         } else if (op.action === 'delete') {
