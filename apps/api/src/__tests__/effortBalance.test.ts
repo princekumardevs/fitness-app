@@ -79,7 +79,11 @@ describe('Effort & Balance API (GET /api/v1/insights/effort-balance)', () => {
   });
 
   it('calculates effort share, 4-week volume, and push/pull + quad/hamstring ratios', async () => {
-    const s = await Session.create({ date: '2026-11-20', planDayKey: 'D1' });
+    const s = await Session.create({
+      date: '2026-11-20',
+      planDayKey: 'D1',
+      status: 'completed',
+    });
 
     await SetLog.create([
       // 4 sets chest (push) at RIR 1
