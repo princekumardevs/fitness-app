@@ -6,3 +6,4 @@ export { DailyLog } from './DailyLog.js';
 export { Settings } from './Settings.js';
 export { Conversation } from './Conversation.js';
 export { Message } from './Message.js';
+export { LlmUsage } from '../services/llmUsage.js';

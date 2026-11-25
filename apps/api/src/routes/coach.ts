@@ -1,13 +1,20 @@
 import { Router, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
-import { GoogleGenAI, type Content, type Part } from '@google/genai';
 import { requireAuth } from '../middleware/auth.js';
 import { Conversation } from '../models/Conversation.js';
 import { Message } from '../models/Message.js';
 import { coachFunctionDeclarations, executeCoachTool } from '../services/coachTools.js';
+import { getLlmService, type LlmMessage } from '../services/llm/index.js';
+import { getTodayUsage } from '../services/llmUsage.js';
+import { readLlmConfig } from '../services/llm/config.js';
 
 export const coachRouter = Router();
 
+/**
+ * System instruction for the AI coach.
+ * Kept stable and identical across calls so cached tokens help on providers that support it.
+ * Max ~800 tokens — fits within the per-call system prompt budget.
+ */
 export const COACH_SYSTEM_INSTRUCTION = `You are an expert strength and hypertrophy coach dedicated to this one user.
 Follow these rules strictly at all times:
 1. Act as a strength and hypertrophy coach for this user.
@@ -85,6 +92,17 @@ coachRouter.delete('/coach/history', requireAuth, async (_req, res) => {
   }
 });
 
+// GET /coach/usage — today's LLM usage and budget percentage
+coachRouter.get('/coach/usage', requireAuth, async (_req, res) => {
+  try {
+    const cfg = readLlmConfig();
+    const usage = await getTodayUsage(cfg.dailyRequestBudget, cfg.dailyTokenBudget);
+    res.status(200).json(usage);
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
 // POST /coach/chat — streams coach reply via Server-Sent Events (SSE)
 coachRouter.post('/coach/chat', requireAuth, coachChatLimiter, async (req, res) => {
   const { message, conversationId } = req.body;
@@ -130,8 +148,20 @@ coachRouter.post('/coach/chat', requireAuth, coachChatLimiter, async (req, res) 
   res.setHeader('X-Accel-Buffering', 'no');
   res.flushHeaders?.();
 
-  const apiKey = process.env['GEMINI_API_KEY'] || '';
-  if (!apiKey) {
+  // 5. Check provider is configured
+  const hasGroqKey = Boolean(process.env['GROQ_API_KEY']);
+  const hasGeminiKey = Boolean(process.env['GEMINI_API_KEY']);
+  if (!hasGroqKey && !hasGeminiKey) {
+    sendSSE(res, 'error', {
+      error: 'AI Coach is temporarily offline (no LLM API key is configured on the server).',
+    });
+    res.end();
+    return;
+  }
+
+  // Legacy compat: also check for the old GEMINI_API_KEY-only config
+  const primaryProvider = process.env['LLM_PROVIDER_PRIMARY'] ?? 'groq';
+  if (primaryProvider === 'gemini' && !hasGeminiKey) {
     sendSSE(res, 'error', {
       error: 'AI Coach is temporarily offline (GEMINI_API_KEY is not configured on server).',
     });
@@ -140,17 +170,17 @@ coachRouter.post('/coach/chat', requireAuth, coachChatLimiter, async (req, res) 
   }
 
   try {
-    const ai = new GoogleGenAI({ apiKey });
-    const model = process.env['GEMINI_MODEL'] || 'gemini-2.5-flash';
+    const llm = getLlmService();
 
-    // 5. Build trimmed conversation context (last 20 messages)
+    // 6. Build trimmed conversation context (last 6 messages per token budget)
     const recentMessages = await Message.find({ conversationId: conversation._id })
       .sort({ createdAt: 1 })
-      .limit(20);
+      .limit(6);
 
-    const contents: Content[] = recentMessages.map((m) => ({
-      role: m.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: m.content }],
+    // Build LlmMessage array from stored conversation
+    const history: LlmMessage[] = recentMessages.map((m) => ({
+      role: (m.role === 'assistant' ? 'assistant' : 'user') as LlmMessage['role'],
+      content: m.content,
     }));
 
     const toolCallsAccumulator: Array<{
@@ -164,36 +194,35 @@ coachRouter.post('/coach/chat', requireAuth, coachChatLimiter, async (req, res) 
     let iteration = 0;
     let fullText = '';
 
-    // Tool execution loop
+    // 7. Tool execution loop
     while (iteration < MAX_TOOL_ITERATIONS) {
       iteration++;
 
-      const response = await ai.models.generateContent({
-        model,
-        contents,
-        config: {
-          systemInstruction: COACH_SYSTEM_INSTRUCTION,
-          tools: [{ functionDeclarations: coachFunctionDeclarations }],
+      const response = await llm.toolCall({
+        systemPrompt: COACH_SYSTEM_INSTRUCTION,
+        messages: history,
+        tools: coachFunctionDeclarations,
+        budget: {
+          maxHistoryMessages: 6,
+          maxTokens: 600,
+          maxSystemPromptChars: 3200,
+          maxToolResultChars: 2000,
         },
       });
 
-      const functionCalls = response.functionCalls;
-      if (functionCalls && functionCalls.length > 0) {
-        // Append model's tool calls to contents
-        const modelParts: Part[] = functionCalls.map((fc) => ({
-          functionCall: {
-            name: fc.name,
-            args: (fc.args as Record<string, unknown>) || {},
-          },
-        }));
-        contents.push({ role: 'model', parts: modelParts });
+      if (response.toolCalls && response.toolCalls.length > 0) {
+        // Record model's tool-call turn in history
+        const assistantTurn: LlmMessage = {
+          role: 'assistant',
+          content: '',
+          toolCalls: response.toolCalls,
+        };
+        history.push(assistantTurn);
 
-        const responseParts: Part[] = [];
-
-        // Execute all called tools in parallel
-        for (const call of functionCalls) {
-          const toolName = call.name || 'unknown';
-          const callArgs = (call.args as Record<string, unknown>) || {};
+        // Execute all called tools
+        for (const call of response.toolCalls) {
+          const toolName = call.name;
+          const callArgs = call.args;
           sendSSE(res, 'tool_call', { name: toolName, args: callArgs });
 
           const toolExecution = await executeCoachTool(toolName, callArgs);
@@ -211,26 +240,28 @@ coachRouter.post('/coach/chat', requireAuth, coachChatLimiter, async (req, res) 
             error: toolExecution.error,
           });
 
-          responseParts.push({
-            functionResponse: {
+          // Append tool result to history
+          const resultContent = JSON.stringify(
+            toolExecution.result ?? { error: toolExecution.error },
+          );
+          const toolResultTurn: LlmMessage = {
+            role: 'tool',
+            content: resultContent,
+            toolResult: {
+              toolCallId: call.id,
               name: toolName,
-              response: { output: toolExecution.result ?? { error: toolExecution.error } },
+              content: resultContent,
             },
-          });
+          };
+          history.push(toolResultTurn);
         }
-
-        // Append function responses to contents
-        contents.push({ role: 'user', parts: responseParts });
         continue;
       }
 
-      // No more function calls — stream or return final message text
-      const replyText = response.text || '';
-      fullText = replyText;
+      // No more tool calls — stream final message text to client
+      fullText = response.text ?? '';
 
-      // Stream text in small word/sentence chunks to client
       if (fullText) {
-        // Break into small chunks for simulated smooth streaming or direct emission
         const chunkSize = 25;
         for (let i = 0; i < fullText.length; i += chunkSize) {
           const chunk = fullText.slice(i, i + chunkSize);
@@ -240,7 +271,7 @@ coachRouter.post('/coach/chat', requireAuth, coachChatLimiter, async (req, res) 
       break;
     }
 
-    // 6. Save assistant message with tool calls to MongoDB
+    // 8. Save assistant message to MongoDB
     const assistantMessage = await Message.create({
       conversationId: conversation._id,
       role: 'assistant',
@@ -250,26 +281,33 @@ coachRouter.post('/coach/chat', requireAuth, coachChatLimiter, async (req, res) 
 
     await Conversation.findByIdAndUpdate(conversation._id, { updatedAt: new Date() });
 
-    // 7. Emit done event and close stream
-    sendSSE(res, 'done', {
+    // 9. Check daily budget and emit warning if approaching limit
+    let usageWarning: string | null = null;
+    try {
+      const cfg = readLlmConfig();
+      const usageToday = await getTodayUsage(cfg.dailyRequestBudget, cfg.dailyTokenBudget);
+      usageWarning = usageToday.warning;
+    } catch {
+      // Non-fatal
+    }
+
+    // 10. Emit done event and close stream
+    const donePayload: Record<string, unknown> = {
       messageId: assistantMessage._id,
       conversationId: conversation._id,
       toolCalls: toolCallsAccumulator,
-    });
+    };
+    if (usageWarning) {
+      donePayload['usageWarning'] = usageWarning;
+    }
+
+    sendSSE(res, 'done', donePayload);
     res.end();
   } catch (err) {
-    let errorMsg = 'An error occurred during coach chat.';
-    if (err instanceof Error) {
-      try {
-        const parsed = JSON.parse(err.message);
-        if (parsed.error?.message) {
-          errorMsg = parsed.error.message;
-        } else {
-          errorMsg = err.message;
-        }
-      } catch {
-        errorMsg = err.message;
-      }
+    // User-facing error — no stack trace
+    let errorMsg = 'The AI Coach is temporarily unavailable. Please try again in a moment.';
+    if (err instanceof Error && err.message && !err.message.includes('stack')) {
+      errorMsg = err.message;
     }
     sendSSE(res, 'error', { error: errorMsg });
     res.end();

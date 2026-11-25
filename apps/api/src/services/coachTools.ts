@@ -1,4 +1,4 @@
-import { Type, type FunctionDeclaration } from '@google/genai';
+﻿import type { ToolDefinition } from './llm/types.js';
 import {
   computeWeightTrend,
   computeWeeklyRows,
@@ -137,16 +137,7 @@ export async function get_exercise_history(args: { exerciseSlug: string }) {
     return { error: 'exerciseSlug argument is required.' };
   }
 
-  const matchingSlugs = [exerciseSlug];
-  if (exerciseSlug === 'pull-up' || exerciseSlug === 'pullup') {
-    matchingSlugs.push('weighted-pull-up', 'pull-up-bw');
-  } else if (exerciseSlug === 'weighted-pull-up') {
-    matchingSlugs.push('pull-up', 'pull-up-bw');
-  } else if (exerciseSlug === 'pull-up-bw') {
-    matchingSlugs.push('pull-up', 'weighted-pull-up');
-  }
-
-  const exerciseDoc = await Exercise.findOne({ slug: { $in: matchingSlugs } });
+  const exerciseDoc = await Exercise.findOne({ slug: exerciseSlug });
   if (!exerciseDoc) {
     return { error: `Exercise "${exerciseSlug}" not found in catalog.` };
   }
@@ -154,7 +145,7 @@ export async function get_exercise_history(args: { exerciseSlug: string }) {
   const planDays = await PlanDay.find();
   let prescribedRestSec = 90;
   for (const day of planDays) {
-    const found = day.items.find((item) => matchingSlugs.includes(item.exercise));
+    const found = day.items.find((item) => item.exercise === exerciseSlug);
     if (found && found.restSec) {
       prescribedRestSec = found.restSec;
       break;
@@ -162,7 +153,7 @@ export async function get_exercise_history(args: { exerciseSlug: string }) {
   }
 
   const sets = await SetLog.find({
-    exercise: { $in: matchingSlugs },
+    exercise: exerciseSlug,
     deletedAt: { $exists: false },
   }).sort({ setIndex: 1 });
 
@@ -627,18 +618,19 @@ export async function get_plan() {
   return { days };
 }
 
-// ─── Gemini Function Declarations ───────────────────────────────────────────
+// ─── Tool Declarations (OpenAI-compatible JSON Schema) ───────────────────────
+// Consumed by LlmService.toolCall() for both Groq and Gemini providers.
 
-export const coachFunctionDeclarations: FunctionDeclaration[] = [
+export const coachFunctionDeclarations: ToolDefinition[] = [
   {
     name: 'get_weight_trend',
     description:
-      'Fetches the user’s recent bodyweight entries, 7-day moving averages, weekly rate of weight change, and bulk/cut trend status.',
+      "Fetches the user's recent bodyweight entries, 7-day moving averages, weekly rate of weight change, and bulk/cut trend status.",
     parameters: {
-      type: Type.OBJECT,
+      type: 'object',
       properties: {
         days: {
-          type: Type.INTEGER,
+          type: 'integer',
           description: 'Number of past days to inspect (default 30).',
         },
       },
@@ -649,7 +641,7 @@ export const coachFunctionDeclarations: FunctionDeclaration[] = [
     description:
       'Fetches weekly summary table (weight, calories, protein/kg, sleep, steps), trend band corridor, rate history, 4/8-week forward projections, and adaptive maintenance calorie estimate.',
     parameters: {
-      type: Type.OBJECT,
+      type: 'object',
       properties: {},
     },
   },
@@ -658,10 +650,10 @@ export const coachFunctionDeclarations: FunctionDeclaration[] = [
     description:
       'Fetches historical sets, best load/reps, estimated 1RM, volume trend, and stall status for a specific exercise.',
     parameters: {
-      type: Type.OBJECT,
+      type: 'object',
       properties: {
         exerciseSlug: {
-          type: Type.STRING,
+          type: 'string',
           description:
             'Slug identifier of the exercise (e.g. "incline-db-press", "weighted-pull-up", "bulgarian-split-squat").',
         },
@@ -674,10 +666,10 @@ export const coachFunctionDeclarations: FunctionDeclaration[] = [
     description:
       'Fetches weekly hard sets per muscle group versus target volume bands (maintenance, MEV, MRV).',
     parameters: {
-      type: Type.OBJECT,
+      type: 'object',
       properties: {
         week: {
-          type: Type.STRING,
+          type: 'string',
           description:
             'Date within the target week in YYYY-MM-DD format (defaults to current week).',
         },
@@ -689,10 +681,10 @@ export const coachFunctionDeclarations: FunctionDeclaration[] = [
     description:
       'Fetches training effort distribution (RIR 0-2 share vs RIR 3+), 4-week rolling muscle volume, and push/pull + quad/hamstring ratios.',
     parameters: {
-      type: Type.OBJECT,
+      type: 'object',
       properties: {
         week: {
-          type: Type.STRING,
+          type: 'string',
           description: 'Date in YYYY-MM-DD format for the reference week (defaults to today).',
         },
       },
@@ -701,9 +693,9 @@ export const coachFunctionDeclarations: FunctionDeclaration[] = [
   {
     name: 'get_readiness',
     description:
-      'Fetches today’s recovery readiness score (0-100), rating, and breakdown across sleep duration, session fatigue, and spacing.',
+      "Fetches today's recovery readiness score (0-100), rating, and breakdown across sleep duration, session fatigue, and spacing.",
     parameters: {
-      type: Type.OBJECT,
+      type: 'object',
       properties: {},
     },
   },
@@ -712,10 +704,10 @@ export const coachFunctionDeclarations: FunctionDeclaration[] = [
     description:
       'Fetches recent logged workout sessions including dates, plan days, exercises performed, loads, reps, RIR, fatigue, and sanitized notes.',
     parameters: {
-      type: Type.OBJECT,
+      type: 'object',
       properties: {
         limit: {
-          type: Type.INTEGER,
+          type: 'integer',
           description: 'Number of recent sessions to retrieve (1 to 10, default 5).',
         },
       },
@@ -726,10 +718,10 @@ export const coachFunctionDeclarations: FunctionDeclaration[] = [
     description:
       'Fetches workout adherence statistics, missed sessions, skip reasons (illness, fatigue, schedule), and most skipped movements.',
     parameters: {
-      type: Type.OBJECT,
+      type: 'object',
       properties: {
         weeks: {
-          type: Type.INTEGER,
+          type: 'integer',
           description: 'Number of past weeks to evaluate (default 4).',
         },
       },
@@ -740,7 +732,7 @@ export const coachFunctionDeclarations: FunctionDeclaration[] = [
     description:
       'Evaluates systemic fatigue, consecutive rep performance drops, and sleep debt to determine if a deload week is recommended.',
     parameters: {
-      type: Type.OBJECT,
+      type: 'object',
       properties: {},
     },
   },
@@ -749,10 +741,10 @@ export const coachFunctionDeclarations: FunctionDeclaration[] = [
     description:
       'Fetches nutritional intake logs (calories, protein in grams, steps, sleep) across recent days.',
     parameters: {
-      type: Type.OBJECT,
+      type: 'object',
       properties: {
         days: {
-          type: Type.INTEGER,
+          type: 'integer',
           description: 'Number of recent days to retrieve (default 7).',
         },
       },
@@ -761,9 +753,9 @@ export const coachFunctionDeclarations: FunctionDeclaration[] = [
   {
     name: 'get_plan',
     description:
-      'Fetches the user’s prescribed training split (e.g. Push, Pull, Legs), scheduled exercises, target sets, rep ranges, and rest periods.',
+      "Fetches the user's prescribed training split (e.g. Push, Pull, Legs), scheduled exercises, target sets, rep ranges, and rest periods.",
     parameters: {
-      type: Type.OBJECT,
+      type: 'object',
       properties: {},
     },
   },

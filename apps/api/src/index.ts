@@ -4,6 +4,7 @@ import { connectDb } from './db.js';
 import { seedPlan } from './seed/seedPlan.js';
 import { validateJwtSecretStrength } from './middleware/auth.js';
 import { purgeSoftDeletedRecords } from './services/purgeService.js';
+import { initLlmService } from './services/llm/index.js';
 
 dotenv.config();
 
@@ -23,6 +24,7 @@ async function bootstrap(): Promise<void> {
       console.log('[api] Connected to MongoDB');
       await seedPlan();
       await purgeSoftDeletedRecords();
+      await initLlmService();
 
       // Daily maintenance: purge soft-deleted records older than 30 days
       const PURGE_INTERVAL = 24 * 60 * 60 * 1000;
