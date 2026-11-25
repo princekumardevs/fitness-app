@@ -9,6 +9,7 @@ import {
   getTodayDateIST,
   getDayKeyFromDate,
   type ProgressionSuggestion,
+  type SetStatus,
 } from '@fitness-app/shared';
 import { computeLastSetsByExercise } from '../services/sessionHelper.js';
 
@@ -21,11 +22,16 @@ todayRouter.get('/today', requireAuth, async (req, res) => {
     const dateQuery = typeof req.query['date'] === 'string' ? req.query['date'] : getTodayDateIST();
     const planKey = getDayKeyFromDate(dateQuery);
 
-    // Parallel fetch: plan days, today's sessions, and latest finished session
+    // Parallel fetch: plan days, today's active sessions, and latest finished session
     const [planDays, todaySessions, lastFinishedSession] = await Promise.all([
       PlanDay.find().sort({ key: 1 }).lean(),
-      Session.find({ date: dateQuery }).sort({ startedAt: -1 }).lean(),
-      Session.findOne({ finishedAt: { $exists: true, $ne: null } })
+      Session.find({ date: dateQuery, deletedAt: { $exists: false } })
+        .sort({ startedAt: -1 })
+        .lean(),
+      Session.findOne({
+        finishedAt: { $exists: true, $ne: null },
+        deletedAt: { $exists: false },
+      })
         .sort({ date: -1, finishedAt: -1 })
         .lean(),
     ]);
@@ -40,7 +46,10 @@ todayRouter.get('/today', requireAuth, async (req, res) => {
     const exerciseItems = currentDay?.items ?? [];
 
     if (ongoingSession) {
-      const sets = await SetLog.find({ sessionId: ongoingSession._id })
+      const sets = await SetLog.find({
+        sessionId: ongoingSession._id,
+        deletedAt: { $exists: false },
+      })
         .sort({ exercise: 1, setIndex: 1 })
         .lean();
       const planSlugs = exerciseItems.map((i) => i.exercise);
@@ -66,20 +75,40 @@ todayRouter.get('/today', requireAuth, async (req, res) => {
           const exDoc = exerciseMap.get(item.exercise);
           if (!exDoc) return;
 
-          const lastSet = await SetLog.findOne({ exercise: item.exercise })
-            .sort({ _id: -1 })
+          const candidateSessionIds = await SetLog.distinct('sessionId', {
+            exercise: item.exercise,
+            deletedAt: { $exists: false },
+            isWarmup: false,
+            status: { $ne: 'skipped' },
+          });
+
+          const sessionQuery: Record<string, unknown> = {
+            _id: {
+              $in: candidateSessionIds,
+              ...(ongoingSession ? { $ne: ongoingSession._id } : {}),
+            },
+            deletedAt: { $exists: false },
+            status: { $ne: 'skipped' },
+          };
+
+          const latestSession = await Session.findOne(sessionQuery)
+            .sort({ date: -1, startedAt: -1 })
             .lean();
+
           let lastSessionSets: Array<{
             load?: number;
             reps?: number;
             rir?: number;
             isWarmup?: boolean;
+            status?: SetStatus;
           }> = [];
+          let sessionHadSkips = false;
 
-          if (lastSet) {
+          if (latestSession) {
             const allSets = await SetLog.find({
-              sessionId: lastSet.sessionId,
+              sessionId: latestSession._id,
               exercise: item.exercise,
+              deletedAt: { $exists: false },
             })
               .sort({ setIndex: 1 })
               .lean();
@@ -89,7 +118,9 @@ todayRouter.get('/today', requireAuth, async (req, res) => {
               reps: s.reps,
               rir: s.rir,
               isWarmup: s.isWarmup,
+              status: s.status as SetStatus | undefined,
             }));
+            sessionHadSkips = allSets.some((s) => s.status === 'skipped');
           }
 
           const suggestion = suggestNext({
@@ -103,6 +134,7 @@ todayRouter.get('/today', requireAuth, async (req, res) => {
             targetRepMin: item.repMin,
             targetRepMax: item.repMax,
             lastSessionSets,
+            sessionHadSkips,
           });
 
           suggestions[item.exercise] = suggestion;
