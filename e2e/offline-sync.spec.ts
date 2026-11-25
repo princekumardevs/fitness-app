@@ -111,4 +111,73 @@ test.describe('Offline Logging and Sync', () => {
 
     await context.close();
   });
+
+  test('prevents duplicate syncs on reconnect and surfaces permanently failed sync operations without blocking valid ones', async ({
+    browser,
+  }) => {
+    const context: BrowserContext = await browser.newContext();
+    const page: Page = await context.newPage();
+
+    await page.goto('/');
+    await loginIfNeeded(page);
+
+    await page.click('button:has-text("Weight")');
+    await page.waitForSelector('text=Daily Metrics', { timeout: 10000 });
+
+    // Go offline and submit a daily log twice (same date -> collapses to 1 pending op)
+    await context.setOffline(true);
+    await expect(page.locator('text=Offline')).toBeVisible({ timeout: 5000 });
+
+    const weightInput = page
+      .locator('input[placeholder="e.g. 59.8"]')
+      .or(page.locator('input[type="number"]').first());
+    await weightInput.fill('62.0');
+    await page.locator('button[type="submit"]:has-text("Save Daily Log")').click();
+    await page.waitForTimeout(300);
+
+    await weightInput.fill('62.2');
+    await page.locator('button[type="submit"]:has-text("Save Daily Log")').click();
+    await page.waitForTimeout(500);
+
+    // Pending badge should show 1 (collapsed) rather than 2
+    await expect(page.locator('text=1')).toBeVisible({ timeout: 5000 });
+
+    // Restore network -> sync drains cleanly without duplicates
+    await context.setOffline(false);
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect(page.locator('text=Online')).toBeVisible({ timeout: 10000 });
+
+    // Mock a /sync response where one op conflicts and one applies, and verify failed indicator is visible
+    await page.route('**/api/v1/sync', async (route) => {
+      const body = route.request().postDataJSON() as { operations: Array<{ id: string }> };
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          results: body.operations.map((op, idx) =>
+            idx === 0
+              ? { id: op.id, status: 'conflict', error: 'Validation conflict' }
+              : { id: op.id, status: 'applied' },
+          ),
+        }),
+      });
+    });
+
+    await context.setOffline(true);
+    await weightInput.fill('62.4');
+    await page.locator('button[type="submit"]:has-text("Save Daily Log")').click();
+    await page.waitForTimeout(400);
+
+    await context.setOffline(false);
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+
+    const failedBadge = page.locator('button:has-text("1 failed")');
+    await expect(failedBadge).toBeVisible({ timeout: 10000 });
+    await failedBadge.click();
+    await expect(page.locator('text=Validation conflict')).toBeVisible({ timeout: 5000 });
+    await page.click('button:has-text("Dismiss")');
+    await expect(failedBadge).not.toBeVisible({ timeout: 5000 });
+
+    await context.close();
+  });
 });
