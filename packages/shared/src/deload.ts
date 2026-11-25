@@ -48,20 +48,22 @@ export function evaluateDeload(input: DeloadInput): DeloadRecommendation {
   const uniqueSickOrInjuryDates = new Set(sickOrInjurySkips.map((s) => s.date));
   const hasMultipleSickInjurySkips = uniqueSickOrInjuryDates.size >= 2;
 
-  // 2. Exclude skipped sessions for consecutive completed performance comparison
-  const completedSessions = recentSessions.filter((s) => s.status !== 'skipped');
-
-  if (hasMultipleSickInjurySkips) {
-    return {
-      suggestDeload: true,
-      suggestEasyReturn: true,
-      reason: `Two or more sessions skipped this week due to sick or injury reasons. Suggest an easier return week: cut working sets by ~30–40% and keep RIR 2–3.`,
-      dropCount: 0,
-      sleepHours: recentAvgSleep,
-    };
-  }
+  // 2. Exclude skipped sessions and sort descending by date for consecutive completed performance comparison
+  const completedSessions = recentSessions
+    .filter((s) => s.status !== 'skipped')
+    .sort((a, b) => b.date.localeCompare(a.date));
 
   if (completedSessions.length < 2) {
+    if (hasMultipleSickInjurySkips) {
+      return {
+        suggestDeload: false,
+        suggestEasyReturn: true,
+        reason: `Two or more sessions skipped this week due to sick or injury reasons. Suggest an easier return week: cut working sets by ~30–40% and keep RIR 2–3.`,
+        dropCount: 0,
+        sleepHours: recentAvgSleep,
+      };
+    }
+
     return {
       suggestDeload: false,
       reason: 'At least 2 completed sessions required to evaluate fatigue and performance trends.',
@@ -98,7 +100,19 @@ export function evaluateDeload(input: DeloadInput): DeloadRecommendation {
 
     return {
       suggestDeload: true,
+      ...(hasMultipleSickInjurySkips ? { suggestEasyReturn: true } : {}),
       reason: `Total reps dropped on ${dropCount} exercises over consecutive sessions with ${fatigueText}${delimiter}${sleepText}. Suggest a 1-week deload: cut working sets by ~40% and keep RIR 2–3.`,
+      dropCount,
+      fatigue: currentSession.fatigue,
+      sleepHours: recentAvgSleep,
+    };
+  }
+
+  if (hasMultipleSickInjurySkips) {
+    return {
+      suggestDeload: false,
+      suggestEasyReturn: true,
+      reason: `Two or more sessions skipped this week due to sick or injury reasons. Suggest an easier return week: cut working sets by ~30–40% and keep RIR 2–3.`,
       dropCount,
       fatigue: currentSession.fatigue,
       sleepHours: recentAvgSleep,

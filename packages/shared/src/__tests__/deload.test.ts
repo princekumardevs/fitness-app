@@ -58,9 +58,9 @@ describe('Deload Suggestion Engine (evaluateDeload)', () => {
           fatigue: 5,
           exerciseReps: {
             'incline-db-press': 36, // dropped (42 -> 36)
-            'lateral-raise': 50,    // dropped (55 -> 50)
-            'seated-db-press': 24,  // kept same (24 -> 24)
-            'db-fly': 40,           // improved (38 -> 40)
+            'lateral-raise': 50, // dropped (55 -> 50)
+            'seated-db-press': 24, // kept same (24 -> 24)
+            'db-fly': 40, // improved (38 -> 40)
           },
         },
         // Previous session
@@ -91,8 +91,8 @@ describe('Deload Suggestion Engine (evaluateDeload)', () => {
           fatigue: 3, // normal fatigue
           exerciseReps: {
             'incline-db-press': 30, // dropped (40 -> 30)
-            'lateral-raise': 45,    // dropped (55 -> 45)
-            'seated-db-press': 18,  // dropped (24 -> 18)
+            'lateral-raise': 45, // dropped (55 -> 45)
+            'seated-db-press': 18, // dropped (24 -> 18)
           },
         },
         {
@@ -121,8 +121,8 @@ describe('Deload Suggestion Engine (evaluateDeload)', () => {
           fatigue: 4,
           exerciseReps: {
             'incline-db-press': 32, // dropped
-            'lateral-raise': 44,    // dropped
-            'seated-db-press': 16,  // dropped
+            'lateral-raise': 44, // dropped
+            'seated-db-press': 16, // dropped
           },
         },
         {
@@ -154,8 +154,8 @@ describe('Deload Suggestion Engine (evaluateDeload)', () => {
           fatigue: 3, // fatigue not high, but sleep is low
           exerciseReps: {
             'incline-db-press': 32, // dropped
-            'lateral-raise': 44,    // dropped
-            'seated-db-press': 16,  // dropped
+            'lateral-raise': 44, // dropped
+            'seated-db-press': 16, // dropped
           },
         },
         {
@@ -178,5 +178,36 @@ describe('Deload Suggestion Engine (evaluateDeload)', () => {
     expect(result.reason).toMatch(/sleep/i);
     expect(result.reason).toMatch(/40%/i);
   });
-});
 
+  it('sets suggestEasyReturn without suggestDeload when 2+ sick/injury skips occur without performance drop', () => {
+    const result = evaluateDeload({
+      recentSessions: [],
+      skippedDaysInWeek: [
+        { date: '2026-11-02', skipReason: 'sick' },
+        { date: '2026-11-03', skipReason: 'injury_pain' },
+      ],
+    });
+    expect(result.suggestDeload).toBe(false);
+    expect(result.suggestEasyReturn).toBe(true);
+  });
+
+  it('sorts sessions chronologically descending even if passed in ascending order', () => {
+    const result = evaluateDeload({
+      recentSessions: [
+        {
+          date: '2026-11-01',
+          fatigue: 2,
+          exerciseReps: { a: 40, b: 40, c: 40 },
+        },
+        {
+          date: '2026-11-04',
+          fatigue: 5,
+          exerciseReps: { a: 30, b: 30, c: 30 },
+        },
+      ],
+    });
+    expect(result.suggestDeload).toBe(true);
+    expect(result.dropCount).toBe(3);
+    expect(result.fatigue).toBe(5);
+  });
+});
