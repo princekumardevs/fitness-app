@@ -247,34 +247,44 @@ describe('computeProjection', () => {
     expect(result).toBeNull();
   });
 
-  it('returns null projection when fewer than 2 weekly rates available', () => {
-    const result = computeProjection(70, [], 4);
-    expect(result).toBeNull();
+  it('returns null projection when fewer than 3 weekly rates available', () => {
+    expect(computeProjection(70, [], 4)).toBeNull();
+    expect(computeProjection(70, [{ weekStart: '2026-11-02', rate: 0.3 }], 4)).toBeNull();
+    expect(
+      computeProjection(
+        70,
+        [
+          { weekStart: '2026-10-26', rate: 0.3 },
+          { weekStart: '2026-11-02', rate: 0.3 },
+        ],
+        4,
+      ),
+    ).toBeNull();
   });
 
-  it('returns null projection when rates array has only 1 entry', () => {
-    const result = computeProjection(70, [{ weekStart: '2026-11-02', rate: 0.3 }], 4);
-    expect(result).toBeNull();
-  });
-
-  it('projects 4 weeks forward using mean of provided rates', () => {
+  it('projects 4 weeks forward with a range (lowKg..highKg) using mean of provided rates', () => {
     const rates = [
-      { weekStart: '2026-10-19', rate: 0.3 },
+      { weekStart: '2026-10-19', rate: 0.2 },
       { weekStart: '2026-10-26', rate: 0.3 },
-      { weekStart: '2026-11-02', rate: 0.3 },
+      { weekStart: '2026-11-02', rate: 0.4 },
       { weekStart: '2026-11-09', rate: 0.3 },
     ];
     const projection = computeProjection(70, rates, 4);
     expect(projection).not.toBeNull();
     expect(projection).toHaveLength(4);
-    // Week +1 = 70 + 0.3 = 70.3
+    // Week +1 = 70 + 0.3 = 70.3; range [70.2, 70.4]
     expect(projection![0]?.projectedKg).toBeCloseTo(70.3, 2);
+    expect(projection![0]?.lowKg).toBeCloseTo(70.2, 2);
+    expect(projection![0]?.highKg).toBeCloseTo(70.4, 2);
     // Week +4 = 70 + 0.3 * 4 = 71.2
     expect(projection![3]?.projectedKg).toBeCloseTo(71.2, 2);
+    expect(projection![3]!.lowKg).toBeLessThanOrEqual(projection![3]!.projectedKg);
+    expect(projection![3]!.highKg).toBeGreaterThanOrEqual(projection![3]!.projectedKg);
   });
 
   it('projects 8 weeks when requested', () => {
     const rates = [
+      { weekStart: '2026-10-19', rate: 0.25 },
       { weekStart: '2026-10-26', rate: 0.25 },
       { weekStart: '2026-11-02', rate: 0.25 },
     ];
@@ -300,6 +310,7 @@ describe('computeProjection', () => {
 
   it('handles negative rate (cutting phase)', () => {
     const rates = [
+      { weekStart: '2026-10-19', rate: -0.5 },
       { weekStart: '2026-10-26', rate: -0.5 },
       { weekStart: '2026-11-02', rate: -0.5 },
     ];
@@ -384,7 +395,7 @@ describe('computeAdaptiveMaintenance', () => {
     expect(computeAdaptiveMaintenance(rows)).toBeNull();
   });
 
-  it('returns null when qualifying weeks have fewer than 4 days logged (calorie data quality)', () => {
+  it('returns null when qualifying weeks have calories logged on < 70% of days (< 5 days)', () => {
     const rows: WeeklyRow[] = [
       {
         weekStart: '2026-10-26',
@@ -394,8 +405,9 @@ describe('computeAdaptiveMaintenance', () => {
         proteinPerKg: 2.5,
         stepsAvg: null,
         sleepAvg: null,
-        qualityFlag: true,
-        daysLogged: 2,
+        qualityFlag: false,
+        daysLogged: 7,
+        calorieDaysLogged: 4, // 57% < 70%
       },
       {
         weekStart: '2026-11-02',
@@ -405,8 +417,9 @@ describe('computeAdaptiveMaintenance', () => {
         proteinPerKg: 2.5,
         stepsAvg: null,
         sleepAvg: null,
-        qualityFlag: true,
-        daysLogged: 2,
+        qualityFlag: false,
+        daysLogged: 7,
+        calorieDaysLogged: 4,
       },
       {
         weekStart: '2026-11-09',
@@ -416,8 +429,9 @@ describe('computeAdaptiveMaintenance', () => {
         proteinPerKg: 2.5,
         stepsAvg: null,
         sleepAvg: null,
-        qualityFlag: true,
-        daysLogged: 2,
+        qualityFlag: false,
+        daysLogged: 7,
+        calorieDaysLogged: 4,
       },
     ];
     expect(computeAdaptiveMaintenance(rows)).toBeNull();

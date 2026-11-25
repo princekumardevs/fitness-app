@@ -1,4 +1,4 @@
-import { getWeekRange } from './volume.js';
+import { getTodayDateIST, getWeekRange } from './date.js';
 import type { WeightTrendPoint } from './weightMath.js';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -33,6 +33,10 @@ export interface WeeklyRow {
   qualityFlag: boolean;
   /** Number of days in this week that have at least one entry. */
   daysLogged: number;
+  /** Number of days in this week with calorie data logged. */
+  calorieDaysLogged?: number;
+  /** True when the week includes today (IST) and is still in progress. */
+  isPartialWeek?: boolean;
 }
 
 /** A WeightTrendPoint extended with lean-bulk corridor bounds. */
@@ -55,6 +59,8 @@ export interface ProjectionPoint {
   /** 1-based offset: 1 = next week, 2 = two weeks from now, etc. */
   weekOffset: number;
   projectedKg: number;
+  lowKg: number;
+  highKg: number;
 }
 
 /** Result of the adaptive maintenance-calorie estimate. */
@@ -92,7 +98,10 @@ function avg(values: number[]): number | null {
  * Fields are averaged only over days that actually have a value, so a day
  * without calories does not drag the calorie average down.
  */
-export function computeWeeklyRows(entries: DailyLogEntry[]): WeeklyRow[] {
+export function computeWeeklyRows(
+  entries: DailyLogEntry[],
+  todayStr: string = getTodayDateIST(),
+): WeeklyRow[] {
   if (entries.length === 0) return [];
 
   // Group entries by week (key = weekStart date string)
@@ -141,6 +150,8 @@ export function computeWeeklyRows(entries: DailyLogEntry[]): WeeklyRow[] {
 
     const qualityFlag = weights.length < 3;
     const daysLogged = weekEntries.length;
+    const calorieDaysLogged = cals.length;
+    const isPartialWeek = weekStart <= todayStr && todayStr <= weekEnd;
 
     return {
       weekStart,
@@ -152,6 +163,8 @@ export function computeWeeklyRows(entries: DailyLogEntry[]): WeeklyRow[] {
       sleepAvg: avg(sleeps),
       qualityFlag,
       daysLogged,
+      calorieDaysLogged,
+      isPartialWeek,
     };
   });
 }
@@ -236,19 +249,26 @@ export function computeProjection(
 ): ProjectionPoint[] | null {
   if (lastMA === null) return null;
 
-  // Filter to weeks with an actual rate value
+  // Filter to weeks with an actual rate value (need at least 3 weeks of data)
   const validRates = rateHistory.map((r) => r.rate).filter((r): r is number => r !== null);
 
-  if (validRates.length < 2) return null;
+  if (validRates.length < 3) return null;
 
   // Use up to the last 4 rates
   const recentRates = validRates.slice(-4);
   const avgRate = recentRates.reduce((a, b) => a + b, 0) / recentRates.length;
+  const minRate = Math.min(...recentRates);
+  const maxRate = Math.max(...recentRates);
 
-  return Array.from({ length: weeks }, (_, i) => ({
-    weekOffset: i + 1,
-    projectedKg: Math.round((lastMA + avgRate * (i + 1)) * 100) / 100,
-  }));
+  return Array.from({ length: weeks }, (_, i) => {
+    const n = i + 1;
+    return {
+      weekOffset: n,
+      projectedKg: Math.round((lastMA + avgRate * n) * 100) / 100,
+      lowKg: Math.round((lastMA + minRate * n) * 100) / 100,
+      highKg: Math.round((lastMA + maxRate * n) * 100) / 100,
+    };
+  });
 }
 
 // ─── computeAdaptiveMaintenance ──────────────────────────────────────────────
@@ -271,9 +291,9 @@ export function computeProjection(
  * Returns null when fewer than 3 qualifying weeks exist.
  */
 export function computeAdaptiveMaintenance(rows: WeeklyRow[]): MaintenanceEstimate | null {
-  // Filter to weeks with enough data quality
+  // Filter to weeks with enough data quality (calories logged on >= 70% of days, i.e. >= 5/7)
   const qualifying = rows.filter(
-    (r) => r.calAvg !== null && r.weightAvg !== null && r.daysLogged >= 4,
+    (r) => r.calAvg !== null && r.weightAvg !== null && (r.calorieDaysLogged ?? r.daysLogged) >= 5,
   );
 
   if (qualifying.length < 3) return null;
