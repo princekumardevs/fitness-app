@@ -523,6 +523,7 @@ function MainApp() {
         action: 'upsert',
         clientId,
         updatedAt,
+        isNew: true,
         payload: {
           sessionId: activeSessionId,
           exercise: exerciseSlug,
@@ -814,6 +815,7 @@ function MainApp() {
         action: 'upsert',
         clientId,
         updatedAt,
+        isNew: true,
         payload: {
           date: data.date,
           planDayKey: data.planDayKey,
@@ -948,6 +950,7 @@ function MainApp() {
         action: 'upsert',
         clientId,
         updatedAt,
+        isNew: true,
         payload: {
           sessionId,
           exercise: exerciseSlug,
@@ -1140,7 +1143,7 @@ function MainApp() {
         action: 'upsert',
         clientId: sessionId,
         updatedAt,
-        payload: { restored: true },
+        payload: { deletedAt: null },
       });
       if (typeof navigator !== 'undefined' && navigator.onLine) {
         return api.restoreSession(sessionId);
