@@ -1,170 +1,151 @@
+/**
+ * Gemini Service (now LLM Service) unit tests.
+ * Tests the parseWorkoutTextWithGemini function which now uses LlmService.
+ */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { parseWorkoutTextWithGemini } from '../services/gemini.js';
 
-const generateContentMock = vi.fn();
+// Mock the LLM service layer — no SDK or network calls
+const jsonOutputMock = vi.fn();
 
-vi.mock('@google/genai', () => {
-  return {
-    GoogleGenAI: class {
-      models = {
-        generateContent: generateContentMock,
-      };
-    },
-  };
-});
+vi.mock('../services/llm/index.js', () => ({
+  getLlmService: () => ({ jsonOutput: jsonOutputMock }),
+  resetLlmService: vi.fn(),
+  setLlmService: vi.fn(),
+}));
 
-describe('Gemini Service unit tests', () => {
+// Also mock llmUsage to avoid Mongoose in unit tests
+vi.mock('../services/llmUsage.js', () => ({
+  recordLlmUsage: vi.fn().mockResolvedValue(undefined),
+  getTodayUsage: vi.fn().mockResolvedValue({ warning: null }),
+  LlmUsage: {},
+}));
+
+describe('LLM Service — parseWorkoutTextWithGemini', () => {
+  const catalog = [
+    { slug: 'incline-db-press', name: 'Incline DB Press' },
+    { slug: 'pull-up', name: 'Pull-up' },
+  ];
+
   beforeEach(() => {
     vi.clearAllMocks();
-    delete process.env['GEMINI_MODEL'];
+    // Set at least one provider key so the function doesn't short-circuit
+    process.env['GROQ_API_KEY'] = 'test-groq-key';
+    delete process.env['GEMINI_API_KEY'];
   });
 
-  describe('parseWorkoutTextWithGemini', () => {
-    const catalog = [
-      { slug: 'incline-db-press', name: 'Incline DB Press' },
-      { slug: 'pull-up', name: 'Pull-up' },
-    ];
-
-    it('uses GEMINI_MODEL env var or defaults to gemini-2.5-flash', async () => {
-      generateContentMock.mockResolvedValueOnce({
-        text: JSON.stringify({
-          matchedExercise: { slug: 'incline-db-press', name: 'Incline DB Press' },
-          sets: [{ reps: 10, load: 15 }],
-        }),
-      });
-
-      await parseWorkoutTextWithGemini('incline 15kg 10 reps', catalog, 'fake-key');
-      expect(generateContentMock).toHaveBeenCalledWith(
-        expect.objectContaining({ model: 'gemini-2.5-flash' }),
-      );
-
-      // Custom model
-      process.env['GEMINI_MODEL'] = 'gemini-custom-model';
-      generateContentMock.mockResolvedValueOnce({
-        text: JSON.stringify({
-          matchedExercise: { slug: 'incline-db-press', name: 'Incline DB Press' },
-          sets: [{ reps: 10, load: 15 }],
-        }),
-      });
-
-      await parseWorkoutTextWithGemini('incline 15kg 10 reps', catalog, 'fake-key');
-      expect(generateContentMock).toHaveBeenCalledWith(
-        expect.objectContaining({ model: 'gemini-custom-model' }),
-      );
-    });
-
-    it('returns structured sets on valid strict JSON response with zod validation', async () => {
-      generateContentMock.mockResolvedValueOnce({
-        text: JSON.stringify({
-          matchedExercise: {
-            slug: 'incline-db-press',
-            name: 'Incline DB Press',
+  it('returns structured sets on valid JSON response', async () => {
+    jsonOutputMock.mockResolvedValueOnce(
+      JSON.stringify({
+        matchedExercise: { slug: 'incline-db-press', name: 'Incline DB Press' },
+        sets: [
+          {
+            exerciseSlug: 'incline-db-press',
+            load: 15,
+            loadUnit: 'perHand',
+            reps: 15,
+            rir: 1,
+            isWarmup: false,
           },
-          sets: [
-            {
-              exerciseSlug: 'incline-db-press',
-              load: 15,
-              loadUnit: 'perHand',
-              reps: 15,
-              rir: 1,
-              isWarmup: false,
-            },
-            {
-              exerciseSlug: 'incline-db-press',
-              load: 15,
-              loadUnit: 'perHand',
-              reps: 12,
-              rir: 2,
-              isWarmup: false,
-            },
-          ],
+          {
+            exerciseSlug: 'incline-db-press',
+            load: 15,
+            loadUnit: 'perHand',
+            reps: 12,
+            rir: 2,
+            isWarmup: false,
+          },
+        ],
+        warnings: [],
+      }),
+    );
+
+    const result = await parseWorkoutTextWithGemini('incline 15kg 15, 12 reps', catalog);
+
+    expect(result.raw).toBe('incline 15kg 15, 12 reps');
+    expect(result.matchedExercise?.slug).toBe('incline-db-press');
+    expect(result.sets).toHaveLength(2);
+    expect(result.sets[0]?.load).toBe(15);
+    expect(result.sets[0]?.reps).toBe(15);
+    expect(result.sets[1]?.reps).toBe(12);
+    expect(result.warnings).toHaveLength(0);
+  });
+
+  it('handles empty or whitespace-only input without calling the LLM', async () => {
+    const result = await parseWorkoutTextWithGemini('   ', catalog);
+
+    expect(result.sets).toHaveLength(0);
+    expect(result.warnings).toContain('Input text is empty');
+    expect(jsonOutputMock).not.toHaveBeenCalled();
+  });
+
+  it('handles missing API key gracefully without crashing', async () => {
+    delete process.env['GROQ_API_KEY'];
+    delete process.env['GEMINI_API_KEY'];
+
+    const result = await parseWorkoutTextWithGemini('incline 15kg', catalog);
+
+    expect(result.sets).toHaveLength(0);
+    expect(result.warnings).toContain('AI parser is not configured on server (no API key set)');
+    expect(jsonOutputMock).not.toHaveBeenCalled();
+  });
+
+  it('handles bad JSON from provider gracefully with clear warning', async () => {
+    jsonOutputMock.mockResolvedValueOnce('This is not valid JSON at all: { raw');
+
+    const result = await parseWorkoutTextWithGemini('incline 15kg', catalog);
+
+    expect(result.sets).toHaveLength(0);
+    expect(result.warnings).toContain('Failed to parse AI response as JSON');
+  });
+
+  it('handles schema validation failure gracefully with clear warning', async () => {
+    jsonOutputMock.mockResolvedValueOnce(
+      JSON.stringify({ matchedExercise: 'not-an-object', sets: 'not-an-array' }),
+    );
+
+    const result = await parseWorkoutTextWithGemini('incline 15kg', catalog);
+
+    expect(result.sets).toHaveLength(0);
+    expect(result.warnings?.[0]).toContain('AI response failed validation');
+  });
+
+  it('flags unknown exercise not found in catalog', async () => {
+    jsonOutputMock.mockResolvedValueOnce(
+      JSON.stringify({
+        matchedExercise: { slug: 'unicycle-squat', name: 'Unicycle Squat' },
+        sets: [{ reps: 10 }],
+      }),
+    );
+
+    const result = await parseWorkoutTextWithGemini('unicycle squat 10 reps', catalog);
+
+    expect(result.warnings).toContain('Exercise "Unicycle Squat" not found in catalog');
+  });
+
+  it('handles LLM service throw without crashing', async () => {
+    jsonOutputMock.mockRejectedValueOnce(new Error('AI usage limit reached'));
+
+    const result = await parseWorkoutTextWithGemini('incline 15kg', catalog);
+
+    expect(result.sets).toHaveLength(0);
+    expect(result.warnings).toContain('AI usage limit reached');
+  });
+
+  it('handles markdown-wrapped JSON by stripping fences', async () => {
+    jsonOutputMock.mockResolvedValueOnce(
+      '```json\n' +
+        JSON.stringify({
+          matchedExercise: { slug: 'pull-up', name: 'Pull-up' },
+          sets: [{ reps: 8 }],
           warnings: [],
-        }),
-      });
+        }) +
+        '\n```',
+    );
 
-      const result = await parseWorkoutTextWithGemini(
-        'incline 15kg 15, 12 reps',
-        catalog,
-        'fake-key',
-      );
+    const result = await parseWorkoutTextWithGemini('pullups 8 reps', catalog);
 
-      expect(result.raw).toBe('incline 15kg 15, 12 reps');
-      expect(result.matchedExercise?.slug).toBe('incline-db-press');
-      expect(result.sets).toHaveLength(2);
-      expect(result.sets[0]?.load).toBe(15);
-      expect(result.sets[0]?.reps).toBe(15);
-      expect(result.sets[1]?.reps).toBe(12);
-      expect(result.warnings).toHaveLength(0);
-    });
-
-    it('handles empty or whitespace-only input without calling Gemini', async () => {
-      const result = await parseWorkoutTextWithGemini('   ', catalog, 'fake-key');
-
-      expect(result.sets).toHaveLength(0);
-      expect(result.warnings).toContain('Input text is empty');
-      expect(generateContentMock).not.toHaveBeenCalled();
-    });
-
-    it('handles missing API key gracefully without crashing', async () => {
-      const result = await parseWorkoutTextWithGemini('incline 15kg', catalog, '');
-
-      expect(result.sets).toHaveLength(0);
-      expect(result.warnings).toContain('GEMINI_API_KEY is not configured on server');
-      expect(generateContentMock).not.toHaveBeenCalled();
-    });
-
-    it('handles bad JSON from Gemini gracefully with clear warning', async () => {
-      generateContentMock.mockResolvedValueOnce({
-        text: 'This is not valid JSON at all: { raw',
-      });
-
-      const result = await parseWorkoutTextWithGemini('incline 15kg', catalog, 'fake-key');
-
-      expect(result.sets).toHaveLength(0);
-      expect(result.warnings).toContain('Failed to parse Gemini response as JSON');
-    });
-
-    it('handles schema validation failure gracefully with clear warning', async () => {
-      generateContentMock.mockResolvedValueOnce({
-        text: JSON.stringify({
-          matchedExercise: 'not-an-object',
-          sets: 'not-an-array',
-        }),
-      });
-
-      const result = await parseWorkoutTextWithGemini('incline 15kg', catalog, 'fake-key');
-
-      expect(result.sets).toHaveLength(0);
-      expect(result.warnings?.[0]).toContain('Gemini response failed validation');
-    });
-
-    it('flags unknown exercise not found in catalog', async () => {
-      generateContentMock.mockResolvedValueOnce({
-        text: JSON.stringify({
-          matchedExercise: {
-            slug: 'unicycle-squat',
-            name: 'Unicycle Squat',
-          },
-          sets: [{ reps: 10 }],
-        }),
-      });
-
-      const result = await parseWorkoutTextWithGemini(
-        'unicycle squat 10 reps',
-        catalog,
-        'fake-key',
-      );
-
-      expect(result.warnings).toContain('Exercise "Unicycle Squat" not found in catalog');
-    });
-
-    it('handles Gemini API throw without crashing', async () => {
-      generateContentMock.mockRejectedValueOnce(new Error('Quota exceeded'));
-
-      const result = await parseWorkoutTextWithGemini('incline 15kg', catalog, 'fake-key');
-
-      expect(result.sets).toHaveLength(0);
-      expect(result.warnings).toContain('Quota exceeded');
-    });
+    expect(result.matchedExercise?.slug).toBe('pull-up');
+    expect(result.sets).toHaveLength(1);
   });
 });

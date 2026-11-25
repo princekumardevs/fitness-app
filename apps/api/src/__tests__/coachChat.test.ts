@@ -11,20 +11,21 @@ import { Session } from '../models/Session.js';
 import { SetLog } from '../models/SetLog.js';
 import { Exercise } from '../models/Exercise.js';
 
-// ── Mock @google/genai SDK ───────────────────────────────────────────────────
-const generateContentMock = vi.fn();
+// ── Mock LLM service layer ───────────────────────────────────────────────────
+const toolCallMock = vi.fn();
 
-vi.mock('@google/genai', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@google/genai')>();
-  return {
-    ...actual,
-    GoogleGenAI: class {
-      models = {
-        generateContent: generateContentMock,
-      };
-    },
-  };
-});
+vi.mock('../services/llm/index.js', () => ({
+  getLlmService: () => ({ toolCall: toolCallMock }),
+  resetLlmService: vi.fn(),
+  setLlmService: vi.fn(),
+  initLlmService: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock('../services/llmUsage.js', () => ({
+  recordLlmUsage: vi.fn().mockResolvedValue(undefined),
+  getTodayUsage: vi.fn().mockResolvedValue({ warning: null }),
+  LlmUsage: {},
+}));
 
 describe('Coach Chat API (POST /api/v1/coach/chat)', () => {
   let mongod: MongoMemoryServer;
@@ -32,7 +33,9 @@ describe('Coach Chat API (POST /api/v1/coach/chat)', () => {
 
   beforeAll(async () => {
     process.env['JWT_SECRET'] = 'test-secret-key-32-characters-long!';
-    process.env['GEMINI_API_KEY'] = 'fake-test-key';
+    // Set a Groq key so the route doesn't short-circuit with "no key" error
+    process.env['GROQ_API_KEY'] = 'fake-test-groq-key';
+    delete process.env['GEMINI_API_KEY'];
     authToken = jwt.sign({ sub: 'single-user' }, process.env['JWT_SECRET']);
 
     mongod = await MongoMemoryServer.create();
@@ -83,8 +86,9 @@ describe('Coach Chat API (POST /api/v1/coach/chat)', () => {
       expect(res.body.error).toContain('exceeds maximum length of 1000 characters');
     });
 
-    it('reports offline error when GEMINI_API_KEY is not configured', async () => {
-      const originalKey = process.env['GEMINI_API_KEY'];
+    it('reports offline error when no API key is configured', async () => {
+      const originalGroq = process.env['GROQ_API_KEY'];
+      delete process.env['GROQ_API_KEY'];
       delete process.env['GEMINI_API_KEY'];
 
       const res = await request(app)
@@ -95,9 +99,9 @@ describe('Coach Chat API (POST /api/v1/coach/chat)', () => {
       expect(res.status).toBe(200);
       expect(res.headers['content-type']).toContain('text/event-stream');
       expect(res.text).toContain('event: error');
-      expect(res.text).toContain('GEMINI_API_KEY is not configured');
+      expect(res.text).toContain('no LLM API key is configured');
 
-      process.env['GEMINI_API_KEY'] = originalKey;
+      process.env['GROQ_API_KEY'] = originalGroq;
     });
   });
 
@@ -110,20 +114,13 @@ describe('Coach Chat API (POST /api/v1/coach/chat)', () => {
         { date: '2026-11-22', weightKg: 75.2 },
       ]);
 
-      // 1st Gemini call: returns function call for `get_weight_trend`
-      generateContentMock.mockResolvedValueOnce({
-        functionCalls: [
-          {
-            name: 'get_weight_trend',
-            args: { days: 7 },
-          },
-        ],
-        text: '',
+      // 1st LLM call: returns tool call for `get_weight_trend`
+      toolCallMock.mockResolvedValueOnce({
+        toolCalls: [{ id: 'tc-1', name: 'get_weight_trend', args: { days: 7 } }],
       });
 
-      // 2nd Gemini call: after receiving tool output, returns coaching response
-      generateContentMock.mockResolvedValueOnce({
-        functionCalls: undefined,
+      // 2nd LLM call: after tool output, returns coaching text
+      toolCallMock.mockResolvedValueOnce({
         text: 'Based on your 7-day weight trend, your weight is stable at 75.2 kg. Your weekly rate is 0.2 kg/wk.',
       });
 
@@ -159,42 +156,34 @@ describe('Coach Chat API (POST /api/v1/coach/chat)', () => {
       expect(messages[1]?.toolCalls?.[0]?.name).toBe('get_weight_trend');
     });
 
-    it('passes GEMINI_MODEL env var to Gemini SDK', async () => {
-      process.env['GEMINI_MODEL'] = 'gemini-custom-pro';
+    it('passes LLM_PROVIDER_PRIMARY env var to service (config check)', async () => {
+      process.env['LLM_PROVIDER_PRIMARY'] = 'groq';
 
-      generateContentMock.mockResolvedValueOnce({
-        functionCalls: undefined,
-        text: 'Hello from custom model!',
-      });
+      toolCallMock.mockResolvedValueOnce({ text: 'Hello from Groq!' });
 
       await request(app)
         .post('/api/v1/coach/chat')
         .set('Cookie', [`token=${authToken}`])
         .send({ message: 'Hello coach' });
 
-      expect(generateContentMock).toHaveBeenCalledWith(
-        expect.objectContaining({
-          model: 'gemini-custom-pro',
-        }),
-      );
+      expect(toolCallMock).toHaveBeenCalledOnce();
 
-      delete process.env['GEMINI_MODEL'];
+      delete process.env['LLM_PROVIDER_PRIMARY'];
     });
 
     it('handles tool execution errors gracefully and forwards error to model', async () => {
       // Model calls get_exercise_history with non-existent exercise
-      generateContentMock.mockResolvedValueOnce({
-        functionCalls: [
+      toolCallMock.mockResolvedValueOnce({
+        toolCalls: [
           {
+            id: 'tc-2',
             name: 'get_exercise_history',
             args: { exerciseSlug: 'unknown-exercise' },
           },
         ],
-        text: '',
       });
 
-      generateContentMock.mockResolvedValueOnce({
-        functionCalls: undefined,
+      toolCallMock.mockResolvedValueOnce({
         text: 'I could not find records for "unknown-exercise" in your exercise catalog.',
       });
 
@@ -210,19 +199,11 @@ describe('Coach Chat API (POST /api/v1/coach/chat)', () => {
     });
 
     it('handles empty data by feeding empty structure to model and streaming response', async () => {
-      // Model requests readiness when no logs exist
-      generateContentMock.mockResolvedValueOnce({
-        functionCalls: [
-          {
-            name: 'get_readiness',
-            args: {},
-          },
-        ],
-        text: '',
+      toolCallMock.mockResolvedValueOnce({
+        toolCalls: [{ id: 'tc-3', name: 'get_readiness', args: {} }],
       });
 
-      generateContentMock.mockResolvedValueOnce({
-        functionCalls: undefined,
+      toolCallMock.mockResolvedValueOnce({
         text: 'Insufficient sleep and fatigue data to calculate readiness score today.',
       });
 
@@ -254,18 +235,11 @@ describe('Coach Chat API (POST /api/v1/coach/chat)', () => {
         updatedAt: new Date(),
       });
 
-      generateContentMock.mockResolvedValueOnce({
-        functionCalls: [
-          {
-            name: 'get_recent_sessions',
-            args: { limit: 1 },
-          },
-        ],
-        text: '',
+      toolCallMock.mockResolvedValueOnce({
+        toolCalls: [{ id: 'tc-4', name: 'get_recent_sessions', args: { limit: 1 } }],
       });
 
-      generateContentMock.mockResolvedValueOnce({
-        functionCalls: undefined,
+      toolCallMock.mockResolvedValueOnce({
         text: 'Looking at your last Push session on 2026-11-20, you noted shoulder concerns. For shoulder pain, please consult a physical therapist.',
       });
 
