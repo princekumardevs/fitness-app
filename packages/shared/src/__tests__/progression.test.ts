@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import fc from 'fast-check';
 import { suggestNext, type ProgressionInput } from '../progression.js';
 
 describe('Progression Engine (suggestNext)', () => {
@@ -112,7 +113,7 @@ describe('Progression Engine (suggestNext)', () => {
     expect(result.suggestedRepsMin).toBe(8);
   });
 
-  it('does not advance load if RIR was 3+ (not a hard set)', () => {
+  it('advances load when top of rep range is reached at RIR 3+ (too light)', () => {
     const input: ProgressionInput = {
       exercise: baseDumbbellExercise,
       targetSets: 2,
@@ -120,13 +121,130 @@ describe('Progression Engine (suggestNext)', () => {
       targetRepMax: 15,
       lastSessionSets: [
         { load: 10, reps: 15, rir: 1, isWarmup: false },
-        { load: 10, reps: 15, rir: 3, isWarmup: false }, // RIR 3 is not <= 2
+        { load: 10, reps: 15, rir: 3, isWarmup: false },
       ],
     };
 
     const result = suggestNext(input);
+    expect(result.action).toBe('increase_load');
+    expect(result.suggestedLoad).toBe(12.5);
+    expect(result.suggestedRepsMin).toBe(12);
+    expect(result.reason).toMatch(/RIR 3\+|too light|top of rep range/i);
+  });
+
+  it('follows the dumbbell load ladder including the 5.6kg pair (5 -> 5.6 -> 7.5)', () => {
+    const at5 = suggestNext({
+      exercise: baseDumbbellExercise,
+      targetSets: 2,
+      targetRepMin: 12,
+      targetRepMax: 15,
+      lastSessionSets: [
+        { load: 5, reps: 15, rir: 1, isWarmup: false },
+        { load: 5, reps: 15, rir: 2, isWarmup: false },
+      ],
+    });
+    expect(at5.action).toBe('increase_load');
+    expect(at5.suggestedLoad).toBe(5.6);
+
+    const at56 = suggestNext({
+      exercise: baseDumbbellExercise,
+      targetSets: 2,
+      targetRepMin: 12,
+      targetRepMax: 15,
+      lastSessionSets: [
+        { load: 5.6, reps: 15, rir: 1, isWarmup: false },
+        { load: 5.6, reps: 15, rir: 2, isWarmup: false },
+      ],
+    });
+    expect(at56.action).toBe('increase_load');
+    expect(at56.suggestedLoad).toBe(7.5);
+  });
+
+  it('steps weighted pull-up by 2.5kg without applying the 15kg dumbbell cap', () => {
+    const weightedPullUp = {
+      slug: 'weighted-pull-up',
+      name: 'Weighted Pull-Up',
+      type: 'load' as const,
+      increment: 2.5,
+    };
+
+    const result = suggestNext({
+      exercise: weightedPullUp,
+      targetSets: 4,
+      targetRepMin: 4,
+      targetRepMax: 6,
+      lastSessionSets: [
+        { load: 15, reps: 6, rir: 1, isWarmup: false },
+        { load: 15, reps: 6, rir: 2, isWarmup: false },
+        { load: 15, reps: 6, rir: 1, isWarmup: false },
+        { load: 15, reps: 6, rir: 2, isWarmup: false },
+      ],
+    });
+
+    expect(result.action).toBe('increase_load');
+    expect(result.suggestedLoad).toBe(17.5);
+  });
+
+  it('never suggests load increase when completed working sets < targetSets', () => {
+    const result = suggestNext({
+      exercise: baseDumbbellExercise,
+      targetSets: 4,
+      targetRepMin: 12,
+      targetRepMax: 20,
+      lastSessionSets: [
+        { load: 10, reps: 20, rir: 1, isWarmup: false },
+        { load: 10, reps: 20, rir: 1, isWarmup: false },
+      ],
+    });
+
     expect(result.action).toBe('beat_reps');
     expect(result.suggestedLoad).toBe(10);
+    expect(result.reason).toMatch(/incomplete|2\/4/i);
+  });
+
+  it('ignores soft-deleted and skipped sets', () => {
+    const result = suggestNext({
+      exercise: baseDumbbellExercise,
+      targetSets: 2,
+      targetRepMin: 12,
+      targetRepMax: 15,
+      lastSessionSets: [
+        { load: 10, reps: 15, rir: 1, isWarmup: false, deletedAt: '2026-11-01T00:00:00Z' },
+        { load: 10, reps: 15, rir: 1, isWarmup: false, status: 'skipped' as const },
+      ],
+    });
+
+    expect(result.action).toBe('initial');
+  });
+
+  it('always returns a non-empty reason and valid rep bounds (fast-check)', () => {
+    const setArb = fc.record({
+      load: fc.option(fc.float({ min: 0, max: 100, noNaN: true }), { nil: undefined }),
+      reps: fc.option(fc.integer({ min: 0, max: 30 }), { nil: undefined }),
+      rir: fc.option(fc.integer({ min: 0, max: 5 }), { nil: undefined }),
+      isWarmup: fc.boolean(),
+      status: fc.constantFrom('done' as const, 'skipped' as const),
+    });
+
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 1, max: 6 }),
+        fc.integer({ min: 4, max: 12 }),
+        fc.integer({ min: 12, max: 25 }),
+        fc.array(setArb, { maxLength: 8 }),
+        (targetSets, repMin, repMax, lastSessionSets) => {
+          const res = suggestNext({
+            exercise: baseDumbbellExercise,
+            targetSets,
+            targetRepMin: repMin,
+            targetRepMax: repMax,
+            lastSessionSets,
+          });
+          expect(res.reason.length).toBeGreaterThan(0);
+          expect(res.suggestedRepsMin).toBeLessThanOrEqual(res.suggestedRepsMax);
+        },
+      ),
+    );
   });
 
   it('handles bodyweight exercise progression (Pull-ups) by advancing reps or added load', () => {

@@ -1,4 +1,7 @@
-import type { SetStatus } from './types.js';
+import { isValidWorkingSet, type SetStatus } from './types.js';
+
+export const DUMBBELL_LOAD_LADDER = [2.5, 5, 5.6, 7.5, 10, 12.5, 15] as const;
+const TOTAL_LOAD_SLUGS = new Set(['weighted-pull-up', 'db-hip-thrust', 'weighted-crunch']);
 
 export interface ProgressionInput {
   exercise: {
@@ -16,6 +19,7 @@ export interface ProgressionInput {
     rir?: number;
     isWarmup?: boolean;
     status?: SetStatus;
+    deletedAt?: string | Date | null;
   }>;
   sessionHadSkips?: boolean;
 }
@@ -28,29 +32,23 @@ export interface ProgressionSuggestion {
   reason: string;
 }
 
+function getNextDumbbellLoad(currentLoad: number, fallbackIncrement: number): number {
+  for (const rung of DUMBBELL_LOAD_LADDER) {
+    if (rung > currentLoad + 0.001) {
+      return rung;
+    }
+  }
+  return Math.round((currentLoad + fallbackIncrement) * 100) / 100;
+}
+
 export function suggestNext(input: ProgressionInput): ProgressionSuggestion {
   const { exercise, targetSets, targetRepMin, targetRepMax, lastSessionSets = [] } = input;
 
   const hasSkippedSets = lastSessionSets.some((s) => s.status === 'skipped');
-  const sessionHadSkips = input.sessionHadSkips || hasSkippedSets;
+  const sessionHadSkips = Boolean(input.sessionHadSkips) || hasSkippedSets;
 
-  // Filter for valid working sets (exclude warm-ups and skipped sets)
-  const workingSets = lastSessionSets.filter(
-    (s) => !s.isWarmup && s.status !== 'skipped' && (s.reps ?? 0) > 0,
-  );
-
-  // If session had skips, ignore skipped work and do not suggest a progression change
-  if (sessionHadSkips && workingSets.length > 0) {
-    const currentLoad = workingSets[0]?.load;
-    const loadText = currentLoad !== undefined ? `${currentLoad}kg` : 'current load';
-    return {
-      suggestedLoad: currentLoad,
-      suggestedRepsMin: targetRepMin,
-      suggestedRepsMax: targetRepMax,
-      action: 'beat_reps',
-      reason: `Prior session had skipped work — no progression suggested based on incomplete data. Repeat ${loadText} for ${targetRepMin}–${targetRepMax} reps.`,
-    };
-  }
+  // Filter for valid working sets (exclude warm-ups, skipped, planned, soft-deleted, reps < 1)
+  const workingSets = lastSessionSets.filter((s) => isValidWorkingSet(s));
 
   // 1. Initial baseline when no prior working sets exist
   if (workingSets.length === 0) {
@@ -63,49 +61,82 @@ export function suggestNext(input: ProgressionInput): ProgressionSuggestion {
     };
   }
 
-  // 2. Check if every target working set reached the top of the rep range at RIR <= 2
+  // Never base a load-increase suggestion on a session with skipped work or fewer completed sets than planned
+  if (sessionHadSkips || workingSets.length < targetSets) {
+    const currentLoad = workingSets[0]?.load;
+    const loadText = currentLoad !== undefined ? `${currentLoad}kg` : 'current load';
+    const detail = sessionHadSkips
+      ? 'Prior session had skipped work'
+      : `Incomplete prior session (${workingSets.length}/${targetSets} sets)`;
+    return {
+      suggestedLoad: currentLoad,
+      suggestedRepsMin: targetRepMin,
+      suggestedRepsMax: targetRepMax,
+      action: 'beat_reps',
+      reason: `${detail} — no progression suggested based on incomplete data. Repeat ${loadText} for ${targetRepMin}–${targetRepMax} reps.`,
+    };
+  }
+
+  // 2. Check if every target working set reached the top of the rep range (RIR <= 2 or RIR 3+ too light)
+  const isMaxRepPlaceholder = targetRepMax >= 999;
   const allHitMax =
-    workingSets.length >= targetSets &&
+    !isMaxRepPlaceholder &&
     workingSets.every(
-      (s) => (s.reps ?? 0) >= targetRepMax && s.rir !== undefined && s.rir !== null && s.rir <= 2,
+      (s) => (s.reps ?? 0) >= targetRepMax && s.rir !== undefined && s.rir !== null,
     );
 
   if (allHitMax) {
+    const hadRir3Plus = workingSets.some((s) => (s.rir ?? 0) >= 3);
+    const effortNote = hadRir3Plus ? 'RIR 3+ (too light)' : 'RIR ≤ 2';
+
     if (exercise.type === 'load') {
       const currentLoad = workingSets[0]?.load ?? 0;
+      const isTotalLoad = TOTAL_LOAD_SLUGS.has(exercise.slug);
 
-      // Dumbbell cap at 15kg
-      if (currentLoad >= 15) {
+      // Dumbbell cap at 15kg (not applied to weighted pull-up / backpack total-load lifts)
+      if (!isTotalLoad && currentLoad >= 15) {
         return {
           suggestedLoad: currentLoad,
           suggestedRepsMin: targetRepMax,
           suggestedRepsMax: targetRepMax,
           action: 'non_load_progression',
-          reason: `Hit top of rep range (${targetRepMax} reps) at 15kg cap. Progress with a 2-second pause at stretch, slower eccentrics, or backpack loading.`,
+          reason: `Hit top of rep range (${targetRepMax} reps) at 15kg cap. Progress with a 2-second pause at stretch, slower eccentrics, one-arm variation, or backpack loading.`,
         };
       }
 
       const increment = exercise.increment || 2.5;
-      const nextLoad = Math.round((currentLoad + increment) * 100) / 100;
+      const nextLoad = isTotalLoad
+        ? Math.round((currentLoad + increment) * 100) / 100
+        : getNextDumbbellLoad(currentLoad, increment);
 
       return {
         suggestedLoad: nextLoad,
         suggestedRepsMin: targetRepMin,
         suggestedRepsMax: targetRepMin,
         action: 'increase_load',
-        reason: `All sets hit top of rep range (${targetRepMax} reps) at RIR ≤ 2. Increased load to ${nextLoad}kg and reset reps to ${targetRepMin}.`,
+        reason: `All sets hit top of rep range (${targetRepMax} reps) at ${effortNote}. Increased load to ${nextLoad}kg and reset reps to ${targetRepMin}.`,
       };
     }
 
     if (exercise.type === 'bodyweight') {
+      const currentLoad = workingSets[0]?.load;
+      if (exercise.increment > 0 || (currentLoad !== undefined && currentLoad > 0)) {
+        const nextLoad = Math.round(((currentLoad ?? 0) + (exercise.increment || 2.5)) * 100) / 100;
+        return {
+          suggestedLoad: nextLoad,
+          suggestedRepsMin: targetRepMin,
+          suggestedRepsMax: targetRepMin,
+          action: 'increase_load',
+          reason: `All sets hit top of rep range (${targetRepMax} reps) at ${effortNote}. Progress with added load (${nextLoad}kg via backpack / belt) and reset reps to ${targetRepMin}.`,
+        };
+      }
+
       return {
-        suggestedLoad: workingSets[0]?.load
-          ? workingSets[0].load + (exercise.increment || 2.5)
-          : undefined,
-        suggestedRepsMin: targetRepMin,
-        suggestedRepsMax: targetRepMax,
-        action: 'increase_load',
-        reason: `All sets hit top of rep range (${targetRepMax} reps). Progress with added load (backpack / belt) or extra reps.`,
+        suggestedLoad: currentLoad,
+        suggestedRepsMin: targetRepMax + 1,
+        suggestedRepsMax: targetRepMax + 2,
+        action: 'add_reps',
+        reason: `All sets hit top of rep range (${targetRepMax} reps) at ${effortNote}. Progress by adding reps (${targetRepMax + 1}–${targetRepMax + 2}).`,
       };
     }
 
