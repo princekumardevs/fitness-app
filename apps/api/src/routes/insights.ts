@@ -18,6 +18,7 @@ import {
   computeWeeklyReviewMetrics,
   generateWeeklyReviewSummary,
   getWeekRange,
+  getTodayDateIST,
   calculateAdherence,
   type DailyWeightEntry,
   type DeloadSession,
@@ -36,6 +37,7 @@ import { Exercise } from '../models/Exercise.js';
 import { PlanDay } from '../models/PlanDay.js';
 import { Session } from '../models/Session.js';
 import { SetLog } from '../models/SetLog.js';
+import { Settings } from '../models/Settings.js';
 
 export const insightsRouter = Router();
 
@@ -106,7 +108,11 @@ insightsRouter.get('/insights/progression', requireAuth, async (req, res) => {
     }
 
     // Lookup last session sets for this exercise
-    const lastSet = await SetLog.findOne({ exercise: exerciseSlug }).sort({ _id: -1 });
+    // Sort by date desc so we always pick the most recent calendar date, not insertion order
+    const lastSet = await SetLog.findOne({
+      exercise: exerciseSlug,
+      deletedAt: { $exists: false },
+    }).sort({ _id: -1 }); // initial candidate — may belong to a deleted session
     let lastSessionSets: Array<{
       load?: number;
       reps?: number;
@@ -117,20 +123,33 @@ insightsRouter.get('/insights/progression', requireAuth, async (req, res) => {
     let sessionHadSkips = false;
 
     if (lastSet) {
-      const sessionSets = await SetLog.find({
-        sessionId: lastSet.sessionId,
+      // Find all sessions that have sets for this exercise (non-deleted), sorted by date desc
+      const candidateSessionIds = await SetLog.distinct('sessionId', {
         exercise: exerciseSlug,
-      }).sort({ setIndex: 1 });
+        deletedAt: { $exists: false },
+      });
+      const latestSession = await Session.findOne({
+        _id: { $in: candidateSessionIds },
+        deletedAt: { $exists: false },
+      }).sort({ date: -1, startedAt: -1 });
 
-      lastSessionSets = sessionSets.map((s) => ({
-        load: s.load,
-        reps: s.reps,
-        rir: s.rir,
-        isWarmup: s.isWarmup,
-        status: s.status as SetStatus | undefined,
-      }));
+      if (latestSession) {
+        const sessionSets = await SetLog.find({
+          sessionId: latestSession._id,
+          exercise: exerciseSlug,
+          deletedAt: { $exists: false },
+        }).sort({ setIndex: 1 });
 
-      sessionHadSkips = sessionSets.some((s) => s.status === 'skipped');
+        lastSessionSets = sessionSets.map((s) => ({
+          load: s.load,
+          reps: s.reps,
+          rir: s.rir,
+          isWarmup: s.isWarmup,
+          status: s.status as SetStatus | undefined,
+        }));
+
+        sessionHadSkips = sessionSets.some((s) => s.status === 'skipped');
+      }
     }
 
     const suggestion = suggestNext({
@@ -159,15 +178,21 @@ insightsRouter.get('/insights/volume', requireAuth, async (req, res) => {
     const weekParam = typeof req.query['week'] === 'string' ? req.query['week'] : undefined;
     const { weekStart, weekEnd } = calculateWeeklyVolume([], {}, undefined, weekParam);
 
-    // Find all sessions in this Monday–Sunday week
+    // Find only active (completed or in_progress) sessions in this Monday–Sunday week
+    // Also include sessions with no status set (backward compatibility with existing data)
     const sessions = await Session.find({
       date: { $gte: weekStart, $lte: weekEnd },
+      deletedAt: { $exists: false },
+      status: { $nin: ['planned', 'skipped'] },
     });
 
     const sessionIds = sessions.map((s) => s._id);
 
-    // Find all sets for these sessions
-    const sets = sessionIds.length > 0 ? await SetLog.find({ sessionId: { $in: sessionIds } }) : [];
+    // Find all non-deleted sets for these sessions
+    const sets =
+      sessionIds.length > 0
+        ? await SetLog.find({ sessionId: { $in: sessionIds }, deletedAt: { $exists: false } })
+        : [];
 
     // Build exercise slug -> primaryMuscle mapping
     const exercises = await Exercise.find();
@@ -176,15 +201,21 @@ insightsRouter.get('/insights/volume', requireAuth, async (req, res) => {
       muscleMap[ex.slug] = ex.primaryMuscle;
     }
 
+    // Load user-defined target bands (falls back to defaults inside calculateWeeklyVolume)
+    const settings = await Settings.findOne();
+    const customBands = settings?.targets ?? undefined;
+
     const summary = calculateWeeklyVolume(
       sets.map((s) => ({
         exercise: s.exercise,
+        reps: s.reps,
         rir: s.rir,
         isWarmup: s.isWarmup,
         status: s.status as SetStatus | undefined,
+        deletedAt: s.deletedAt ? s.deletedAt.toISOString() : undefined,
       })),
       muscleMap,
-      undefined,
+      customBands,
       weekParam,
     );
 
@@ -288,8 +319,15 @@ insightsRouter.get('/insights/lifts', requireAuth, async (req, res) => {
     }
 
     // Find all sets for this exercise (support weighted sets as well as bodyweight load >= 0)
+    // Only include sets from non-deleted sessions
+    const activeSessions = await Session.find({
+      deletedAt: { $exists: false },
+    }).select('_id');
+    const activeSessionIds = activeSessions.map((s) => s._id);
+
     const sets = await SetLog.find({
       exercise: { $in: matchingSlugs },
+      sessionId: { $in: activeSessionIds },
       reps: { $gt: 0 },
     });
 
@@ -503,8 +541,7 @@ insightsRouter.get('/insights/effort-balance', requireAuth, async (req, res) => 
     }
 
     // Determine 4-week window ending on the reference week
-    const now = new Date();
-    const refDateStr = weekParam ?? now.toISOString().slice(0, 10);
+    const refDateStr = weekParam ?? getTodayDateIST();
     const { windowStart, windowEnd } = calculateEffortAndBalance({
       sets: [],
       exerciseMuscleMap: muscleMap,
@@ -548,7 +585,7 @@ insightsRouter.get('/insights/effort-balance', requireAuth, async (req, res) => 
 // GET /insights/readiness — calculates transparent readiness score with component breakdown
 insightsRouter.get('/insights/readiness', requireAuth, async (_req, res) => {
   try {
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = getTodayDateIST();
 
     // Latest daily logs (up to 7 days for rolling sleep average)
     const dailyLogs = await DailyLog.find().sort({ date: -1 }).limit(7);

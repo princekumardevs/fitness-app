@@ -7,6 +7,7 @@ import { connectDb, disconnectDb } from '../db.js';
 import { Exercise } from '../models/Exercise.js';
 import { Session } from '../models/Session.js';
 import { SetLog } from '../models/SetLog.js';
+import { Settings } from '../models/Settings.js';
 
 describe('Volume Insights API (GET /api/v1/insights/volume)', () => {
   let mongod: MongoMemoryServer;
@@ -72,6 +73,7 @@ describe('Volume Insights API (GET /api/v1/insights/volume)', () => {
     const sessionInWeek = await Session.create({
       date: '2026-11-04',
       planDayKey: 'D1',
+      status: 'in_progress',
       startedAt: new Date('2026-11-04T07:00:00Z'),
     });
 
@@ -180,5 +182,95 @@ describe('Volume Insights API (GET /api/v1/insights/volume)', () => {
 
     const sideDelts = res.body.muscles.find((m: { muscle: string }) => m.muscle === 'side delts');
     expect(sideDelts.hardSets).toBe(2);
+  });
+
+  it('excludes soft-deleted, planned, and skipped sessions/sets and respects Settings.targets', async () => {
+    const now = new Date();
+    // Planned session (should NOT count)
+    const plannedSession = await Session.create({
+      date: '2026-11-11',
+      planDayKey: 'D1',
+      status: 'planned',
+    });
+    await SetLog.create({
+      sessionId: plannedSession._id,
+      exercise: 'incline-db-press',
+      setIndex: 1,
+      load: 15,
+      reps: 12,
+      rir: 1,
+      isWarmup: false,
+      clientId: 'vol-planned-1',
+      updatedAt: now,
+    });
+
+    // Soft-deleted session (should NOT count)
+    const deletedSession = await Session.create({
+      date: '2026-11-11',
+      planDayKey: 'D1',
+      status: 'completed',
+      deletedAt: now,
+    });
+    await SetLog.create({
+      sessionId: deletedSession._id,
+      exercise: 'incline-db-press',
+      setIndex: 1,
+      load: 15,
+      reps: 12,
+      rir: 1,
+      isWarmup: false,
+      clientId: 'vol-del-sess-1',
+      updatedAt: now,
+    });
+
+    // Active in-progress session with 1 valid set and 1 soft-deleted set
+    const activeSession = await Session.create({
+      date: '2026-11-11',
+      planDayKey: 'D1',
+      status: 'in_progress',
+    });
+    await SetLog.create([
+      {
+        sessionId: activeSession._id,
+        exercise: 'incline-db-press',
+        setIndex: 1,
+        load: 15,
+        reps: 12,
+        rir: 1,
+        isWarmup: false,
+        clientId: 'vol-active-1',
+        updatedAt: now,
+      },
+      {
+        sessionId: activeSession._id,
+        exercise: 'incline-db-press',
+        setIndex: 2,
+        load: 15,
+        reps: 12,
+        rir: 1,
+        isWarmup: false,
+        deletedAt: now,
+        clientId: 'vol-active-del',
+        updatedAt: now,
+      },
+    ]);
+
+    await Settings.create({
+      targets: { chest: { min: 1, max: 5 } },
+      increments: {},
+      timezone: 'Asia/Kolkata',
+    });
+
+    const res = await request(app)
+      .get('/api/v1/insights/volume?week=2026-11-11')
+      .set('Cookie', `token=${authToken}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.totalHardSets).toBe(1);
+    const chest = res.body.muscles.find((m: { muscle: string }) => m.muscle === 'chest');
+    expect(chest.hardSets).toBe(1);
+    expect(chest.targetMin).toBe(1);
+    expect(chest.targetMax).toBe(5);
+    expect(chest.status).toBe('optimal');
   });
 });

@@ -4,6 +4,7 @@ import { Types } from 'mongoose';
 import {
   getWeekRange,
   getDayKeyFromDate,
+  getTodayDateIST,
   type PlanDayKey,
   type ISessionExerciseEntry,
 } from '@fitness-app/shared';
@@ -20,13 +21,6 @@ export const sessionsRouter = Router();
 
 function getParam(param: unknown): string {
   return typeof param === 'string' ? param : '';
-}
-
-/** Returns today's date as YYYY-MM-DD in IST (UTC+5:30). */
-function todayIST(): string {
-  const now = new Date();
-  const ist = new Date(now.getTime() + 5.5 * 60 * 60 * 1000);
-  return ist.toISOString().slice(0, 10);
 }
 
 const ALL_PLAN_KEYS: PlanDayKey[] = ['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7'];
@@ -292,7 +286,7 @@ sessionsRouter.post('/sessions', requireAuth, async (req, res) => {
     }
 
     // Date must not be in the future (> today IST)
-    const today = todayIST();
+    const today = getTodayDateIST();
     if (parsed.data.date > today) {
       res.status(400).json({ error: 'Session date cannot be in the future' });
       return;
@@ -629,7 +623,7 @@ sessionsRouter.post('/sessions/:id/duplicate', requireAuth, async (req, res) => 
     }
 
     const now = Date.now();
-    const today = todayIST();
+    const today = getTodayDateIST();
 
     const newSession = await Session.create({
       date: today,

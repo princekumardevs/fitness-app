@@ -13,6 +13,7 @@ import {
   evaluateStructuredDeload,
   calculateExerciseDetail,
   calculateAdherence,
+  getTodayDateIST,
   getWeekRange,
   type DailyWeightEntry,
   type DailyLogEntry,
@@ -234,6 +235,7 @@ export async function get_volume(args: { week?: string } = {}) {
   const sessions = await Session.find({
     date: { $gte: weekStart, $lte: weekEnd },
     deletedAt: { $exists: false },
+    status: { $in: ['completed', 'in_progress'] },
   });
 
   const sessionIds = sessions.map((s) => s._id);
@@ -251,9 +253,11 @@ export async function get_volume(args: { week?: string } = {}) {
   const summary = calculateWeeklyVolume(
     sets.map((s) => ({
       exercise: s.exercise,
+      reps: s.reps,
       rir: s.rir,
       isWarmup: s.isWarmup,
       status: s.status as SetStatus | undefined,
+      deletedAt: s.deletedAt ? s.deletedAt.toISOString() : undefined,
     })),
     muscleMap,
     undefined,
@@ -275,8 +279,7 @@ export async function get_effort_balance(args: { week?: string } = {}) {
     muscleMap[ex.slug] = ex.primaryMuscle;
   }
 
-  const now = new Date();
-  const refDateStr = args.week ?? now.toISOString().slice(0, 10);
+  const refDateStr = args.week ?? getTodayDateIST();
   const { windowStart, windowEnd } = calculateEffortAndBalance({
     sets: [],
     exerciseMuscleMap: muscleMap,
@@ -322,7 +325,7 @@ export async function get_effort_balance(args: { week?: string } = {}) {
 }
 
 export async function get_readiness() {
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = getTodayDateIST();
   const dailyLogs = await DailyLog.find().sort({ date: -1 }).limit(7);
   const latestLog = dailyLogs[0];
   const sleepHours = latestLog?.sleepHours ?? null;
@@ -447,9 +450,9 @@ export async function get_skips(args: { weeks?: number } = {}) {
   const weeksParam = args.weeks ?? 4;
   const weeks = Math.min(Math.max(weeksParam, 1), 52);
 
-  const refDate = new Date();
-  const fromDate = new Date(refDate);
-  fromDate.setDate(fromDate.getDate() - weeks * 7);
+  const refDateStr = getTodayDateIST();
+  const [ry, rm, rd] = refDateStr.split('-').map(Number);
+  const fromDate = new Date(Date.UTC(ry ?? 2026, (rm ?? 1) - 1, (rd ?? 1) - weeks * 7, 12, 0, 0));
   const fromStr = fromDate.toISOString().slice(0, 10);
 
   const sessions = await Session.find({

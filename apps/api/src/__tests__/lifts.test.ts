@@ -50,8 +50,8 @@ describe('Lift Progress & PR API (GET /api/v1/insights/lifts)', () => {
       sessionId: s1._id,
       exercise: 'incline-db-press',
       setIndex: 1,
-      load: 10,
-      reps: 15,
+      load: 12.5,
+      reps: 8,
       rir: 1,
       isWarmup: false,
       clientId: 'lp1',
@@ -67,11 +67,29 @@ describe('Lift Progress & PR API (GET /api/v1/insights/lifts)', () => {
       sessionId: s2._id,
       exercise: 'incline-db-press',
       setIndex: 1,
-      load: 12.5,
-      reps: 12,
+      load: 15,
+      reps: 8,
       rir: 1,
       isWarmup: false,
       clientId: 'lp2',
+      updatedAt: now,
+    });
+
+    // Soft-deleted session should be excluded
+    const sDel = await Session.create({
+      date: '2026-10-20',
+      planDayKey: 'D1',
+      deletedAt: new Date(),
+    });
+    await SetLog.create({
+      sessionId: sDel._id,
+      exercise: 'incline-db-press',
+      setIndex: 1,
+      load: 20,
+      reps: 8,
+      rir: 1,
+      isWarmup: false,
+      clientId: 'lp-del',
       updatedAt: now,
     });
 
@@ -81,10 +99,10 @@ describe('Lift Progress & PR API (GET /api/v1/insights/lifts)', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.exerciseSlug).toBe('incline-db-press');
-    expect(res.body.maxLoad).toBe(12.5);
+    expect(res.body.maxLoad).toBe(15);
     expect(res.body.best1RM).toBeGreaterThan(15);
     expect(res.body.history).toHaveLength(2);
-    expect(res.body.history[0].isPR).toBe(true);
+    expect(res.body.history[0].isPR).toBe(false);
     expect(res.body.history[1].isPR).toBe(true);
   });
 });

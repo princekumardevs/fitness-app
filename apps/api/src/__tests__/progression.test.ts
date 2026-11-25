@@ -109,4 +109,55 @@ describe('Progression Insights API (GET /api/v1/insights/progression)', () => {
     expect(res.body.suggestedRepsMax).toBe(12);
     expect(res.body.reason).toContain('12.5kg');
   });
+
+  it('picks latest session by date (not _id) and ignores soft-deleted/skipped sessions', async () => {
+    // Older date created AFTER newer date (higher _id, older date)
+    const olderDateSession = await Session.create({
+      date: '2026-10-15',
+      planDayKey: 'D1',
+      status: 'completed',
+    });
+    for (let i = 1; i <= 4; i++) {
+      await SetLog.create({
+        sessionId: olderDateSession._id,
+        exercise: 'incline-db-press',
+        setIndex: i,
+        load: 7.5,
+        loadUnit: 'perHand',
+        reps: 20,
+        rir: 1,
+        isWarmup: false,
+        clientId: `prog-old-${i}`,
+        updatedAt: new Date(),
+      });
+    }
+
+    // Soft-deleted newer session (should be ignored)
+    const deletedSession = await Session.create({
+      date: '2026-11-05',
+      planDayKey: 'D1',
+      status: 'completed',
+      deletedAt: new Date(),
+    });
+    await SetLog.create({
+      sessionId: deletedSession._id,
+      exercise: 'incline-db-press',
+      setIndex: 1,
+      load: 15,
+      loadUnit: 'perHand',
+      reps: 20,
+      rir: 1,
+      isWarmup: false,
+      clientId: 'prog-del-1',
+      updatedAt: new Date(),
+    });
+
+    // Latest valid session is 2026-11-01 (from previous test, 10kg x 20) -> suggests 12.5kg
+    const res = await request(app)
+      .get('/api/v1/insights/progression?exercise=incline-db-press')
+      .set('Cookie', [`token=${authToken}`]);
+
+    expect(res.status).toBe(200);
+    expect(res.body.suggestedLoad).toBe(12.5);
+  });
 });
