@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import fc from 'fast-check';
 import {
   DEFAULT_VOLUME_BANDS,
   getWeekRange,
@@ -59,16 +60,44 @@ describe('Weekly Volume – calculateWeeklyVolume', () => {
     expect(chest?.status).toBe('below');
   });
 
-  it('filters out warmup sets and non-hard sets (RIR > 2)', () => {
+  it('filters out warmup sets and non-hard sets (RIR > 2, skipped, planned, soft-deleted, reps < 1)', () => {
     const sets = [
-      // Hard set (RIR 1, not warmup)
-      { exercise: 'incline-db-press', rir: 1, isWarmup: false },
+      // Hard set (RIR 1, not warmup, reps >= 1)
+      { exercise: 'incline-db-press', reps: 10, rir: 1, isWarmup: false },
       // Warmup set (ignored)
-      { exercise: 'incline-db-press', rir: 1, isWarmup: true },
+      { exercise: 'incline-db-press', reps: 10, rir: 1, isWarmup: true },
       // RIR 3 set (ignored, not a hard set)
-      { exercise: 'incline-db-press', rir: 3, isWarmup: false },
+      { exercise: 'incline-db-press', reps: 10, rir: 3, isWarmup: false },
       // Missing RIR (ignored)
-      { exercise: 'incline-db-press', isWarmup: false },
+      { exercise: 'incline-db-press', reps: 10, isWarmup: false },
+      // Skipped set (ignored)
+      {
+        exercise: 'incline-db-press',
+        reps: 10,
+        rir: 1,
+        isWarmup: false,
+        status: 'skipped' as const,
+      },
+      // Planned set (ignored)
+      {
+        exercise: 'incline-db-press',
+        reps: 10,
+        rir: 1,
+        isWarmup: false,
+        status: 'planned' as const,
+      },
+      // Soft-deleted set (ignored)
+      {
+        exercise: 'incline-db-press',
+        reps: 10,
+        rir: 1,
+        isWarmup: false,
+        deletedAt: '2026-11-01T10:00:00Z',
+      },
+      // Zero reps (ignored)
+      { exercise: 'incline-db-press', reps: 0, rir: 1, isWarmup: false },
+      // Missing reps (ignored)
+      { exercise: 'incline-db-press', rir: 1, isWarmup: false },
     ];
 
     const summary = calculateWeeklyVolume(sets, muscleMap);
@@ -78,11 +107,32 @@ describe('Weekly Volume – calculateWeeklyVolume', () => {
     expect(summary.totalHardSets).toBe(1);
   });
 
+  it('hardSets never exceeds total input sets and equals sum of muscle hardSets (fast-check)', () => {
+    const setArb = fc.record({
+      exercise: fc.constantFrom('incline-db-press', 'pull-up', 'bulgarian-split-squat'),
+      reps: fc.option(fc.integer({ min: 0, max: 30 }), { nil: undefined }),
+      rir: fc.option(fc.integer({ min: 0, max: 5 }), { nil: undefined }),
+      isWarmup: fc.boolean(),
+      status: fc.constantFrom('done' as const, 'skipped' as const, 'planned' as const),
+      deletedAt: fc.option(fc.constant('2026-11-01T00:00:00Z'), { nil: undefined }),
+    });
+
+    fc.assert(
+      fc.property(fc.array(setArb, { maxLength: 50 }), (sets) => {
+        const summary = calculateWeeklyVolume(sets, muscleMap);
+        const sumMuscles = summary.muscles.reduce((acc, m) => acc + m.hardSets, 0);
+        expect(summary.totalHardSets).toBe(sumMuscles);
+        expect(summary.totalHardSets).toBeLessThanOrEqual(sets.length);
+        expect(summary.totalHardSets).toBeGreaterThanOrEqual(0);
+      }),
+    );
+  });
+
   it('aggregates multiple exercises mapping to the same primary muscle', () => {
     const sets = [
-      { exercise: 'incline-db-press', rir: 2, isWarmup: false },
-      { exercise: 'incline-db-press', rir: 1, isWarmup: false },
-      { exercise: 'deficit-push-up', rir: 0, isWarmup: false },
+      { exercise: 'incline-db-press', reps: 12, rir: 2, isWarmup: false },
+      { exercise: 'incline-db-press', reps: 10, rir: 1, isWarmup: false },
+      { exercise: 'deficit-push-up', reps: 15, rir: 0, isWarmup: false },
     ];
 
     const summary = calculateWeeklyVolume(sets, muscleMap);
@@ -96,6 +146,7 @@ describe('Weekly Volume – calculateWeeklyVolume', () => {
     // Chest target is 12-20
     const sets = Array.from({ length: 14 }, () => ({
       exercise: 'incline-db-press',
+      reps: 12,
       rir: 1,
       isWarmup: false,
     }));
@@ -111,6 +162,7 @@ describe('Weekly Volume – calculateWeeklyVolume', () => {
     // Chest max is 20
     const sets = Array.from({ length: 22 }, () => ({
       exercise: 'incline-db-press',
+      reps: 12,
       rir: 1,
       isWarmup: false,
     }));
@@ -130,6 +182,7 @@ describe('Weekly Volume – calculateWeeklyVolume', () => {
 
     const sets = Array.from({ length: 6 }, () => ({
       exercise: 'incline-db-press',
+      reps: 12,
       rir: 1,
       isWarmup: false,
     }));
@@ -143,4 +196,3 @@ describe('Weekly Volume – calculateWeeklyVolume', () => {
     expect(chest.status).toBe('optimal');
   });
 });
-

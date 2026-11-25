@@ -29,7 +29,7 @@ export interface IPlanDay {
 
 export type SessionStatus = 'planned' | 'in_progress' | 'completed' | 'skipped';
 export type ExerciseStatus = 'done' | 'skipped';
-export type SetStatus = 'done' | 'skipped';
+export type SetStatus = 'done' | 'skipped' | 'planned';
 
 export type SkipReason =
   | 'sick'
@@ -130,6 +130,38 @@ export function resolveSessionStatus(session: Partial<ISession>): SessionStatus 
  */
 export function resolveSetStatus(set: Partial<ISetLog>): SetStatus {
   return set.status ?? 'done';
+}
+
+export interface SetFilterable {
+  isWarmup?: boolean;
+  status?: SetStatus;
+  deletedAt?: string | Date | null;
+  reps?: number;
+  rir?: number;
+}
+
+/**
+ * Returns true if a set is a valid completed working set:
+ * not warmup, not skipped/planned, not soft-deleted, and reps >= 1.
+ */
+export function isValidWorkingSet(set: SetFilterable): boolean {
+  if (set.isWarmup) return false;
+  if (set.status === 'skipped' || set.status === 'planned') return false;
+  if (set.deletedAt) return false;
+  if (typeof set.reps !== 'number' || Number.isNaN(set.reps) || set.reps < 1) return false;
+  return true;
+}
+
+/**
+ * Returns true if a set is a hard set:
+ * valid working set with RIR <= 2 (3+ is not hard, undefined is not hard).
+ */
+export function isHardSet(set: SetFilterable): boolean {
+  if (!isValidWorkingSet(set)) return false;
+  if (typeof set.rir !== 'number' || Number.isNaN(set.rir) || set.rir > 2 || set.rir < 0) {
+    return false;
+  }
+  return true;
 }
 
 /**

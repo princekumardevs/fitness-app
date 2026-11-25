@@ -1,4 +1,4 @@
-import type { SetStatus } from './types.js';
+import { isHardSet, type SetStatus } from './types.js';
 import { getWeekRange } from './date.js';
 
 export { getWeekRange };
@@ -42,7 +42,14 @@ export const DEFAULT_VOLUME_BANDS: Record<string, VolumeBand> = {
  * Hard set: non-warmup set with RIR <= 2 (PRD §6).
  */
 export function calculateWeeklyVolume(
-  sets: Array<{ exercise: string; rir?: number; isWarmup?: boolean; status?: SetStatus }>,
+  sets: Array<{
+    exercise: string;
+    reps?: number;
+    rir?: number;
+    isWarmup?: boolean;
+    status?: SetStatus;
+    deletedAt?: string | Date | null;
+  }>,
   exerciseMuscleMap: Record<string, string>,
   customBands: Record<string, VolumeBand> = DEFAULT_VOLUME_BANDS,
   dateStr?: string,
@@ -58,8 +65,7 @@ export function calculateWeeklyVolume(
   let totalHardSets = 0;
 
   for (const set of sets) {
-    // Only count hard sets: !isWarmup && not skipped && rir <= 2
-    if (!set.isWarmup && set.status !== 'skipped' && set.rir !== undefined && set.rir <= 2) {
+    if (isHardSet(set)) {
       const primaryMuscle = exerciseMuscleMap[set.exercise];
       if (primaryMuscle && counts[primaryMuscle] !== undefined) {
         counts[primaryMuscle] += 1;
