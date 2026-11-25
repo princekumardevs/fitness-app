@@ -1,9 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  serializeSetsToCSV,
-  serializeDailyToCSV,
-  serializeMeasurementsToCSV,
-} from '../export.js';
+import { serializeSetsToCSV, serializeDailyToCSV, serializeMeasurementsToCSV } from '../export.js';
 
 describe('CSV Export Serializers', () => {
   describe('serializeSetsToCSV', () => {
@@ -85,6 +81,22 @@ describe('CSV Export Serializers', () => {
 
       expect(lines[0]).toBe('date,waist,chest,arm,shoulders,notes');
       expect(lines[1]).toBe('2026-11-01,76,98,34.5,115,"morning, baseline"');
+    });
+
+    it('neutralizes spreadsheet formula injection (=, +, -, @) and escapes CRLF', () => {
+      const csv = serializeDailyToCSV([
+        { date: '2026-11-01', note: '=CMD("calc")' },
+        { date: '2026-11-02', note: '+1+1' },
+        { date: '2026-11-03', note: '-1+1' },
+        { date: '2026-11-04', note: '@SUM(A1)' },
+        { date: '2026-11-05', note: 'line1\r\nline2' },
+      ]);
+      const lines = csv.split('\n');
+      expect(lines[1]).toContain("'=CMD");
+      expect(lines[2]).toContain("'+1+1");
+      expect(lines[3]).toContain("'-1+1");
+      expect(lines[4]).toContain("'@SUM(A1)");
+      expect(csv).toContain('"line1\r\nline2"');
     });
   });
 });
