@@ -19,6 +19,7 @@ import {
   generateWeeklyReviewSummary,
   getWeekRange,
   getTodayDateIST,
+  shiftDateIST,
   calculateAdherence,
   type DailyWeightEntry,
   type DeloadSession,
@@ -228,14 +229,22 @@ insightsRouter.get('/insights/volume', requireAuth, async (req, res) => {
 // GET /insights/deload — evaluates consecutive session performance & fatigue/sleep indicators
 insightsRouter.get('/insights/deload', requireAuth, async (_req, res) => {
   try {
-    // Find the last 2 non-skipped sessions for performance comparison
-    const sessions = await Session.find({ status: { $ne: 'skipped' } })
+    // Find the last 2 active non-skipped sessions for performance comparison
+    const sessions = await Session.find({
+      deletedAt: { $exists: false },
+      status: { $nin: ['planned', 'skipped'] },
+    })
       .sort({ date: -1, startedAt: -1 })
       .limit(2);
 
     const deloadSessions: DeloadSession[] = [];
     for (const session of sessions) {
-      const sets = await SetLog.find({ sessionId: session._id, isWarmup: false });
+      const sets = await SetLog.find({
+        sessionId: session._id,
+        isWarmup: false,
+        deletedAt: { $exists: false },
+        status: { $ne: 'skipped' },
+      });
       const exerciseReps: Record<string, number> = {};
       for (const set of sets) {
         if (set.reps !== undefined && set.reps > 0) {
@@ -255,6 +264,7 @@ insightsRouter.get('/insights/deload', requireAuth, async (_req, res) => {
     const { weekStart, weekEnd } = getWeekRange();
     const skippedThisWeek = await Session.find({
       date: { $gte: weekStart, $lte: weekEnd },
+      deletedAt: { $exists: false },
       status: 'skipped',
       skipReason: { $in: ['sick', 'injury_pain'] },
     });
@@ -308,15 +318,8 @@ insightsRouter.get('/insights/lifts', requireAuth, async (req, res) => {
       return;
     }
 
-    // Support slug aliases (e.g. pull-up <-> weighted-pull-up <-> pull-up-bw)
+    // Each slug is a distinct exercise — no cross-variant aliasing.
     const matchingSlugs = [exerciseSlug];
-    if (exerciseSlug === 'pull-up' || exerciseSlug === 'pullup') {
-      matchingSlugs.push('weighted-pull-up', 'pull-up-bw');
-    } else if (exerciseSlug === 'weighted-pull-up') {
-      matchingSlugs.push('pull-up', 'pull-up-bw');
-    } else if (exerciseSlug === 'pull-up-bw') {
-      matchingSlugs.push('pull-up', 'weighted-pull-up');
-    }
 
     // Find all sets for this exercise (support weighted sets as well as bodyweight load >= 0)
     // Only include sets from non-deleted, non-skipped sessions
@@ -444,17 +447,7 @@ insightsRouter.get('/insights/exercise-detail', requireAuth, async (req, res) =>
       return;
     }
 
-    // Support slug aliases (e.g. pull-up <-> weighted-pull-up <-> pull-up-bw)
-    const matchingSlugs = [exerciseSlug];
-    if (exerciseSlug === 'pull-up' || exerciseSlug === 'pullup') {
-      matchingSlugs.push('weighted-pull-up', 'pull-up-bw');
-    } else if (exerciseSlug === 'weighted-pull-up') {
-      matchingSlugs.push('pull-up', 'pull-up-bw');
-    } else if (exerciseSlug === 'pull-up-bw') {
-      matchingSlugs.push('pull-up', 'weighted-pull-up');
-    }
-
-    const exerciseDoc = await Exercise.findOne({ slug: { $in: matchingSlugs } });
+    const exerciseDoc = await Exercise.findOne({ slug: exerciseSlug });
     if (!exerciseDoc) {
       res.status(404).json({ error: `Exercise not found: ${exerciseSlug}` });
       return;
@@ -465,16 +458,16 @@ insightsRouter.get('/insights/exercise-detail', requireAuth, async (req, res) =>
     const planDays = await PlanDay.find();
     let prescribedRestSec = 90;
     for (const day of planDays) {
-      const found = day.items.find((item) => matchingSlugs.includes(item.exercise));
+      const found = day.items.find((item) => item.exercise === exerciseSlug);
       if (found && found.restSec) {
         prescribedRestSec = found.restSec;
         break;
       }
     }
 
-    // Lookup all non-deleted sets for this exercise (or its aliases)
+    // Lookup all non-deleted sets for this exercise (exact slug only)
     const sets = await SetLog.find({
-      exercise: { $in: matchingSlugs },
+      exercise: exerciseSlug,
       deletedAt: { $exists: false },
     }).sort({ setIndex: 1 });
 
@@ -969,14 +962,13 @@ insightsRouter.get('/insights/adherence', requireAuth, async (req, res) => {
       typeof req.query['weeks'] === 'string' ? parseInt(req.query['weeks'], 10) : 8;
     const weeks = isNaN(weeksParam) || weeksParam < 1 ? 8 : Math.min(weeksParam, 52);
 
-    // Find sessions in the last N weeks
-    const refDate = new Date();
-    const fromDate = new Date(refDate);
-    fromDate.setDate(fromDate.getDate() - weeks * 7);
-    const fromStr = fromDate.toISOString().slice(0, 10);
+    // Find non-deleted sessions in the last N weeks (IST)
+    const todayStr = getTodayDateIST();
+    const fromStr = shiftDateIST(todayStr, -weeks * 7);
 
     const sessions = await Session.find({
       date: { $gte: fromStr },
+      deletedAt: { $exists: false },
       status: { $in: ['completed', 'skipped'] },
     }).sort({ date: 1 });
 
@@ -998,12 +990,8 @@ insightsRouter.get('/insights/adherence', requireAuth, async (req, res) => {
     }> = [];
 
     for (let i = 0; i < weeks; i++) {
-      const wEnd = new Date(refDate);
-      wEnd.setDate(wEnd.getDate() - i * 7);
-      const wStart = new Date(wEnd);
-      wStart.setDate(wStart.getDate() - 6);
-      const wStartStr = wStart.toISOString().slice(0, 10);
-      const wEndStr = wEnd.toISOString().slice(0, 10);
+      const wEndStr = shiftDateIST(todayStr, -i * 7);
+      const wStartStr = shiftDateIST(wEndStr, -6);
 
       const weekSessions = adherenceInputs.filter((s) => s.date >= wStartStr && s.date <= wEndStr);
       const weekResult = calculateAdherence(weekSessions);
