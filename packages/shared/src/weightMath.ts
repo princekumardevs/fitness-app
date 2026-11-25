@@ -1,3 +1,5 @@
+import { shiftDateIST } from './date.js';
+
 export interface DailyWeightEntry {
   date: string; // YYYY-MM-DD
   weightKg?: number | null;
@@ -19,19 +21,6 @@ function parseDateUTC(dateStr: string): Date {
   return new Date(Date.UTC(y ?? 2026, (m ?? 1) - 1, d ?? 1, 12, 0, 0));
 }
 
-function formatDateUTC(date: Date): string {
-  const y = date.getUTCFullYear();
-  const m = String(date.getUTCMonth() + 1).padStart(2, '0');
-  const d = String(date.getUTCDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-function shiftDate(dateStr: string, dayDelta: number): string {
-  const d = parseDateUTC(dateStr);
-  d.setUTCDate(d.getUTCDate() + dayDelta);
-  return formatDateUTC(d);
-}
-
 /**
  * Computes 7-day moving averages, weekly rates of change, and bulking status flags.
  */
@@ -41,10 +30,15 @@ export function computeWeightTrend(entries: DailyWeightEntry[]): WeightTrendPoin
   // Sort chronologically
   const sorted = [...entries].sort((a, b) => a.date.localeCompare(b.date));
 
-  // Map by date
+  // Map by date (plausible range: 30-300 kg)
   const entryMap = new Map<string, number>();
   for (const item of sorted) {
-    if (typeof item.weightKg === 'number' && !isNaN(item.weightKg)) {
+    if (
+      typeof item.weightKg === 'number' &&
+      !isNaN(item.weightKg) &&
+      item.weightKg >= 30 &&
+      item.weightKg <= 300
+    ) {
       entryMap.set(item.date, item.weightKg);
     }
   }
@@ -56,7 +50,7 @@ export function computeWeightTrend(entries: DailyWeightEntry[]): WeightTrendPoin
     const windowValues: number[] = [];
     // Inspect 7-day window [D-6, D]
     for (let offset = -6; offset <= 0; offset++) {
-      const dayKey = shiftDate(item.date, offset);
+      const dayKey = shiftDateIST(item.date, offset);
       const val = entryMap.get(dayKey);
       if (val !== undefined) {
         windowValues.push(val);
@@ -76,7 +70,7 @@ export function computeWeightTrend(entries: DailyWeightEntry[]): WeightTrendPoin
 
   for (const item of sorted) {
     const currentAvg = movingAvgMap.get(item.date);
-    const date7DaysAgo = shiftDate(item.date, -7);
+    const date7DaysAgo = shiftDateIST(item.date, -7);
     const prevAvg = movingAvgMap.get(date7DaysAgo);
 
     if (currentAvg !== undefined && prevAvg !== undefined) {
@@ -102,7 +96,7 @@ export function computeWeightTrend(entries: DailyWeightEntry[]): WeightTrendPoin
         const windowRates: Array<{ date: string; rate: number }> = [];
 
         for (let offset = -13; offset <= 0; offset++) {
-          const checkDate = shiftDate(item.date, offset);
+          const checkDate = shiftDateIST(item.date, offset);
           const pastRate = rateMap.get(checkDate);
           if (pastRate !== undefined) {
             windowRates.push({ date: checkDate, rate: pastRate });
@@ -118,7 +112,7 @@ export function computeWeightTrend(entries: DailyWeightEntry[]): WeightTrendPoin
           const daySpan = Math.round((latest - earliest) / (1000 * 86400));
           const allBelowThreshold = windowRates.every((r) => r.rate < 0.1);
 
-          if (daySpan >= 9 && allBelowThreshold) {
+          if (daySpan >= 10 && allBelowThreshold) {
             status = 'stalled';
           } else {
             status = 'on_track';

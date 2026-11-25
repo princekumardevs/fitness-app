@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import fc from 'fast-check';
 import { computeWeightTrend, type DailyWeightEntry } from '../weightMath.js';
 
 describe('Weight Math & Bulking Trend Engine', () => {
@@ -214,6 +215,58 @@ describe('Weight Math & Bulking Trend Engine', () => {
 
       const result = computeWeightTrend(entries);
       expect(result[0]?.status).toBe('insufficient_data');
+    });
+
+    it('requires rate points spanning at least 10 days (not 9) to flag stalled', () => {
+      const entries: DailyWeightEntry[] = [];
+      // Nov 1..4 -> first MA on Nov 4, so first rate on Nov 11
+      // Nov 11..20 -> 10 rate points spanning 9 days -> NOT stalled
+      for (let i = 1; i <= 20; i++) {
+        const d = i < 10 ? `0${i}` : `${i}`;
+        entries.push({ date: `2026-11-${d}`, weightKg: 60.0 });
+      }
+      const res9 = computeWeightTrend(entries);
+      expect(res9.find((r) => r.date === '2026-11-20')?.status).toBe('on_track');
+
+      // Add Nov 21: Nov 11..21 = 10 days span -> stalled
+      entries.push({ date: '2026-11-21', weightKg: 60.0 });
+      const res10 = computeWeightTrend(entries);
+      expect(res10.find((r) => r.date === '2026-11-21')?.status).toBe('stalled');
+    });
+
+    it('ignores weights outside plausible 30-300 kg range', () => {
+      const entries: DailyWeightEntry[] = [
+        { date: '2026-11-01', weightKg: 10 }, // invalid
+        { date: '2026-11-02', weightKg: 350 }, // invalid
+        { date: '2026-11-03', weightKg: 60.0 },
+        { date: '2026-11-04', weightKg: 60.2 },
+        { date: '2026-11-05', weightKg: 60.4 },
+      ];
+      const result = computeWeightTrend(entries);
+      // Only 3 valid entries -> movingAverage must be null
+      expect(result.every((r) => r.movingAverage === null)).toBe(true);
+    });
+
+    it('satisfies moving average bounds and insufficient_data invariant (fast-check)', () => {
+      const entryArb = fc.record({
+        date: fc.integer({ min: 1, max: 28 }).map((d) => `2026-11-${String(d).padStart(2, '0')}`),
+        weightKg: fc.float({ min: 30, max: 300, noNaN: true }),
+      });
+
+      fc.assert(
+        fc.property(fc.array(entryArb, { maxLength: 30 }), (entries) => {
+          const res = computeWeightTrend(entries);
+          for (const p of res) {
+            if (p.weeklyRate === null) {
+              expect(p.status).toBe('insufficient_data');
+            }
+            if (p.movingAverage !== null) {
+              expect(p.movingAverage).toBeGreaterThanOrEqual(30);
+              expect(p.movingAverage).toBeLessThanOrEqual(300);
+            }
+          }
+        }),
+      );
     });
   });
 });
