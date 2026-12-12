@@ -29,6 +29,7 @@ import { type SkipConfirmData } from './components/SkipBottomSheet.tsx';
 import { CATALOG_EXERCISES } from './constants/exercises.ts';
 import { db } from './db/index.ts';
 import { enqueueOperation } from './db/syncManager.ts';
+import { fetchDailyLog, fetchSession } from './db/syncCache.ts';
 import { usePWAInstall } from './hooks/usePWAInstall.ts';
 
 // Lazy-load secondary views to keep initial bundle tiny and fast
@@ -217,7 +218,7 @@ function MainApp() {
   }, [ongoingTodaySession, activeSessionId, view]);
 
   // Fetch active session with sets (stale-while-revalidate via IndexedDB)
-  const { data: activeSessionData } = useQuery<ActiveSessionWithDetails>({
+  const { data: activeSessionData } = useQuery<ActiveSessionWithDetails | null>({
     queryKey: ['session', activeSessionId],
     queryFn: async () => {
       try {
@@ -225,23 +226,7 @@ function MainApp() {
           const cached = await db.cachedSessions.get(activeSessionId!);
           if (cached) return cached as unknown as ActiveSessionWithDetails;
         }
-        const session = await api.getSession(activeSessionId!);
-        if (session && session._id) {
-          await db.cachedSessions.put({
-            clientId: session._id,
-            id: session._id,
-            date: session.date,
-            planDayKey: session.planDayKey,
-            startedAt: session.startedAt,
-            finishedAt: session.finishedAt,
-            fatigue: session.fatigue,
-            notes: session.notes,
-            sets: session.sets,
-            lastSetsByExercise: session.lastSetsByExercise,
-            updatedAt: new Date().toISOString(),
-          });
-        }
-        return session;
+        return await fetchSession(activeSessionId!);
       } catch {
         const cached = await db.cachedSessions.get(activeSessionId!);
         if (cached) return cached as unknown as ActiveSessionWithDetails;
@@ -260,14 +245,7 @@ function MainApp() {
           const cached = await db.cachedDailyLogs.get(selectedDailyDate);
           return cached ? [cached] : [];
         }
-        const logs = await api.getDailyLogs(selectedDailyDate, selectedDailyDate);
-        if (logs.length > 0) {
-          const log = logs[0];
-          if (log) {
-            await db.cachedDailyLogs.put({ ...log, updatedAt: new Date().toISOString() });
-          }
-        }
-        return logs;
+        return await fetchDailyLog(selectedDailyDate);
       } catch {
         const cached = await db.cachedDailyLogs.get(selectedDailyDate);
         return cached ? [cached] : [];
@@ -384,7 +362,7 @@ function MainApp() {
   // Fetch individual session detail when inspected in history view
   const { data: historySessionDetail = null, isLoading: isHistoryDetailLoading } = useQuery({
     queryKey: ['session', selectedHistorySessionId],
-    queryFn: () => api.getSession(selectedHistorySessionId!),
+    queryFn: () => fetchSession(selectedHistorySessionId!),
     enabled: isAuthenticated && Boolean(selectedHistorySessionId),
   });
 
