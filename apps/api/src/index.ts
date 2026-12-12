@@ -1,7 +1,7 @@
 import dotenv from 'dotenv';
 import { app } from './app.js';
 import { connectDb } from './db.js';
-import { seedPlan } from './seed/seedPlan.js';
+import { initializePlan } from './seed/seedPlan.js';
 import { validateJwtSecretStrength } from './middleware/auth.js';
 import { purgeSoftDeletedRecords } from './services/purgeService.js';
 import { initLlmService } from './services/llm/index.js';
@@ -22,7 +22,7 @@ async function bootstrap(): Promise<void> {
     if (process.env['MONGODB_URI']) {
       await connectDb();
       console.log('[api] Connected to MongoDB');
-      await seedPlan();
+      await initializePlan();
       await purgeSoftDeletedRecords();
       await initLlmService();
 
