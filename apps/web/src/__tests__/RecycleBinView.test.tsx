@@ -1,9 +1,20 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { RecycleBinView, type RecycleBinItem } from '../components/RecycleBinView.tsx';
 import type { IPlanDay } from '@fitness-app/shared';
 
 describe('RecycleBinView', () => {
+  const realDate = Date;
+
+  beforeEach(() => {
+    vi.setSystemTime(new Date('2026-11-22T12:00:00Z'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    expect(Date).toBe(realDate);
+  });
+
   const mockPlanDays: IPlanDay[] = [
     {
       key: 'D1',
@@ -85,6 +96,27 @@ describe('RecycleBinView', () => {
     expect(screen.getByText(/4 sets/i)).toBeTruthy();
     // Days remaining badge or info
     expect(screen.getAllByText(/days left|remaining/i).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it.each([
+    ['newly deleted', '2026-11-12T10:00:00Z', '30 days left'],
+    ['day 29', '2026-12-11T10:00:00Z', '1 days left'],
+    ['day 30', '2026-12-12T10:00:00Z', 'Expires today'],
+    ['expired', '2026-12-13T10:00:00Z', 'Expires today'],
+  ])('renders the retention countdown for a %s record', (_, now, label) => {
+    vi.setSystemTime(new Date(now));
+    render(
+      <RecycleBinView
+        items={[mockDeletedItems[0]!]}
+        planDays={mockPlanDays}
+        isLoading={false}
+        onRestore={vi.fn()}
+        onBack={vi.fn()}
+      />,
+    );
+
+    // The current view clamps expired items to the same label as day 30.
+    expect(screen.getByText(label)).toBeTruthy();
   });
 
   it('calls onRestore when Restore button is clicked', () => {

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import request from 'supertest';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import jwt from 'jsonwebtoken';
@@ -56,6 +56,7 @@ import { DailyLog } from '../models/DailyLog.js';
  */
 describe('8-Week Realistic Cross-Check Integration Tests', () => {
   let mongod: MongoMemoryServer;
+  const realDate = Date;
   let authToken: string;
 
   beforeAll(async () => {
@@ -64,6 +65,9 @@ describe('8-Week Realistic Cross-Check Integration Tests', () => {
 
     mongod = await MongoMemoryServer.create();
     await connectDb(mongod.getUri());
+
+    // End of fixture week 8 in IST. Mock Date only, leaving MongoDB timers real.
+    vi.setSystemTime(new Date('2026-11-22T12:00:00Z'));
 
     await Exercise.create([
       {
@@ -436,8 +440,10 @@ describe('8-Week Realistic Cross-Check Integration Tests', () => {
   });
 
   afterAll(async () => {
+    vi.useRealTimers();
     await disconnectDb();
     if (mongod) await mongod.stop();
+    expect(Date).toBe(realDate);
   });
 
   it('matches hand-computed volume, progression, weight trend, PRs, and deload', async () => {
@@ -489,7 +495,11 @@ describe('8-Week Realistic Cross-Check Integration Tests', () => {
     expect(deloadRes.status).toBe(200);
     expect(deloadRes.body.suggestDeload).toBe(true);
     expect(deloadRes.body.structuredReasons.length).toBeGreaterThanOrEqual(2);
+  });
 
+  // Both nine-week windows contain all eight fixture weeks, including Sept 28.
+  it.each(['2026-11-22', '2026-11-29'])('matches hand-computed adherence on %s', async (date) => {
+    vi.setSystemTime(new Date(`${date}T12:00:00Z`));
     // 6. Adherence (20 completed, 2 skipped [1 excused, 1 unexcused]; soft-deleted excluded)
     const adhRes = await request(app)
       .get('/api/v1/insights/adherence?weeks=9')
