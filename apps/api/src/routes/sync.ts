@@ -1,5 +1,12 @@
 import { Router } from 'express';
-import { Types } from 'mongoose';
+import {
+  checkIdentity,
+  IdentityError,
+  insertIfAbsent,
+  insertSession,
+  resolveSession,
+  resolveSet,
+} from '../services/recordIdentity.js';
 import { z } from 'zod';
 import {
   isFutureDateIST,
@@ -80,10 +87,18 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
 
   const { operations } = parseResult.data;
   const results: SyncResult[] = [];
-  const sessionClientIdMap = new Map<string, Types.ObjectId>();
+  const seen = new Set<string>();
+  const ambiguous = new Set<string>();
+  for (const { id } of operations) {
+    if (seen.has(id)) ambiguous.add(id);
+    seen.add(id);
+  }
 
   for (const op of operations) {
     try {
+      if (!op.id.trim() || ambiguous.has(op.id) || !op.clientId.trim()) {
+        throw new IdentityError('Missing or ambiguous operation or record ID');
+      }
       const opDate = new Date(op.updatedAt);
       if (Number.isNaN(opDate.getTime()) || opDate.getTime() > Date.now() + MAX_FUTURE_SKEW_MS) {
         results.push({
@@ -94,7 +109,18 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
         continue;
       }
 
+      // Check the timestamp again in each write, including when two aliases
+      // for the same document arrive in different requests.
+      const notNewer = {
+        $or: [{ updatedAt: { $exists: false } }, { updatedAt: { $lte: opDate } }],
+      };
+      const writable = {
+        $and: [notNewer, { $or: [{ deletedAt: null }, { deletedAt: { $lt: opDate } }] }],
+      };
+
       if (op.entity === 'session') {
+        let existing = await resolveSession(op.clientId);
+        checkIdentity(op.clientId, op.payload, existing);
         if (op.action === 'upsert') {
           const validPayload = syncSessionPayloadSchema.safeParse(op.payload);
           if (!validPayload.success) {
@@ -114,83 +140,7 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
             continue;
           }
 
-          const existing = await Session.findOne({ clientId: op.clientId });
-          if (existing) {
-            sessionClientIdMap.set(op.clientId, existing._id as Types.ObjectId);
-            if (
-              (existing.updatedAt && existing.updatedAt > opDate) ||
-              (existing.deletedAt && existing.deletedAt >= opDate)
-            ) {
-              results.push({ id: op.id, status: 'skipped' });
-              continue;
-            }
-
-            if ('date' in op.payload && typeof op.payload['date'] === 'string') {
-              existing.date = op.payload['date'];
-            }
-            if ('planDayKey' in op.payload && typeof op.payload['planDayKey'] === 'string') {
-              existing.planDayKey = op.payload['planDayKey'];
-            }
-            if ('startedAt' in op.payload) {
-              existing.startedAt = op.payload['startedAt']
-                ? new Date(op.payload['startedAt'] as string)
-                : undefined;
-            }
-            if ('finishedAt' in op.payload) {
-              existing.finishedAt = op.payload['finishedAt']
-                ? new Date(op.payload['finishedAt'] as string)
-                : undefined;
-            }
-            if ('notes' in op.payload) {
-              existing.notes =
-                typeof op.payload['notes'] === 'string' ? op.payload['notes'] : undefined;
-            }
-            if ('fatigue' in op.payload) {
-              existing.fatigue =
-                typeof op.payload['fatigue'] === 'number' ? op.payload['fatigue'] : undefined;
-            }
-            if ('status' in op.payload && typeof op.payload['status'] === 'string') {
-              existing.status = op.payload['status'] as SessionStatus;
-            }
-            if ('skipReason' in op.payload) {
-              existing.skipReason = op.payload['skipReason'] as SkipReason | undefined;
-            }
-            if ('skipNote' in op.payload) {
-              existing.skipNote =
-                typeof op.payload['skipNote'] === 'string' ? op.payload['skipNote'] : undefined;
-            }
-            if ('bodyArea' in op.payload) {
-              existing.bodyArea =
-                typeof op.payload['bodyArea'] === 'string' ? op.payload['bodyArea'] : undefined;
-            }
-            if ('severity' in op.payload) {
-              existing.severity =
-                typeof op.payload['severity'] === 'number' ? op.payload['severity'] : undefined;
-            }
-            if ('multiDayEnd' in op.payload) {
-              existing.multiDayEnd =
-                typeof op.payload['multiDayEnd'] === 'string'
-                  ? op.payload['multiDayEnd']
-                  : undefined;
-            }
-            if ('shiftRestOfWeek' in op.payload) {
-              existing.shiftRestOfWeek = Boolean(op.payload['shiftRestOfWeek']);
-            }
-            if ('exercises' in op.payload && Array.isArray(op.payload['exercises'])) {
-              existing.exercises = op.payload['exercises'] as ISessionExerciseEntry[];
-            }
-            if ('deletedAt' in op.payload) {
-              if (op.payload['deletedAt'] == null) {
-                existing.deletedAt = undefined;
-              } else {
-                existing.deletedAt = new Date(op.payload['deletedAt'] as string);
-              }
-            }
-
-            existing.updatedAt = opDate;
-            await existing.save({ timestamps: false });
-            results.push({ id: op.id, status: 'applied' });
-          } else {
+          if (!existing) {
             const newSession = new Session({
               date: op.payload['date'],
               planDayKey: op.payload['planDayKey'],
@@ -213,29 +163,142 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
               shiftRestOfWeek: Boolean(op.payload['shiftRestOfWeek']),
               exercises: op.payload['exercises'] as ISessionExerciseEntry[] | undefined,
             });
-            await newSession.save({ timestamps: false });
-            sessionClientIdMap.set(op.clientId, newSession._id as Types.ObjectId);
-            results.push({ id: op.id, status: 'applied' });
+            if (await insertSession(newSession)) {
+              results.push({ id: op.id, status: 'applied' });
+              continue;
+            }
+            existing = await resolveSession(op.clientId);
+            if (!existing) throw new IdentityError('Session identity changed');
+            checkIdentity(op.clientId, op.payload, existing);
           }
+          if (
+            (existing.updatedAt && existing.updatedAt > opDate) ||
+            (existing.deletedAt && existing.deletedAt >= opDate)
+          ) {
+            results.push({ id: op.id, status: 'skipped' });
+            continue;
+          }
+
+          const restoring = op.payload.deletedAt === null && existing.deletedAt;
+          if (restoring && restoring.getTime() < Date.now() - 30 * 86400000) {
+            throw new IdentityError('Session retention period has expired');
+          }
+          if ('date' in op.payload && typeof op.payload['date'] === 'string') {
+            existing.date = op.payload['date'];
+          }
+          if ('planDayKey' in op.payload && typeof op.payload['planDayKey'] === 'string') {
+            existing.planDayKey = op.payload['planDayKey'];
+          }
+          if ('startedAt' in op.payload) {
+            existing.startedAt = op.payload['startedAt']
+              ? new Date(op.payload['startedAt'] as string)
+              : undefined;
+          }
+          if ('finishedAt' in op.payload) {
+            existing.finishedAt = op.payload['finishedAt']
+              ? new Date(op.payload['finishedAt'] as string)
+              : undefined;
+          }
+          if ('notes' in op.payload) {
+            existing.notes =
+              typeof op.payload['notes'] === 'string' ? op.payload['notes'] : undefined;
+          }
+          if ('fatigue' in op.payload) {
+            existing.fatigue =
+              typeof op.payload['fatigue'] === 'number' ? op.payload['fatigue'] : undefined;
+          }
+          if ('status' in op.payload && typeof op.payload['status'] === 'string') {
+            existing.status = op.payload['status'] as SessionStatus;
+          }
+          if ('skipReason' in op.payload) {
+            existing.skipReason = op.payload['skipReason'] as SkipReason | undefined;
+          }
+          if ('skipNote' in op.payload) {
+            existing.skipNote =
+              typeof op.payload['skipNote'] === 'string' ? op.payload['skipNote'] : undefined;
+          }
+          if ('bodyArea' in op.payload) {
+            existing.bodyArea =
+              typeof op.payload['bodyArea'] === 'string' ? op.payload['bodyArea'] : undefined;
+          }
+          if ('severity' in op.payload) {
+            existing.severity =
+              typeof op.payload['severity'] === 'number' ? op.payload['severity'] : undefined;
+          }
+          if ('multiDayEnd' in op.payload) {
+            existing.multiDayEnd =
+              typeof op.payload['multiDayEnd'] === 'string' ? op.payload['multiDayEnd'] : undefined;
+          }
+          if ('shiftRestOfWeek' in op.payload) {
+            existing.shiftRestOfWeek = Boolean(op.payload['shiftRestOfWeek']);
+          }
+          if ('exercises' in op.payload && Array.isArray(op.payload['exercises'])) {
+            existing.exercises = op.payload['exercises'] as ISessionExerciseEntry[];
+          }
+          if ('deletedAt' in op.payload) {
+            if (op.payload['deletedAt'] == null) {
+              existing.deletedAt = undefined;
+            } else {
+              existing.deletedAt = new Date(op.payload['deletedAt'] as string);
+            }
+          }
+
+          existing.updatedAt = opDate;
+          existing.markModified('updatedAt');
+          const saved = await Session.updateOne(
+            { _id: existing._id, ...writable },
+            existing.getChanges(),
+            { timestamps: false, runValidators: true },
+          );
+          if (saved.matchedCount && restoring) {
+            await SetLog.updateMany(
+              { sessionId: existing._id, deletedAt: restoring, ...notNewer },
+              { $unset: { deletedAt: '' }, $set: { updatedAt: opDate } },
+            );
+          }
+          results.push({ id: op.id, status: saved.matchedCount ? 'applied' : 'skipped' });
         } else if (op.action === 'delete') {
-          const existing = await Session.findOne({ clientId: op.clientId });
           if (existing) {
             if (existing.updatedAt && existing.updatedAt > opDate) {
               results.push({ id: op.id, status: 'skipped' });
               continue;
             }
-            await Session.updateOne(
-              { _id: existing._id },
+            const removed = await Session.updateOne(
+              { _id: existing._id, ...notNewer },
               { $set: { deletedAt: opDate, updatedAt: opDate } },
+              { timestamps: false },
             );
+            if (!removed.matchedCount) {
+              results.push({ id: op.id, status: 'skipped' });
+              continue;
+            }
             await SetLog.updateMany(
-              { sessionId: existing._id },
+              {
+                sessionId: existing._id,
+                deletedAt: { $in: [null, existing.deletedAt ?? null] },
+                ...notNewer,
+              },
               { $set: { deletedAt: opDate, updatedAt: opDate } },
             );
           }
           results.push({ id: op.id, status: 'applied' });
         }
       } else if (op.entity === 'set') {
+        let existing = await resolveSet(op.clientId);
+        checkIdentity(op.clientId, op.payload, existing);
+        const rawParent = op.payload.sessionId;
+        if (rawParent !== undefined && typeof rawParent !== 'string')
+          throw new IdentityError('Invalid parent ID');
+        const parent =
+          typeof rawParent === 'string'
+            ? await resolveSession(rawParent)
+            : existing && (await Session.findById(existing.sessionId));
+        if (
+          rawParent !== undefined &&
+          (!parent || (existing && !parent._id.equals(existing.sessionId)))
+        ) {
+          throw new IdentityError('Set identity or parent mismatch');
+        }
         if (op.action === 'upsert') {
           const validPayload = syncSetPayloadSchema.safeParse(op.payload);
           if (!validPayload.success) {
@@ -246,74 +309,18 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
             });
             continue;
           }
-          let resolvedSessionId: Types.ObjectId | undefined;
-          const rawSessionId = op.payload['sessionId'] as string | undefined;
-
-          if (rawSessionId) {
-            if (sessionClientIdMap.has(rawSessionId)) {
-              resolvedSessionId = sessionClientIdMap.get(rawSessionId);
-            } else if (Types.ObjectId.isValid(rawSessionId)) {
-              resolvedSessionId = new Types.ObjectId(rawSessionId);
-            } else {
-              const matchedSession = await Session.findOne({ clientId: rawSessionId });
-              if (matchedSession) {
-                resolvedSessionId = matchedSession._id as Types.ObjectId;
-                sessionClientIdMap.set(rawSessionId, resolvedSessionId);
-              }
-            }
-          }
-
-          if (!resolvedSessionId) {
-            results.push({
-              id: op.id,
-              status: 'conflict',
-              error: 'Could not resolve parent session for set',
-            });
+          if (
+            existing &&
+            ((existing.updatedAt && existing.updatedAt > opDate) ||
+              (existing.deletedAt && existing.deletedAt >= opDate))
+          ) {
+            results.push({ id: op.id, status: 'skipped' });
             continue;
           }
-
-          const existing = await SetLog.findOne({ clientId: op.clientId });
-          if (existing) {
-            if (
-              (existing.updatedAt && existing.updatedAt > opDate) ||
-              (existing.deletedAt && existing.deletedAt >= opDate)
-            ) {
-              results.push({ id: op.id, status: 'skipped' });
-              continue;
-            }
-
-            existing.sessionId = resolvedSessionId;
-            if ('exercise' in op.payload) existing.exercise = op.payload['exercise'] as string;
-            if ('setIndex' in op.payload) existing.setIndex = op.payload['setIndex'] as number;
-            if ('load' in op.payload) existing.load = op.payload['load'] as number | undefined;
-            if ('loadUnit' in op.payload)
-              existing.loadUnit = (op.payload['loadUnit'] as 'perHand' | 'total') || 'perHand';
-            if ('reps' in op.payload) existing.reps = op.payload['reps'] as number | undefined;
-            if ('rir' in op.payload) existing.rir = op.payload['rir'] as number | undefined;
-            if ('isWarmup' in op.payload) existing.isWarmup = Boolean(op.payload['isWarmup']);
-            if ('status' in op.payload && typeof op.payload['status'] === 'string') {
-              existing.status = op.payload['status'] as SetStatus;
-            }
-            if ('skipReason' in op.payload) {
-              existing.skipReason = op.payload['skipReason'] as SkipReason | undefined;
-            }
-            if ('skipNote' in op.payload) {
-              existing.skipNote =
-                typeof op.payload['skipNote'] === 'string' ? op.payload['skipNote'] : undefined;
-            }
-            if ('bodyArea' in op.payload) {
-              existing.bodyArea =
-                typeof op.payload['bodyArea'] === 'string' ? op.payload['bodyArea'] : undefined;
-            }
-            if ('severity' in op.payload) {
-              existing.severity =
-                typeof op.payload['severity'] === 'number' ? op.payload['severity'] : undefined;
-            }
-
-            existing.updatedAt = opDate;
-            await existing.save({ timestamps: false });
-            results.push({ id: op.id, status: 'applied' });
-          } else {
+          if (!parent || parent.deletedAt)
+            throw new IdentityError('Could not resolve active parent session for set');
+          const resolvedSessionId = parent._id;
+          if (!existing) {
             const newSet = new SetLog({
               sessionId: resolvedSessionId,
               exercise: op.payload['exercise'],
@@ -331,26 +338,84 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
               bodyArea: op.payload['bodyArea'] as string | undefined,
               severity: op.payload['severity'] as number | undefined,
             });
-            await newSet.save({ timestamps: false });
-            results.push({ id: op.id, status: 'applied' });
+            if (await insertIfAbsent(SetLog, { clientId: op.clientId }, newSet)) {
+              results.push({ id: op.id, status: 'applied' });
+              continue;
+            }
+            existing = await resolveSet(op.clientId);
+            if (!existing || !existing.sessionId.equals(resolvedSessionId))
+              throw new IdentityError('Set identity or parent mismatch');
+            checkIdentity(op.clientId, op.payload, existing);
           }
+          if (
+            (existing.updatedAt && existing.updatedAt > opDate) ||
+            (existing.deletedAt && existing.deletedAt >= opDate)
+          ) {
+            results.push({ id: op.id, status: 'skipped' });
+            continue;
+          }
+
+          if ('exercise' in op.payload) existing.exercise = op.payload['exercise'] as string;
+          if ('setIndex' in op.payload) existing.setIndex = op.payload['setIndex'] as number;
+          if ('load' in op.payload) existing.load = op.payload['load'] as number | undefined;
+          if ('loadUnit' in op.payload)
+            existing.loadUnit = (op.payload['loadUnit'] as 'perHand' | 'total') || 'perHand';
+          if ('reps' in op.payload) existing.reps = op.payload['reps'] as number | undefined;
+          if ('rir' in op.payload) existing.rir = op.payload['rir'] as number | undefined;
+          if ('isWarmup' in op.payload) existing.isWarmup = Boolean(op.payload['isWarmup']);
+          if ('status' in op.payload && typeof op.payload['status'] === 'string') {
+            existing.status = op.payload['status'] as SetStatus;
+          }
+          if ('skipReason' in op.payload) {
+            existing.skipReason = op.payload['skipReason'] as SkipReason | undefined;
+          }
+          if ('skipNote' in op.payload) {
+            existing.skipNote =
+              typeof op.payload['skipNote'] === 'string' ? op.payload['skipNote'] : undefined;
+          }
+          if ('bodyArea' in op.payload) {
+            existing.bodyArea =
+              typeof op.payload['bodyArea'] === 'string' ? op.payload['bodyArea'] : undefined;
+          }
+          if ('severity' in op.payload) {
+            existing.severity =
+              typeof op.payload['severity'] === 'number' ? op.payload['severity'] : undefined;
+          }
+
+          existing.updatedAt = opDate;
+          existing.markModified('updatedAt');
+          const saved = await SetLog.updateOne(
+            { _id: existing._id, sessionId: resolvedSessionId, ...writable },
+            existing.getChanges(),
+            { runValidators: true },
+          );
+          results.push({ id: op.id, status: saved.matchedCount ? 'applied' : 'skipped' });
         } else if (op.action === 'delete') {
-          const existing = await SetLog.findOne({ clientId: op.clientId });
           if (existing) {
             if (existing.updatedAt && existing.updatedAt > opDate) {
               results.push({ id: op.id, status: 'skipped' });
               continue;
             }
-            await SetLog.updateOne(
-              { _id: existing._id },
+            const removed = await SetLog.updateOne(
+              { _id: existing._id, sessionId: existing.sessionId, ...notNewer },
               { $set: { deletedAt: opDate, updatedAt: opDate } },
             );
+            if (!removed.matchedCount) {
+              results.push({ id: op.id, status: 'skipped' });
+              continue;
+            }
           }
           results.push({ id: op.id, status: 'applied' });
         }
       } else if (op.entity === 'daily') {
-        const date = (op.payload['date'] as string) || op.clientId.replace(/^daily-/, '');
-        if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date) || isFutureDateIST(date)) {
+        const key = op.clientId.replace(/^daily-/, '');
+        const date = op.payload.date ?? key;
+        if (
+          typeof date !== 'string' ||
+          ((op.clientId.startsWith('daily-') || /^\d{4}-\d{2}-\d{2}$/.test(key)) && key !== date) ||
+          !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+          isFutureDateIST(date)
+        ) {
           results.push({
             id: op.id,
             status: 'conflict',
@@ -369,28 +434,8 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
             });
             continue;
           }
-          const existing = await DailyLog.findOne({ date });
-          if (existing) {
-            if (existing.updatedAt && existing.updatedAt > opDate) {
-              results.push({ id: op.id, status: 'skipped' });
-              continue;
-            }
-
-            if ('weightKg' in op.payload)
-              existing.weightKg = op.payload['weightKg'] as number | undefined;
-            if ('steps' in op.payload) existing.steps = op.payload['steps'] as number | undefined;
-            if ('sleepHours' in op.payload)
-              existing.sleepHours = op.payload['sleepHours'] as number | undefined;
-            if ('calories' in op.payload)
-              existing.calories = op.payload['calories'] as number | undefined;
-            if ('proteinG' in op.payload)
-              existing.proteinG = op.payload['proteinG'] as number | undefined;
-            if ('note' in op.payload) existing.note = op.payload['note'] as string | undefined;
-
-            existing.updatedAt = opDate;
-            await existing.save({ timestamps: false });
-            results.push({ id: op.id, status: 'applied' });
-          } else {
+          let existing = await DailyLog.findOne({ date });
+          if (!existing) {
             const newDaily = new DailyLog({
               date,
               weightKg: op.payload['weightKg'] as number | undefined,
@@ -401,12 +446,44 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
               note: op.payload['note'] as string | undefined,
               updatedAt: opDate,
             });
-            await newDaily.save({ timestamps: false });
-            results.push({ id: op.id, status: 'applied' });
+            if (await insertIfAbsent(DailyLog, { date }, newDaily)) {
+              results.push({ id: op.id, status: 'applied' });
+              continue;
+            }
+            existing = await DailyLog.findOne({ date });
+            if (!existing) throw new IdentityError('Daily log identity changed');
           }
+          if (existing.updatedAt && existing.updatedAt > opDate) {
+            results.push({ id: op.id, status: 'skipped' });
+            continue;
+          }
+
+          if ('weightKg' in op.payload)
+            existing.weightKg = op.payload['weightKg'] as number | undefined;
+          if ('steps' in op.payload) existing.steps = op.payload['steps'] as number | undefined;
+          if ('sleepHours' in op.payload)
+            existing.sleepHours = op.payload['sleepHours'] as number | undefined;
+          if ('calories' in op.payload)
+            existing.calories = op.payload['calories'] as number | undefined;
+          if ('proteinG' in op.payload)
+            existing.proteinG = op.payload['proteinG'] as number | undefined;
+          if ('note' in op.payload) existing.note = op.payload['note'] as string | undefined;
+
+          existing.updatedAt = opDate;
+          existing.markModified('updatedAt');
+          const saved = await DailyLog.updateOne(
+            { _id: existing._id, ...notNewer },
+            existing.getChanges(),
+            { timestamps: false, runValidators: true },
+          );
+          results.push({ id: op.id, status: saved.matchedCount ? 'applied' : 'skipped' });
         } else if (op.action === 'delete') {
-          await DailyLog.deleteOne({ date });
-          results.push({ id: op.id, status: 'applied' });
+          const removed = await DailyLog.deleteOne({ date, ...notNewer });
+          results.push({
+            id: op.id,
+            status:
+              !removed.deletedCount && (await DailyLog.exists({ date })) ? 'skipped' : 'applied',
+          });
         }
       }
     } catch (err) {

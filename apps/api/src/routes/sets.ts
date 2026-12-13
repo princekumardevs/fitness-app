@@ -4,6 +4,7 @@ import { Types } from 'mongoose';
 import { requireAuth } from '../middleware/auth.js';
 import { SetLog } from '../models/SetLog.js';
 import { Session } from '../models/Session.js';
+import { IdentityError, insertIfAbsent, resolveSet } from '../services/recordIdentity.js';
 
 export const setsRouter = Router();
 
@@ -77,40 +78,45 @@ setsRouter.post('/sessions/:id/sets', requireAuth, async (req, res) => {
   }
 
   try {
-    const existing = await SetLog.findOne({ clientId: parsed.data.clientId });
-    const isNew = !existing;
-
-    const updatedAt = parsed.data.updatedAt ? new Date(parsed.data.updatedAt) : new Date();
-
-    // Compute order = max existing order + 1 for this session+exercise combo
-    let order = 0;
-    const maxOrderDoc = await SetLog.findOne({
-      sessionId: new Types.ObjectId(sessionId),
-      exercise: parsed.data.exercise,
-      deletedAt: { $exists: false },
-    })
-      .sort({ order: -1 })
-      .lean();
-    if (maxOrderDoc?.order != null) {
-      order = maxOrderDoc.order + 1;
+    const { clientId } = parsed.data;
+    const parent = new Types.ObjectId(sessionId);
+    if (!(await Session.exists({ _id: parent, deletedAt: { $exists: false } }))) {
+      throw new IdentityError('Unknown parent session');
     }
-
-    const setLog = await SetLog.findOneAndUpdate(
-      { clientId: parsed.data.clientId },
-      {
-        $set: {
-          ...parsed.data,
-          sessionId: new Types.ObjectId(sessionId),
-          updatedAt,
-          ...(isNew ? { order } : {}),
-        },
-      },
-      { upsert: true, new: true, setDefaultsOnInsert: true },
+    const updatedAt = parsed.data.updatedAt ? new Date(parsed.data.updatedAt) : new Date();
+    let existing = await resolveSet(clientId);
+    if (!existing) {
+      const last = await SetLog.findOne({
+        sessionId: parent,
+        exercise: parsed.data.exercise,
+        deletedAt: { $exists: false },
+      })
+        .sort({ order: -1 })
+        .lean();
+      const candidate = new SetLog({
+        ...parsed.data,
+        sessionId: parent,
+        updatedAt,
+        order: (last?.order ?? -1) + 1,
+      });
+      if (await insertIfAbsent(SetLog, { clientId }, candidate)) {
+        res.status(201).json(candidate);
+        return;
+      }
+      existing = await resolveSet(clientId);
+    }
+    if (!existing || existing.clientId !== clientId || !existing.sessionId.equals(parent)) {
+      throw new IdentityError('Set identity or parent mismatch');
+    }
+    // Preserve the existing POST-as-upsert behavior for the same parent.
+    const updated = await SetLog.findOneAndUpdate(
+      { _id: existing._id, sessionId: parent, updatedAt: { $lte: updatedAt } },
+      { $set: { ...parsed.data, updatedAt } },
+      { new: true },
     );
-
-    res.status(isNew ? 201 : 200).json(setLog);
+    res.status(200).json(updated ?? (await SetLog.findById(existing._id)));
   } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+    res.status(err instanceof IdentityError ? 400 : 500).json({ error: (err as Error).message });
   }
 });
 
@@ -137,7 +143,7 @@ setsRouter.patch('/sessions/:id/reorder', requireAuth, async (req, res) => {
       order.map((setId, index) => {
         if (!Types.ObjectId.isValid(setId)) return Promise.resolve();
         return SetLog.updateOne(
-          { _id: new Types.ObjectId(setId) },
+          { _id: new Types.ObjectId(setId), sessionId, exercise: parsed.data.exercise },
           { $set: { order: index, updatedAt: now } },
         );
       }),

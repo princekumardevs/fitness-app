@@ -12,6 +12,7 @@ import { requireAuth } from '../middleware/auth.js';
 import { Session } from '../models/Session.js';
 import { SetLog } from '../models/SetLog.js';
 import { PlanDay } from '../models/PlanDay.js';
+import { IdentityError, insertSession, resolveSession } from '../services/recordIdentity.js';
 import { computeLastSetsByExercise, computeSessionSummary } from '../services/sessionHelper.js';
 import { purgeSoftDeletedRecords } from '../services/purgeService.js';
 
@@ -277,8 +278,11 @@ sessionsRouter.post('/sessions', requireAuth, async (req, res) => {
 
   try {
     // clientId deduplication — idempotent create
-    if (parsed.data.clientId) {
-      const existing = await Session.findOne({ clientId: parsed.data.clientId }).lean();
+    const { clientId } = parsed.data;
+    if (clientId !== undefined) {
+      const existing = await resolveSession(clientId);
+      if (existing && existing.clientId !== clientId)
+        throw new IdentityError('Conflicting session ID');
       if (existing) {
         res.status(200).json(existing);
         return;
@@ -312,7 +316,18 @@ sessionsRouter.post('/sessions', requireAuth, async (req, res) => {
       finishedAt: parsed.data.finishedAt ? new Date(parsed.data.finishedAt) : undefined,
     };
 
-    const session = await Session.create(sessionPayload);
+    const session = new Session(sessionPayload);
+    if (clientId) {
+      session.createdAt = session.updatedAt = new Date();
+      if (!(await insertSession(session))) {
+        const winner = await resolveSession(clientId);
+        if (winner?.clientId !== clientId) throw new IdentityError('Conflicting session ID');
+        res.status(200).json(winner);
+        return;
+      }
+    } else {
+      await session.save();
+    }
 
     // If whole-day skip with shift requested
     if (parsed.data.status === 'skipped' && parsed.data.shiftRestOfWeek) {
@@ -369,7 +384,7 @@ sessionsRouter.post('/sessions', requireAuth, async (req, res) => {
 
     res.status(201).json(responseBody);
   } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+    res.status(err instanceof IdentityError ? 400 : 500).json({ error: (err as Error).message });
   }
 });
 
