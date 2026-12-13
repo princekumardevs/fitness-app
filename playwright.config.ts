@@ -9,6 +9,7 @@ for (const key of Object.keys(process.env)) {
 
 export default defineConfig({
   testDir: './e2e',
+  testIgnore: '**/*.pwa.spec.ts',
   workers: 1,
   forbidOnly: !!process.env.CI,
   reporter: 'list',

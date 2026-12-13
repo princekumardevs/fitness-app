@@ -1,22 +1,26 @@
 # FitTrack status
 
-Phase 2A is complete locally on `improvement/fittrack-v2`. Phase 1E.3 was committed separately as `c1e9a59`. Phase 1E rollback checkpoint `0ff1a0e`. Phase 1E.4 is deferred.
+Phase 2B is complete locally on `improvement/fittrack-v2` from Phase 2A checkpoint `d888223`. Phase 1E rollback checkpoint `0ff1a0e`. Phase 1E.4 is deferred.
 
-## Phase 2A
+## Phase 2B — approved local checkpoint
 
-Isolated Playwright infrastructure validated locally on Windows with Node 24.24.0 from `c1e9a59`. All 30 checks passed with CI settings and two workers, 15 each on Chromium (Pixel 7) and WebKit (iPhone 13). Lint, workspace and E2E typechecks passed. The separate Linux CI job awaits its first hosted run. See [testing](TESTING.md) for isolation and scope.
+The validated baseline is 711 unit and integration tests and 44 browser checks. Hosted Linux CI remains pending.
 
-The 711-test baseline below is unchanged. No application or shared build configuration changes required a new unit run or production build. The old hardcoded signing value remains in Git history. Rotate it if it was ever used outside tests.
+After an offline restart, both browsers lost the Resume Workout action with an empty queue. With a pending set, the upload succeeded but resuming showed a blank workout. React Query now starts with the browser's network state and refetches stale or failed plan and today's session queries on reconnect. IDs, API, database schemas, IndexedDB v5 and queue semantics are unchanged.
+
+All 44 Playwright checks passed locally with CI settings and two workers, 22 each on Chromium (Pixel 7) and WebKit (iPhone 13). The default suite passed 40/40 including the original 30. The separate production service worker suite passed 4/4. Both engines exercised two-tab Web Locks, offline editing, retry, ordering, deletion, restoration and reload recovery. See [testing](TESTING.md) for isolation and scope. Starting a new live workout still needs connectivity. The offline shell does not cache API responses.
 
 ## Last validated baseline
 
 - 711/711 Vitest tests across 88 files. API 275, web 230, shared 206. All existing assertions, fixtures and snapshots retained.
-- Targeted tests passed 75/75. Strict peer dependency tree, lint, changed-file formatting, full workspace typecheck and production build passed. Checked the manifest, icons, registration, four vendor chunks and service worker precache (36 entries).
-- Vitest 4 source coverage in statements / branches / functions / lines order. Shared 95.54 / 85.73 / 97.38 / 96.55%, above unchanged 80% thresholds. Web 69.16 / 64.20 / 60.86 / 71.04%. No API coverage script. See [testing](TESTING.md) for scope changes.
-- Windows, temporary Node 24.24.0, npm 11.21.3, Mongoose 9.13.4, one MongoDB driver 7.9.1, BSON 7.3.4, Memory Server 12.0.0, disposable mongod 7.0.24.
+- Lint, changed-file formatting, workspace and E2E typechecks and production build passed. Service worker precache contained 36 entries.
+- Vitest 4 source coverage in statements / branches / functions / lines order. Shared 95.54 / 85.73 / 97.38 / 96.55%, above unchanged 80% thresholds. Web 69.14 / 64.20 / 60.86 / 71.01%. No API coverage script. See [testing](TESTING.md) for scope changes.
+- Windows, temporary Node 24.24.0, npm 10.9.2, disposable mongod 7.0.24. The Phase 1E.3 strict dependency check used npm 11.21.3, Mongoose 9.13.4, one MongoDB driver 7.9.1, BSON 7.3.4 and Memory Server 12.0.0.
 - Phase 1E.2 verified that Mongoose 8.24.10 and 9.13.4 read each other's synthetic writes. Verified 10 collections, 125 paths, 29 indexes and 12 documents. Fresh indexes omit obsolete background metadata. No data migration required by these tests.
 
 ## Security snapshot
+
+The old hardcoded signing value remains in Git history. Rotate it if it was ever used outside tests.
 
 All five identified driver advisories resolved. No known direct Mongoose finding at validation. Audit results change over time.
 
@@ -28,4 +32,4 @@ All five identified driver advisories resolved. No known direct Mongoose finding
 
 Verify deployed Node and Atlas versions, authentication options, recoverable backup and Linux CI before deployment. Package engines target Node 24. CI and Render configuration share [`.node-version`](../.node-version). Verify Render overrides on both services. Confirm optional Linux LZMA handling and Memory Server's default mongod 8.3.16. Neither was exercised locally.
 
-Real-browser recovery, older tabs, cross-tab coordination without Web Locks and multiple API processes remain unverified. No exactly-once guarantee. See [decisions](DECISIONS.md).
+Installed device behavior, older tabs, cross-tab coordination without Web Locks and multiple API processes remain unverified. No exactly-once guarantee. See [decisions](DECISIONS.md).

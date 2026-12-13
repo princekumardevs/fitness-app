@@ -61,6 +61,23 @@ export const test = base.extend<object, { stack: Stack }>({
           res.type('text/event-stream').end('event: done\ndata: {}\n\n'),
         );
         api.use(app);
+        if (workerInfo.project.use.serviceWorkers === 'allow') {
+          const site = express();
+          // A service worker can bypass browser routing. Constrain both the
+          // document and worker scripts to this disposable origin.
+          site.use((req, res, next) => {
+            if (req.path.startsWith('/api/')) return api(req, res, next);
+            res.setHeader(
+              'Content-Security-Policy',
+              "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:",
+            );
+            next();
+          });
+          site.use(express.static(resolve(root, 'test-results/pwa/site')));
+          frontend.on('request', site);
+          await provide({ origin: await listen(frontend), passcode });
+          return;
+        }
         const target = await listen(backend);
         // Tailwind resolves the app's content globs from the working directory.
         process.chdir(resolve(root, 'apps/web'));

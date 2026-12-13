@@ -20,7 +20,7 @@ $env:MONGOMS_DISABLE_POSTINSTALL = 'true'
 $env:MONGOMS_RUNTIME_DOWNLOAD = 'false'
 ```
 
-## Isolated Playwright (Phase 2A)
+## Isolated Playwright (Phase 2B)
 
 Use Node 24 and the locked workspace dependencies. Run from the repository root. No development servers, application credentials, manual login or seed commands are needed.
 
@@ -29,16 +29,25 @@ npm run build:shared
 npx playwright install chromium webkit
 npx tsc -p e2e
 npm run test:e2e
+npm run test:e2e:pwa
 # Example targeted run
-npm run test:e2e -- offline-sync --project="iPhone 13"
+npm run test:e2e -- workout-sync --project="iPhone 13"
 ```
 
 The first run needs the matching browser binaries and Memory Server's mongod 7.0.24 in `node_modules/.cache/mongodb-memory-server` or network access to download them. Linux CI installs browser system dependencies in a separate job.
 
-- Import `test` from `e2e/fixtures.ts`. Each worker owns a loopback Vite frontend and Express API on OS-assigned ports. Vite skips the development config and env files. The API imports the app directly. Never use absolute service URLs. Use relative paths with `page.request` because browser routing does not intercept APIRequestContext traffic.
+- Import `test` from `e2e/fixtures.ts`. The default suite blocks service workers and excludes `*.pwa.spec.ts`. Each worker owns a loopback Vite frontend and Express API on OS-assigned ports. Vite skips the development config and env files. The API imports the app directly. Never use absolute service URLs. Use relative paths with `page.request` because browser routing does not intercept APIRequestContext traffic.
 - Workers inherit an allowlist of environment variables. Each creates fresh signing material, a random passcode and a disposable local database. Each test clears the synthetic collections, initializes the default plan and authenticates through the login endpoint in a fresh browser context. Worker teardown closes servers, disconnects Mongoose and stops mongod.
-- Pixel 7 runs Chromium and iPhone 13 runs WebKit. Browser requests outside the frontend origin and WebSockets are blocked. The test API stubs coach chat and log parsing. Service workers are blocked, so offline tests cover the page and its IndexedDB queue. Installed PWA caching and real-device behavior remain unverified.
+- Pixel 7 runs Chromium and iPhone 13 runs WebKit. Browser requests outside the frontend origin and WebSockets are blocked. The test API stubs coach chat and log parsing.
 - Screenshots are attached under ignored `test-results/`. Treat any debug traces as sensitive because they may include temporary cookies.
+
+### Offline and reconnect checks
+
+- `workout-sync.spec.ts` starts a live workout online and logs and edits sets offline. It checks committed IndexedDB rows, sync requests and disposable API reads. A held response tests edits during upload. A rejected operation survives reload until manual retry.
+- Offline past-workout creation exercises parent and child writes. The API commits the parent before a simulated 503. Automatic retry must preserve identity and precede the prefilled sets. Separate checks cover independent set deletion, session deletion and recycle bin restore.
+- The two-tab test holds the shared Web Lock until both tabs contend for it, then verifies a single upload. It skips when Web Locks are unavailable. Both tested engines supported this check.
+- `playwright.pwa.config.ts` runs only `*.pwa.spec.ts`. It builds the production Vite config with env files disabled into `test-results/pwa/site`. The loopback origin serves those assets and the same isolated API. A same-origin content security policy also restricts worker traffic that can bypass Playwright routes. Run the suites sequentially because Playwright clears its output directory.
+- Both engines check service worker control, Cache Storage, offline reload, startup in a new page, a previously unopened lazy view and workout recovery after reconnect with and without queued edits. Chromium also checks `fromServiceWorker()` on the navigation. WebKit relies on the observable cache and offline behavior. These are fresh emulated contexts. Physical devices, installed home-screen launches, storage eviction and background sync remain unverified.
 
 ## Choose checks by risk
 

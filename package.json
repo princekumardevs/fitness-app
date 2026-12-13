@@ -12,6 +12,7 @@
     "build": "npm run build:shared && npm run build --workspace=apps/api && npm run build --workspace=apps/web",
     "test": "npm run build:shared && npm run test --workspaces --if-present",
     "test:e2e": "playwright test",
+    "test:e2e:pwa": "playwright test --config playwright.pwa.config.ts",
     "lint": "eslint . --ext .ts,.tsx",
     "lint:fix": "eslint . --ext .ts,.tsx --fix",
     "format": "prettier --write .",

@@ -179,6 +179,7 @@ function MainApp() {
   } = useQuery({
     queryKey: ['plan'],
     queryFn: api.getPlan,
+    refetchOnReconnect: true,
   });
 
   // Handle 401 auth error
@@ -192,6 +193,7 @@ function MainApp() {
   const { data: todaySessions = [] } = useQuery({
     queryKey: ['sessions', todayDate],
     queryFn: () => api.getSessions(todayDate, todayDate),
+    refetchOnReconnect: true,
     enabled: isAuthenticated,
   });
 

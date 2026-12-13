@@ -14,7 +14,8 @@
 | 1E.1  | Mongoose 9, patched driver, rollback checks and safer logs       | `451ca96`   |
 | 1E.2  | Zod 4 migration and contract checks                              | `d86aa717`  |
 | 1E.3  | Node 24 and secure testing toolchain, 711/711 tests passed       | `c1e9a59`   |
-| 2A    | Isolated Playwright and CI, 30/30 mobile checks passed locally   | This commit |
+| 2A    | Isolated Playwright and CI, 30/30 mobile checks passed locally   | `d888223`   |
+| 2B    | Offline recovery and sync, 711 Vitest and 44 E2E checks passed   | This commit |
 
 ## Deferred
 
@@ -24,4 +25,4 @@
 
 Equipment constraints and password verification remain deferred audit topics. Hosted Linux CI validation is pending.
 
-Track production prerequisites in [status](STATUS.md). Separate follow-ups cover multi-process identity guarantees, read-only duplicate diagnostics, cross-tab recovery and broader error disclosure. No automatic historical repair or index migration.
+Track production prerequisites in [status](STATUS.md). Separate follow-ups cover multi-process identity guarantees, read-only duplicate diagnostics, cross-tab recovery without Web Locks and broader error disclosure. No automatic historical repair or index migration.
