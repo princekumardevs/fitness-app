@@ -319,7 +319,23 @@ setsRouter.post('/sets/:id/restore', requireAuth, async (req, res) => {
   try {
     const updated = await SetLog.findByIdAndUpdate(
       id,
-      { $unset: { deletedAt: '' } },
+      [
+        // Set undo follows an acknowledged sync delete. Advance its clock
+        // atomically, even when that delete used a client clock ahead of ours.
+        // An already restored row must be a no-op on replay.
+        {
+          $set: {
+            updatedAt: {
+              $cond: [
+                '$deletedAt',
+                { $max: ['$$NOW', { $add: ['$deletedAt', 1] }, { $add: ['$updatedAt', 1] }] },
+                '$updatedAt',
+              ],
+            },
+          },
+        },
+        { $unset: 'deletedAt' },
+      ],
       { new: true },
     );
 

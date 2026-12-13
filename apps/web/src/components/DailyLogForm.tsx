@@ -7,6 +7,7 @@ interface DailyLogFormProps {
   initialData?: Partial<IDailyLog> | null;
   onSave: (data: Partial<IDailyLog>) => void;
   isSaving?: boolean;
+  syncState?: 'pending' | 'failed';
 }
 
 // Labelled metric input field with icon
@@ -67,6 +68,7 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
   initialData,
   onSave,
   isSaving,
+  syncState,
 }) => {
   const [weightKg, setWeightKg] = useState<number | null>(initialData?.weightKg ?? null);
   const [steps, setSteps] = useState<number | null>(initialData?.steps ?? null);
@@ -168,7 +170,11 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
               color: 'var(--color-text)',
             }}
           >
-            ✓ Saved
+            {syncState === 'failed'
+              ? 'Sync failed'
+              : syncState === 'pending' || isSaving
+                ? 'Pending sync'
+                : '✓ Saved'}
           </span>
         )}
       </div>

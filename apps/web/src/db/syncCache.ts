@@ -53,7 +53,10 @@ export function fetchDailyLog(date: string) {
   );
 }
 
-function applySetEdit(session: SessionDetailResponse, edit: SyncQueueItem) {
+export function applySetEdit(
+  session: Pick<SessionDetailResponse, 'sets' | '_id' | 'clientId'>,
+  edit: Omit<SyncQueueItem, 'createdAt'>,
+) {
   const index = session.sets.findIndex(
     (set) => set.clientId === edit.clientId || set._id === edit.clientId,
   );
@@ -61,12 +64,23 @@ function applySetEdit(session: SessionDetailResponse, edit: SyncQueueItem) {
   if (edit.action === 'delete') {
     if (set) session.sets.splice(index, 1);
   } else if (set) {
-    session.sets[index] = { ...set, ...edit.payload, updatedAt: edit.updatedAt };
-  } else if (edit.payload.sessionId === session._id && session._id && edit.payload.exercise) {
+    session.sets[index] = {
+      ...set,
+      ...edit.payload,
+      sessionId: set.sessionId,
+      updatedAt: edit.updatedAt,
+    };
+  } else if (
+    session._id &&
+    edit.payload.exercise &&
+    (edit.payload.sessionId === session._id ||
+      (session.clientId && edit.payload.sessionId === session.clientId))
+  ) {
     session.sets.push({
       loadUnit: 'perHand',
       isWarmup: false,
       ...edit.payload,
+      sessionId: session._id,
       clientId: edit.clientId,
       updatedAt: edit.updatedAt,
     } as ISetLog);
@@ -75,10 +89,22 @@ function applySetEdit(session: SessionDetailResponse, edit: SyncQueueItem) {
 
 export function fetchSession(id: string) {
   return readWithEdits(
-    () => apiClient.getSession(id),
+    async () => {
+      if (navigator.onLine) {
+        try {
+          return await apiClient.getSession(id);
+        } catch (error) {
+          // Never substitute stale data for an explicit server rejection.
+          if (!(error instanceof TypeError)) throw error;
+        }
+      }
+      const cached = await db.cachedSessions.get(id);
+      if (!cached?.sets) throw new Error('No cached session');
+      return cached as SessionDetailResponse;
+    },
     async (data, edits) => {
       const session = { ...data, sets: [...data.sets] };
-      let deleted = false;
+      let deleted = Boolean(data.deletedAt);
       for (const edit of edits) {
         if (
           edit.entity === 'session' &&

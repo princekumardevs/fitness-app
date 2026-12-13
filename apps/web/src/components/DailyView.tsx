@@ -23,6 +23,7 @@ interface DailyViewProps {
   selectedDate: string;
   onSelectDate: (date: string) => void;
   dailyLog?: IDailyLog | null;
+  dailySyncState?: 'pending' | 'failed';
   onSaveDailyLog: (data: Partial<IDailyLog>) => void;
   isSaving?: boolean;
   weightPoints: WeightTrendPoint[];
@@ -57,6 +58,7 @@ export const DailyView: React.FC<DailyViewProps> = ({
   selectedDate,
   onSelectDate,
   dailyLog,
+  dailySyncState,
   onSaveDailyLog,
   isSaving,
   weightPoints,
@@ -187,6 +189,7 @@ export const DailyView: React.FC<DailyViewProps> = ({
       <DailyLogForm
         date={selectedDate}
         initialData={dailyLog}
+        syncState={dailySyncState}
         onSave={onSaveDailyLog}
         isSaving={isSaving}
       />

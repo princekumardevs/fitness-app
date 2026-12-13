@@ -78,6 +78,27 @@ export interface SyncResult {
   error?: string;
 }
 
+// A session's tombstone and the matching child cascade span two writes.
+// Serialize competing lifecycle operations by the resolved MongoDB ID in
+// this API process, including clients that address the same row by alias.
+const lifecycleWrites = new Map<string, Promise<void>>();
+
+function reserveLifecycle(id: string) {
+  const previous = lifecycleWrites.get(id);
+  let release!: () => void;
+  const current = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  lifecycleWrites.set(id, current);
+  return {
+    previous,
+    finish() {
+      if (lifecycleWrites.get(id) === current) lifecycleWrites.delete(id);
+      release();
+    },
+  };
+}
+
 syncRouter.post('/sync', requireAuth, async (req, res) => {
   const parseResult = syncBatchSchema.safeParse(req.body);
   if (!parseResult.success) {
@@ -95,6 +116,7 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
   }
 
   for (const op of operations) {
+    let lifecycle: ReturnType<typeof reserveLifecycle> | undefined;
     try {
       if (!op.id.trim() || ambiguous.has(op.id) || !op.clientId.trim()) {
         throw new IdentityError('Missing or ambiguous operation or record ID');
@@ -121,6 +143,14 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
       if (op.entity === 'session') {
         let existing = await resolveSession(op.clientId);
         checkIdentity(op.clientId, op.payload, existing);
+        if (existing && (op.action === 'delete' || op.payload.deletedAt === null)) {
+          const id = String(existing._id);
+          lifecycle = reserveLifecycle(id);
+          await lifecycle.previous;
+          existing = await resolveSession(op.clientId);
+          if (String(existing?._id) !== id) throw new IdentityError('Session identity changed');
+          checkIdentity(op.clientId, op.payload, existing);
+        }
         if (op.action === 'upsert') {
           const validPayload = syncSessionPayloadSchema.safeParse(op.payload);
           if (!validPayload.success) {
@@ -243,7 +273,18 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
             }
           }
 
+          // History edits previously went through PATCH, which marks them edited.
+          if (
+            ['date', 'planDayKey', 'notes', 'fatigue'].some((key) => key in op.payload) &&
+            op.payload.clientId === undefined
+          )
+            existing.editedAt = opDate;
           existing.updatedAt = opDate;
+          // Mongoose omits values equal to the initial read. An older
+          // request can still commit between that read and our guarded write.
+          for (const field of ['date', 'planDayKey', 'notes', 'fatigue']) {
+            if (field in op.payload) existing.markModified(field);
+          }
           existing.markModified('updatedAt');
           const saved = await Session.updateOne(
             { _id: existing._id, ...writable },
@@ -321,7 +362,18 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
             throw new IdentityError('Could not resolve active parent session for set');
           const resolvedSessionId = parent._id;
           if (!existing) {
+            // Match REST append semantics on first insert only. Replays and
+            // edits must never reset a user's explicit ordering.
+            const last = await SetLog.findOne({
+              sessionId: resolvedSessionId,
+              exercise: op.payload.exercise,
+              deletedAt: { $exists: false },
+            })
+              .sort({ order: -1 })
+              .select('order')
+              .lean();
             const newSet = new SetLog({
+              order: (last?.order ?? -1) + 1,
               sessionId: resolvedSessionId,
               exercise: op.payload['exercise'],
               setIndex: op.payload['setIndex'],
@@ -383,6 +435,17 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
           }
 
           existing.updatedAt = opDate;
+          for (const field of [
+            'exercise',
+            'setIndex',
+            'load',
+            'loadUnit',
+            'reps',
+            'rir',
+            'isWarmup',
+          ]) {
+            if (field in op.payload) existing.markModified(field);
+          }
           existing.markModified('updatedAt');
           const saved = await SetLog.updateOne(
             { _id: existing._id, sessionId: resolvedSessionId, ...writable },
@@ -470,6 +533,9 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
           if ('note' in op.payload) existing.note = op.payload['note'] as string | undefined;
 
           existing.updatedAt = opDate;
+          for (const field of ['weightKg', 'steps', 'sleepHours', 'calories', 'proteinG', 'note']) {
+            if (field in op.payload) existing.markModified(field);
+          }
           existing.markModified('updatedAt');
           const saved = await DailyLog.updateOne(
             { _id: existing._id, ...notNewer },
@@ -488,6 +554,8 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
       }
     } catch (err) {
       results.push({ id: op.id, status: 'conflict', error: (err as Error).message });
+    } finally {
+      lifecycle?.finish();
     }
   }
 

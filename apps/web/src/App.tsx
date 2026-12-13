@@ -28,7 +28,8 @@ import { TabBar, CardSkeleton, UndoSnackbar, ConfirmDialog } from './components/
 import { type SkipConfirmData } from './components/SkipBottomSheet.tsx';
 import { CATALOG_EXERCISES } from './constants/exercises.ts';
 import { db } from './db/index.ts';
-import { enqueueOperation } from './db/syncManager.ts';
+import { liveQuery } from 'dexie';
+import { newSet, operation, recordId, refreshAfterSync, write } from './db/queuedWrites.ts';
 import { fetchDailyLog, fetchSession } from './db/syncCache.ts';
 import { usePWAInstall } from './hooks/usePWAInstall.ts';
 
@@ -93,6 +94,7 @@ type ActiveSessionWithDetails = ISession & {
 
 function MainApp() {
   const qc = useQueryClient();
+  useEffect(() => refreshAfterSync(qc), [qc]);
   const [todayDate] = useState(() => getTodayDateIST());
   const [selectedKey, setSelectedKey] = useState<PlanDayKey>(() => getDayKeyFromDate(todayDate));
   const [mainTab, setMainTab] = useState<
@@ -126,7 +128,7 @@ function MainApp() {
   const [showAddPastSession, setShowAddPastSession] = useState(false);
   const [isViewingRecycleBin, setIsViewingRecycleBin] = useState(false);
   const [sessionToDeleteId, setSessionToDeleteId] = useState<string | null>(null);
-  const [undoSessionId, setUndoSessionId] = useState<string | null>(null);
+  const [undoSession, setUndoSession] = useState<{ id: string; pending: boolean } | null>(null);
   const [restoringSessionId, setRestoringSessionId] = useState<string | null>(null);
   // UndoSnackbar for set deletes in history
   const [undoSetId, setUndoSetId] = useState<string | null>(null);
@@ -138,6 +140,19 @@ function MainApp() {
 
   // Daily log state
   const [selectedDailyDate, setSelectedDailyDate] = useState<string>(() => todayDate);
+  const [dailySyncState, setDailySyncState] = useState<'pending' | 'failed'>();
+  useEffect(() => {
+    const subscription = liveQuery(() =>
+      db.syncQueue
+        .where('clientId')
+        .equals('daily-' + selectedDailyDate)
+        .toArray(),
+    ).subscribe((rows) => {
+      const last = rows.filter((row) => row.entity === 'daily').at(-1);
+      setDailySyncState(last ? (last.status ?? 'pending') : undefined);
+    });
+    return () => subscription.unsubscribe();
+  }, [selectedDailyDate]);
 
   // Weekly volume state
   const [selectedVolumeWeek, setSelectedVolumeWeek] = useState<string>(() => todayDate);
@@ -220,19 +235,7 @@ function MainApp() {
   // Fetch active session with sets (stale-while-revalidate via IndexedDB)
   const { data: activeSessionData } = useQuery<ActiveSessionWithDetails | null>({
     queryKey: ['session', activeSessionId],
-    queryFn: async () => {
-      try {
-        if (typeof navigator !== 'undefined' && !navigator.onLine) {
-          const cached = await db.cachedSessions.get(activeSessionId!);
-          if (cached) return cached as unknown as ActiveSessionWithDetails;
-        }
-        return await fetchSession(activeSessionId!);
-      } catch {
-        const cached = await db.cachedSessions.get(activeSessionId!);
-        if (cached) return cached as unknown as ActiveSessionWithDetails;
-        throw new Error('Failed to load session');
-      }
-    },
+    queryFn: () => fetchSession(activeSessionId!),
     enabled: Boolean(activeSessionId && view === 'session'),
   });
 
@@ -492,116 +495,33 @@ function MainApp() {
       isWarmup?: boolean;
     }) => {
       if (!activeSessionId) throw new Error('No active session');
-      const clientId = `client-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      const updatedAt = new Date().toISOString();
-
-      await enqueueOperation({
-        opId: `set-${clientId}-${Date.now()}`,
-        entity: 'set',
-        action: 'upsert',
-        clientId,
-        updatedAt,
-        isNew: true,
-        payload: {
-          sessionId: activeSessionId,
-          exercise: exerciseSlug,
-          setIndex,
-          load,
-          loadUnit: 'perHand',
-          reps,
-          rir,
-          isWarmup,
-          clientId,
-        },
-      });
-
-      if (typeof navigator !== 'undefined' && navigator.onLine) {
-        try {
-          return await api.createSet(activeSessionId, {
-            exercise: exerciseSlug,
-            setIndex,
-            load,
-            loadUnit: 'perHand',
-            reps,
-            rir,
-            isWarmup,
-            clientId,
-            updatedAt,
-          });
-        } catch {
-          // offline queue will sync later
-        }
-      }
-      return null;
-    },
-    onMutate: async (newSet) => {
-      await qc.cancelQueries({ queryKey: ['session', activeSessionId] });
-      const previous = qc.getQueryData<ISession & { sets: ISetLog[] }>([
-        'session',
-        activeSessionId,
-      ]);
-      if (previous) {
-        const optimisticSet: ISetLog = {
-          _id: `temp-${Date.now()}`,
-          sessionId: activeSessionId!,
-          exercise: newSet.exerciseSlug,
-          setIndex: newSet.setIndex,
-          load: newSet.load,
-          loadUnit: 'perHand',
-          reps: newSet.reps,
-          rir: newSet.rir ?? 2,
-          isWarmup: newSet.isWarmup ?? false,
-          clientId: `client-${Date.now()}`,
-          updatedAt: new Date().toISOString(),
-        };
-        qc.setQueryData(['session', activeSessionId], {
-          ...previous,
-          sets: [...(previous.sets ?? []), optimisticSet],
-        });
-      }
-      return { previous };
-    },
-    onError: (_err, _vars, context) => {
-      if (context?.previous) {
-        qc.setQueryData(['session', activeSessionId], context.previous);
-      }
-    },
-    onSettled: () => {
-      qc.invalidateQueries({ queryKey: ['session', activeSessionId] });
+      return write(
+        qc,
+        newSet(activeSessionId, { exercise: exerciseSlug, setIndex, load, reps, rir, isWarmup }),
+      );
     },
   });
 
+  // Active and historical sets can be the same record. Pending creates use
+  // their original client key until the canonical MongoDB ID is available.
   const updateSetMutation = useMutation({
-    mutationFn: ({ setId, updated }: { setId: string; updated: Partial<ISetLog> }) =>
-      api.updateSet(setId, updated),
-    onMutate: async ({ setId, updated }) => {
-      await qc.cancelQueries({ queryKey: ['session', activeSessionId] });
-      const previous = qc.getQueryData<ISession & { sets: ISetLog[] }>([
-        'session',
-        activeSessionId,
-      ]);
-      if (previous && previous.sets) {
-        qc.setQueryData(['session', activeSessionId], {
-          ...previous,
-          sets: previous.sets.map((s) => (s._id === setId ? { ...s, ...updated } : s)),
-        });
-      }
-      return { previous };
-    },
-    onError: (_err, _vars, context) => {
-      if (context?.previous) {
-        qc.setQueryData(['session', activeSessionId], context.previous);
-      }
-    },
-    onSettled: () => {
-      qc.invalidateQueries({ queryKey: ['session', activeSessionId] });
-    },
+    mutationFn: ({
+      sessionId,
+      setId,
+      data,
+    }: {
+      sessionId: string;
+      setId: string;
+      data: Partial<ISetLog>;
+    }) => write(qc, operation('set', setId, { ...data, sessionId })),
   });
 
   const deleteSetMutation = useMutation({
-    mutationFn: (setId: string) => api.deleteSet(setId),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['session', activeSessionId] });
+    mutationFn: ({ sessionId, setId }: { sessionId: string; setId: string; undo?: boolean }) =>
+      write(qc, operation('set', setId, { sessionId }, 'delete')),
+    onSuccess: (result, vars) => {
+      // Set restore is REST-only. Never issue it ahead of a queued delete.
+      if (vars.undo && result === 'applied') setUndoSetId(vars.setId);
     },
   });
 
@@ -784,276 +704,54 @@ function MainApp() {
       notes?: string;
       prefillFromPlan?: boolean;
     }) => {
-      const clientId = `sess-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      const updatedAt = new Date().toISOString();
-
-      await enqueueOperation({
-        opId: `session-${clientId}-${Date.now()}`,
-        entity: 'session',
-        action: 'upsert',
-        clientId,
-        updatedAt,
-        isNew: true,
-        payload: {
-          date: data.date,
-          planDayKey: data.planDayKey,
-          notes: data.notes,
-          clientId,
-        },
-      });
-
-      const session = await api.createSession({
+      const clientId = recordId('sess');
+      const parent = operation('session', clientId, {
         date: data.date,
         planDayKey: data.planDayKey,
         notes: data.notes,
         clientId,
+        status: 'in_progress',
       });
-
-      // Prefill sets from plan if requested
-      if (data.prefillFromPlan && session._id) {
-        const pd = planDays.find((p) => p.key === data.planDayKey);
-        if (pd?.items) {
-          for (const item of pd.items) {
-            const numSets = item.sets ?? 3;
-            for (let i = 1; i <= numSets; i++) {
-              const setClientId = `client-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-              const setUpdatedAt = new Date().toISOString();
-              try {
-                await api.createSet(session._id, {
-                  exercise: item.exercise,
-                  setIndex: i,
-                  load: 0,
-                  loadUnit: 'perHand',
-                  reps: item.repMin ?? 10,
-                  rir: 2,
-                  isWarmup: false,
-                  clientId: setClientId,
-                  updatedAt: setUpdatedAt,
-                });
-              } catch {
-                await enqueueOperation({
-                  opId: `set-${setClientId}-${Date.now()}`,
-                  entity: 'set',
-                  action: 'upsert',
-                  clientId: setClientId,
-                  updatedAt: setUpdatedAt,
-                  payload: {
-                    sessionId: session._id,
-                    exercise: item.exercise,
-                    setIndex: i,
-                    load: 0,
-                    loadUnit: 'perHand',
-                    reps: item.repMin ?? 10,
-                    rir: 2,
-                    isWarmup: false,
-                    clientId: setClientId,
-                  },
-                });
-              }
-            }
-          }
-        }
-      }
-
-      return session;
-    },
-    onSuccess: (session) => {
-      setShowAddPastSession(false);
-      qc.invalidateQueries({ queryKey: ['history'] });
-      qc.invalidateQueries({ queryKey: ['insights'] });
-      if (session._id) {
-        qc.invalidateQueries({ queryKey: ['session', session._id] });
-        setSelectedHistorySessionId(session._id);
-      }
-    },
-  });
-
-  // Update a history session (date, planDayKey, notes, fatigue)
-  const updateHistorySessionMutation = useMutation({
-    mutationFn: async ({
-      sessionId,
-      data,
-    }: {
-      sessionId: string;
-      data: Parameters<typeof api.updateSession>[1];
-    }) => {
-      const updatedAt = new Date().toISOString();
-      await enqueueOperation({
-        opId: `session-${sessionId}-${Date.now()}`,
-        entity: 'session',
-        action: 'upsert',
-        clientId: sessionId,
-        updatedAt,
-        payload: { ...data, updatedAt },
-      });
-      if (typeof navigator !== 'undefined' && navigator.onLine) {
-        return api.updateSession(sessionId, data);
-      }
-      return null;
-    },
-    onMutate: async ({ sessionId, data }) => {
-      await qc.cancelQueries({ queryKey: ['session', sessionId] });
-      const previous = qc.getQueryData(['session', sessionId]);
-      qc.setQueryData(['session', sessionId], (old: typeof previous) =>
-        old ? { ...(old as object), ...data } : old,
+      parent.isNew = true;
+      parent.payload.startedAt = parent.updatedAt;
+      const plan = data.prefillFromPlan
+        ? planDays.find((p) => p.key === data.planDayKey)
+        : undefined;
+      const children = (plan?.items ?? []).flatMap((item) =>
+        Array.from({ length: item.sets ?? 3 }, (_, i) =>
+          newSet(clientId, {
+            exercise: item.exercise,
+            setIndex: i + 1,
+            load: 0,
+            reps: item.repMin ?? 10,
+          }),
+        ),
       );
-      return { previous, sessionId };
+      const result = await write(qc, parent, children);
+      if (result !== 'applied') return;
+      // /sync returns no document IDs. Read back only the exact creation.
+      // A lost read never turns into a second POST or a second prefill.
+      const sessions = await api.getSessions(data.date, data.date).catch(() => []);
+      const matches = sessions.filter((s) => s.clientId === clientId);
+      if (matches.length === 1) return matches[0]?._id;
     },
-    onError: (_err, _vars, context) => {
-      if (context?.previous) {
-        qc.setQueryData(['session', context.sessionId], context.previous);
+    onSuccess: (id) => {
+      setShowAddPastSession(false);
+      if (id) {
+        qc.invalidateQueries({ queryKey: ['session', id] });
+        setSelectedHistorySessionId(id);
       }
-    },
-    onSettled: (_data, _err, vars) => {
-      qc.invalidateQueries({ queryKey: ['session', vars.sessionId] });
-      qc.invalidateQueries({ queryKey: ['history'] });
-      qc.invalidateQueries({ queryKey: ['insights'] });
     },
   });
 
-  // Add a set to a history session
+  const updateHistorySessionMutation = useMutation({
+    mutationFn: ({ sessionId, data }: { sessionId: string; data: Partial<ISession> }) =>
+      write(qc, operation('session', sessionId, { ...data })),
+  });
+
   const historyAddSetMutation = useMutation({
-    mutationFn: async ({
-      sessionId,
-      exerciseSlug,
-    }: {
-      sessionId: string;
-      exerciseSlug: string;
-    }) => {
-      const clientId = `client-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      const updatedAt = new Date().toISOString();
-      await enqueueOperation({
-        opId: `set-${clientId}-${Date.now()}`,
-        entity: 'set',
-        action: 'upsert',
-        clientId,
-        updatedAt,
-        isNew: true,
-        payload: {
-          sessionId,
-          exercise: exerciseSlug,
-          setIndex: 1,
-          load: 10,
-          reps: 10,
-          rir: 2,
-          isWarmup: false,
-          clientId,
-        },
-      });
-      if (typeof navigator !== 'undefined' && navigator.onLine) {
-        return api.createSet(sessionId, {
-          exercise: exerciseSlug,
-          setIndex: 1,
-          load: 10,
-          loadUnit: 'perHand' as const,
-          reps: 10,
-          rir: 2,
-          isWarmup: false,
-          clientId,
-          updatedAt,
-        });
-      }
-      return null;
-    },
-    onSettled: (_data, _err, vars) => {
-      qc.invalidateQueries({ queryKey: ['session', vars.sessionId] });
-      qc.invalidateQueries({ queryKey: ['history'] });
-      qc.invalidateQueries({ queryKey: ['insights'] });
-    },
-  });
-
-  // Update a set within a history session
-  const historyUpdateSetMutation = useMutation({
-    mutationFn: async ({
-      setId,
-      data,
-    }: {
-      setId: string;
-      sessionId: string;
-      data: Partial<ISetLog>;
-    }) => {
-      const updatedAt = new Date().toISOString();
-      await enqueueOperation({
-        opId: `set-${setId}-${Date.now()}`,
-        entity: 'set',
-        action: 'upsert',
-        clientId: setId,
-        updatedAt,
-        payload: { ...data, updatedAt },
-      });
-      if (typeof navigator !== 'undefined' && navigator.onLine) {
-        return api.updateSet(setId, data);
-      }
-      return null;
-    },
-    onMutate: async ({ setId, sessionId, data }) => {
-      await qc.cancelQueries({ queryKey: ['session', sessionId] });
-      const previous = qc.getQueryData(['session', sessionId]);
-      qc.setQueryData(['session', sessionId], (old: typeof previous) => {
-        if (!old) return old;
-        const session = old as { sets?: ISetLog[] };
-        return {
-          ...session,
-          sets: (session.sets ?? []).map((s: ISetLog) => (s._id === setId ? { ...s, ...data } : s)),
-        };
-      });
-      return { previous, sessionId };
-    },
-    onError: (_err, _vars, context) => {
-      if (context?.previous) {
-        qc.setQueryData(['session', context.sessionId], context.previous);
-      }
-    },
-    onSettled: (_data, _err, vars) => {
-      qc.invalidateQueries({ queryKey: ['session', vars.sessionId] });
-      qc.invalidateQueries({ queryKey: ['history'] });
-      qc.invalidateQueries({ queryKey: ['insights'] });
-    },
-  });
-
-  // Soft-delete a set from a history session (with undo)
-  const historyDeleteSetMutation = useMutation({
-    mutationFn: async ({ setId }: { setId: string; sessionId: string }) => {
-      const updatedAt = new Date().toISOString();
-      await enqueueOperation({
-        opId: `set-del-${setId}-${Date.now()}`,
-        entity: 'set',
-        action: 'delete',
-        clientId: setId,
-        updatedAt,
-        payload: {},
-      });
-      if (typeof navigator !== 'undefined' && navigator.onLine) {
-        return api.deleteSet(setId);
-      }
-      return null;
-    },
-    onMutate: async ({ setId, sessionId }) => {
-      await qc.cancelQueries({ queryKey: ['session', sessionId] });
-      const previous = qc.getQueryData(['session', sessionId]);
-      qc.setQueryData(['session', sessionId], (old: typeof previous) => {
-        if (!old) return old;
-        const session = old as { sets?: ISetLog[] };
-        return {
-          ...session,
-          sets: (session.sets ?? []).filter((s: ISetLog) => s._id !== setId),
-        };
-      });
-      return { previous, sessionId };
-    },
-    onError: (_err, _vars, context) => {
-      if (context?.previous) {
-        qc.setQueryData(['session', context.sessionId], context.previous);
-      }
-    },
-    onSuccess: (_data, vars) => {
-      setUndoSetId(vars.setId);
-      qc.invalidateQueries({ queryKey: ['history'] });
-      qc.invalidateQueries({ queryKey: ['insights'] });
-    },
-    onSettled: (_data, _err, vars) => {
-      qc.invalidateQueries({ queryKey: ['session', vars.sessionId] });
-    },
+    mutationFn: ({ sessionId, exerciseSlug }: { sessionId: string; exerciseSlug: string }) =>
+      write(qc, newSet(sessionId, { exercise: exerciseSlug, setIndex: 1, load: 10, reps: 10 })),
   });
 
   // Reorder sets in a history session
@@ -1085,53 +783,20 @@ function MainApp() {
 
   // Soft-delete a whole history session (with confirm & 30-day recycle bin)
   const deleteSessionMutation = useMutation({
-    mutationFn: async (sessionId: string) => {
-      const updatedAt = new Date().toISOString();
-      await enqueueOperation({
-        opId: `session-del-${sessionId}-${Date.now()}`,
-        entity: 'session',
-        action: 'delete',
-        clientId: sessionId,
-        updatedAt,
-        payload: {},
-      });
-      if (typeof navigator !== 'undefined' && navigator.onLine) {
-        return api.deleteSession(sessionId);
-      }
-      return { ok: true };
-    },
-    onSuccess: (_data, sessionId) => {
+    mutationFn: (sessionId: string) => write(qc, operation('session', sessionId, {}, 'delete')),
+    onSuccess: (result, sessionId) => {
       setSessionToDeleteId(null);
-      setSelectedHistorySessionId(null);
-      setUndoSessionId(sessionId);
-      qc.invalidateQueries({ queryKey: ['history'] });
-      qc.invalidateQueries({ queryKey: ['recycle-bin'] });
-      qc.invalidateQueries({ queryKey: ['insights'] });
+      if (result === 'applied' || result === 'queued') {
+        setSelectedHistorySessionId(null);
+        setUndoSession({ id: sessionId, pending: result === 'queued' });
+      }
     },
   });
 
-  // Restore a soft-deleted session from recycle bin
   const restoreSessionMutation = useMutation({
-    mutationFn: async (sessionId: string) => {
+    mutationFn: (sessionId: string) => {
       setRestoringSessionId(sessionId);
-      const updatedAt = new Date().toISOString();
-      await enqueueOperation({
-        opId: `session-restore-${sessionId}-${Date.now()}`,
-        entity: 'session',
-        action: 'upsert',
-        clientId: sessionId,
-        updatedAt,
-        payload: { deletedAt: null },
-      });
-      if (typeof navigator !== 'undefined' && navigator.onLine) {
-        return api.restoreSession(sessionId);
-      }
-      return null;
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['history'] });
-      qc.invalidateQueries({ queryKey: ['recycle-bin'] });
-      qc.invalidateQueries({ queryKey: ['insights'] });
+      return write(qc, operation('session', sessionId, { deletedAt: null }));
     },
     onSettled: () => {
       setRestoringSessionId(null);
@@ -1155,45 +820,10 @@ function MainApp() {
     },
   });
 
-  // Save daily log mutation — enqueue for offline sync, also try direct save if online
   const saveDailyMutation = useMutation({
-    mutationFn: async (data: Partial<IDailyLog>) => {
+    mutationFn: (data: Partial<IDailyLog>) => {
       const date = data.date ?? selectedDailyDate;
-      const clientId = `daily-${date}`;
-      const updatedAt = new Date().toISOString();
-
-      // Always write to offline queue (optimistic local cache + background sync)
-      await enqueueOperation({
-        opId: `daily-${date}-${Date.now()}`,
-        entity: 'daily',
-        action: 'upsert',
-        clientId,
-        updatedAt,
-        payload: { ...data, date },
-      });
-
-      // Optimistically update React Query cache so the UI updates instantaneously
-      qc.setQueryData(['daily', date], (old: IDailyLog[] | undefined) => {
-        const existing = old?.[0] ?? {};
-        return [{ ...existing, ...data, date, updatedAt }];
-      });
-
-      // If online, also try direct API call to keep server in sync immediately
-      if (typeof navigator !== 'undefined' && navigator.onLine) {
-        try {
-          return await api.saveDailyLog(date, data);
-        } catch {
-          // Network error or offline — queued op will sync when online
-        }
-      }
-      return null;
-    },
-    onSuccess: () => {
-      if (typeof navigator !== 'undefined' && navigator.onLine) {
-        qc.invalidateQueries({ queryKey: ['daily', selectedDailyDate] });
-        qc.invalidateQueries({ queryKey: ['insights', 'weight'] });
-        qc.invalidateQueries({ queryKey: ['insights', 'weekly-stats'] });
-      }
+      return write(qc, operation('daily', 'daily-' + date, { ...data, date }));
     },
   });
 
@@ -1431,7 +1061,7 @@ function MainApp() {
               }}
               onUpdateSet={(setId, data) => {
                 if (selectedHistorySessionId) {
-                  historyUpdateSetMutation.mutate({
+                  updateSetMutation.mutate({
                     setId,
                     sessionId: selectedHistorySessionId,
                     data,
@@ -1440,7 +1070,11 @@ function MainApp() {
               }}
               onDeleteSet={(setId) => {
                 if (selectedHistorySessionId) {
-                  historyDeleteSetMutation.mutate({ setId, sessionId: selectedHistorySessionId });
+                  deleteSetMutation.mutate({
+                    setId,
+                    sessionId: selectedHistorySessionId,
+                    undo: !!historySessionDetail?.sets.some((s) => s._id === setId),
+                  });
                 }
               }}
               onReorderSets={(exerciseSlug, orderedSetIds) => {
@@ -1538,15 +1172,17 @@ function MainApp() {
           />
 
           {/* Undo Snackbar for whole session delete */}
-          {undoSessionId && (
+          {undoSession && (
             <UndoSnackbar
-              message="Workout moved to Recycle Bin"
+              message={
+                undoSession.pending ? 'Workout deletion queued' : 'Workout moved to Recycle Bin'
+              }
               onUndo={async () => {
-                const id = undoSessionId;
-                setUndoSessionId(null);
+                const { id } = undoSession;
+                setUndoSession(null);
                 await restoreSessionMutation.mutateAsync(id);
               }}
-              onDismiss={() => setUndoSessionId(null)}
+              onDismiss={() => setUndoSession(null)}
             />
           )}
 
@@ -1579,6 +1215,7 @@ function MainApp() {
             selectedDate={selectedDailyDate}
             onSelectDate={setSelectedDailyDate}
             dailyLog={currentDailyLog}
+            dailySyncState={dailySyncState}
             onSaveDailyLog={(data) => saveDailyMutation.mutate(data)}
             isSaving={saveDailyMutation.isPending}
             weightPoints={weightInsights.points}
@@ -1691,14 +1328,21 @@ function MainApp() {
                 }}
                 onUpdateSet={(clientId, updated) => {
                   const target = activeSessionData.sets.find((s) => s.clientId === clientId);
-                  if (target?._id) {
-                    updateSetMutation.mutate({ setId: target._id, updated });
+                  if (target && activeSessionId) {
+                    updateSetMutation.mutate({
+                      sessionId: activeSessionId,
+                      setId: target._id ?? clientId,
+                      data: updated,
+                    });
                   }
                 }}
                 onDeleteSet={(clientId) => {
                   const target = activeSessionData.sets.find((s) => s.clientId === clientId);
-                  if (target?._id) {
-                    deleteSetMutation.mutate(target._id);
+                  if (target && activeSessionId) {
+                    deleteSetMutation.mutate({
+                      sessionId: activeSessionId,
+                      setId: target._id ?? clientId,
+                    });
                   }
                 }}
                 onFinishSession={(fatigue, notes) =>

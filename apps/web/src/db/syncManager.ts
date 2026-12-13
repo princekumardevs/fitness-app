@@ -6,7 +6,7 @@ import {
   type CachedSet,
 } from './index.js';
 import { apiClient } from '../api/client.js';
-import { recordAppliedEdit } from './syncCache.js';
+import { applySetEdit, recordAppliedEdit } from './syncCache.js';
 
 const MAX_RETRIES = 5;
 
@@ -81,7 +81,17 @@ export async function dismissFailedOperation(id: number): Promise<void> {
   notifyListeners();
 }
 
-type Mutation = Omit<SyncQueueItem, 'id' | 'createdAt' | 'revision'>;
+export type Mutation = Omit<SyncQueueItem, 'id' | 'createdAt' | 'revision'>;
+
+type SyncOutcome = { item: SyncQueueItem; status: SyncReply['results'][number]['status'] };
+const observers = new Set<(outcomes: SyncOutcome[]) => void>();
+
+export function subscribeToSyncResults(observer: (outcomes: SyncOutcome[]) => void) {
+  observers.add(observer);
+  return () => {
+    observers.delete(observer);
+  };
+}
 
 async function coalesce(op: Mutation): Promise<void> {
   const pending = await db.syncQueue.where('clientId').equals(op.clientId).toArray();
@@ -114,6 +124,18 @@ async function coalesce(op: Mutation): Promise<void> {
     return;
   }
 
+  // A soft delete must not erase unsynced edits to a persisted record.
+  // Otherwise a later undo can bring back its pre-edit contents.
+  if (
+    op.action === 'delete' &&
+    current.action === 'upsert' &&
+    current.isNew === undefined &&
+    (op.entity === 'session' || op.entity === 'set')
+  ) {
+    await db.syncQueue.add({ ...op, status: 'pending', retryCount: 0, createdAt: Date.now() });
+    return;
+  }
+
   await db.syncQueue.update(current.id, {
     opId: op.opId,
     // Caller-generated IDs can repeat for two edits in the same millisecond.
@@ -137,22 +159,31 @@ async function updateCache(op: Mutation): Promise<void> {
     const cached = await db.cachedDailyLogs.get(date);
     await db.cachedDailyLogs.put({ ...cached, ...payload, date, updatedAt } as CachedDailyLog);
   } else if (op.entity === 'session') {
-    if (op.action === 'delete') return db.cachedSessions.delete(clientId);
     const cached = await db.cachedSessions.get(clientId);
+    if (op.action === 'delete') {
+      // Keep the details for offline undo. An unsent create has no history.
+      if (!cached?._id) return db.cachedSessions.delete(clientId);
+      await db.cachedSessions.update(clientId, { deletedAt: updatedAt, updatedAt });
+      return;
+    }
     await db.cachedSessions.put({ ...cached, ...payload, clientId, updatedAt } as CachedSession);
   } else if (op.entity === 'set') {
+    // The offline detail reader uses the embedded sets. Keep that projection
+    // current even if the acknowledgement arrives while the view is closed.
+    if (typeof payload.sessionId === 'string') {
+      const parent = await db.cachedSessions.get(payload.sessionId);
+      if (parent?.sets) {
+        applySetEdit({ ...parent, sets: parent.sets }, op);
+        await db.cachedSessions.update(payload.sessionId, { sets: parent.sets });
+      }
+    }
     if (op.action === 'delete') return db.cachedSets.delete(clientId);
     const cached = await db.cachedSets.get(clientId);
     await db.cachedSets.put({ ...cached, ...payload, clientId, updatedAt } as CachedSet);
   }
 }
 
-export async function enqueueOperation(
-  opInput: Mutation,
-  options: { autoFlush?: boolean } = { autoFlush: true },
-): Promise<void> {
-  const op =
-    opInput.entity === 'set' ? { ...opInput, payload: reKeyPullUpSlug(opInput.payload) } : opInput;
+async function persistOperations(inputs: Mutation[]) {
   await db.transaction(
     'rw',
     db.syncQueue,
@@ -160,17 +191,66 @@ export async function enqueueOperation(
     db.cachedSessions,
     db.cachedSets,
     async () => {
-      await coalesce(op);
-      try {
-        await updateCache(op);
-      } catch {
-        // A cache failure must not discard a queued mutation.
+      for (const input of inputs) {
+        const op =
+          input.entity === 'set' ? { ...input, payload: reKeyPullUpSlug(input.payload) } : input;
+        await coalesce(op);
+        try {
+          await updateCache(op);
+        } catch {
+          // A cache failure must not discard a queued mutation.
+        }
       }
     },
   );
   notifyListeners();
+}
+
+export async function enqueueOperation(
+  opInput: Mutation,
+  options: { autoFlush?: boolean } = { autoFlush: true },
+): Promise<void> {
+  await persistOperations([opInput]);
   if (options.autoFlush !== false && typeof navigator !== 'undefined' && navigator.onLine) {
     void requestFlush();
+  }
+}
+
+// Persist a user action (including any dependent prefill rows) before
+// publishing optimistic state. Only an exact, committed result can authorize
+// follow-up actions such as opening a server-generated ID or offering undo.
+export async function submitOperations(ops: [Mutation, ...Mutation[]], onQueued: () => void) {
+  const first = ops[0];
+  let outcome: SyncOutcome | undefined;
+  const unsubscribe = subscribeToSyncResults((results) => {
+    outcome ??= results.find(
+      ({ item }) =>
+        item.opId === first.opId &&
+        item.clientId === first.clientId &&
+        item.entity === first.entity,
+    );
+  });
+  try {
+    await persistOperations(ops);
+    onQueued();
+    if (navigator.onLine) {
+      if (isFlushing) {
+        flushRequested = true;
+        await new Promise<void>((resolve) => {
+          const stop = subscribeToSyncStatus(() => {
+            if (!isFlushing) {
+              stop();
+              resolve();
+            }
+          });
+        });
+      } else {
+        await flushSyncQueue();
+      }
+    }
+    return outcome?.status ?? 'queued';
+  } finally {
+    unsubscribe();
   }
 }
 
@@ -242,6 +322,7 @@ async function flushBatch() {
     for (const id of ambiguous) results.delete(id);
   }
 
+  const outcomes: SyncOutcome[] = [];
   // No network I/O inside IndexedDB transactions. Compare and apply each
   // outcome in the same write transaction, including retry metadata.
   await db.transaction('rw', db.syncQueue, async () => {
@@ -259,6 +340,7 @@ async function flushBatch() {
       if (response) {
         const result = results.get(item.opId);
         if (!result) continue;
+        outcomes.push({ item, status: result.status });
         if (result.status === 'applied' || result.status === 'skipped') {
           await db.syncQueue.delete(item.id);
           if (result.status === 'applied') recordAppliedEdit(item);
@@ -286,6 +368,9 @@ async function flushBatch() {
       }
     }
   });
+  if (outcomes.length) {
+    for (const observer of observers) observer(outcomes);
+  }
   return { syncedCount, failedCount };
 }
 
