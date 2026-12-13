@@ -393,8 +393,12 @@ export const api = {
       updatedAt: string;
       payload: Record<string, unknown>;
     }>,
-  ) =>
-    request<{
+  ) => {
+    // Bound the whole fetch, including response decoding. A timeout is an
+    // uncertain delivery, so the queue must retain the original identity.
+    const controller = new AbortController();
+    const deadline = setTimeout(() => controller.abort(), 30_000);
+    return request<{
       results: Array<{
         id: string;
         status: 'applied' | 'skipped' | 'conflict';
@@ -403,7 +407,9 @@ export const api = {
     }>('/sync', {
       method: 'POST',
       body: JSON.stringify({ operations }),
-    }),
+      signal: controller.signal,
+    }).finally(() => clearTimeout(deadline));
+  },
 
   // AI Coach Chat
   getCoachConversation: () =>

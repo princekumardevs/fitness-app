@@ -5,20 +5,18 @@ import {
   type CachedSession,
   type CachedSet,
 } from './index.js';
-import { apiClient } from '../api/client.js';
+import { apiClient, ApiError } from '../api/client.js';
+import {
+  batches,
+  planQueue,
+  reKeyPullUpSlug,
+  uniqueResults,
+  wireOperation,
+  type Batch,
+} from './syncBatch.js';
 import { applySetEdit, recordAppliedEdit } from './syncCache.js';
 
 const MAX_RETRIES = 5;
-
-function reKeyPullUpSlug(payload: Record<string, unknown>): Record<string, unknown> {
-  const ex = payload['exercise'];
-  if (ex === 'pull-up' || ex === 'pullup') {
-    const load = payload['load'];
-    const targetSlug = typeof load === 'number' && load > 0 ? 'weighted-pull-up' : 'pull-up-bw';
-    return { ...payload, exercise: targetSlug };
-  }
-  return payload;
-}
 
 type StatusListener = () => void;
 const listeners = new Set<StatusListener>();
@@ -79,6 +77,7 @@ export async function dismissFailedOperation(id: number): Promise<void> {
     if ((await db.syncQueue.get(id))?.status === 'failed') await db.syncQueue.delete(id);
   });
   notifyListeners();
+  wake();
 }
 
 export type Mutation = Omit<SyncQueueItem, 'id' | 'createdAt' | 'revision'>;
@@ -211,9 +210,8 @@ export async function enqueueOperation(
   options: { autoFlush?: boolean } = { autoFlush: true },
 ): Promise<void> {
   await persistOperations([opInput]);
-  if (options.autoFlush !== false && typeof navigator !== 'undefined' && navigator.onLine) {
-    void requestFlush();
-  }
+  if (options.autoFlush !== false) wake();
+  else if (!isFlushing) await scheduleRetry();
 }
 
 // Persist a user action (including any dependent prefill rows) before
@@ -233,7 +231,7 @@ export async function submitOperations(ops: [Mutation, ...Mutation[]], onQueued:
   try {
     await persistOperations(ops);
     onQueued();
-    if (navigator.onLine) {
+    if (!disposed && !authPaused && navigator.onLine) {
       if (isFlushing) {
         flushRequested = true;
         await new Promise<void>((resolve) => {
@@ -256,8 +254,18 @@ export async function submitOperations(ops: [Mutation, ...Mutation[]], onQueued:
 
 let isFlushing = false;
 let flushRequested = false;
+let disposed = false;
+let authPaused = false;
+let lifecycle = 0;
+let timer: ReturnType<typeof setTimeout> | undefined;
+let scheduleVersion = 0;
+let disposeActive: (() => void) | undefined;
 
+function online() {
+  return typeof navigator === 'undefined' || navigator.onLine;
+}
 function requestFlush() {
+  if (disposed || !online()) return;
   if (isFlushing) {
     flushRequested = true;
     return;
@@ -265,133 +273,246 @@ function requestFlush() {
   return flushSyncQueue();
 }
 
-async function snapshot() {
-  return db.transaction('rw', db.syncQueue, async () => {
-    const now = Date.now();
-    const items = (await db.syncQueue.toArray()).filter(
-      (item) => item.status !== 'failed' && (!item.nextRetryAt || item.nextRetryAt <= now),
-    );
-    // Commit before dispatch. Even after a crash or lost response, the server
-    // may have created these records, so a later delete must reach it.
-    for (const item of items) {
-      if (item.isNew && item.id !== undefined) await db.syncQueue.update(item.id, { isNew: false });
+function cancelWakeup() {
+  ++scheduleVersion;
+  if (timer !== undefined) clearTimeout(timer);
+  timer = undefined;
+}
+
+function arm(delay: number) {
+  cancelWakeup();
+  if (!disposeActive || authPaused || !online()) return;
+  const token = scheduleVersion;
+  timer = setTimeout(
+    () => {
+      if (token !== scheduleVersion) return;
+      timer = undefined;
+      wake();
+    },
+    Math.max(0, Math.min(delay, 2147483647)),
+  );
+}
+
+async function scheduleRetry() {
+  cancelWakeup();
+  if (!disposeActive || authPaused || !online()) return;
+  const token = scheduleVersion;
+  try {
+    const rows = await db.syncQueue.toArray();
+    if (token !== scheduleVersion) return;
+    let earliest = Infinity;
+    for (const { item, before } of planQueue(rows)) {
+      if (!before.length && item.nextRetryAt !== undefined)
+        earliest = Math.min(earliest, item.nextRetryAt);
     }
-    return items;
-  });
+    if (Number.isFinite(earliest)) arm(earliest - Date.now());
+  } catch {
+    // A transient local storage failure must not spin or strand the scheduler.
+    if (token === scheduleVersion) arm(2000);
+  }
+}
+
+function wake() {
+  if (disposed || authPaused || !online()) return;
+  // flushSyncQueue rearms on local failure. An event has no caller to
+  // receive the rejection, unlike an explicit flush.
+  void requestFlush()?.catch(() => undefined);
+}
+
+// Explicit ownership avoids abandoned listeners after remounts and reloads.
+export function startSyncManager() {
+  disposeActive?.();
+  disposed = false;
+  authPaused = false;
+  const generation = ++lifecycle;
+  const resume = () => {
+    if (!document.hidden) wake();
+  };
+  window.addEventListener('online', wake);
+  window.addEventListener('offline', cancelWakeup);
+  window.addEventListener('pageshow', wake);
+  window.addEventListener('focus', resume);
+  document.addEventListener('visibilitychange', resume);
+  disposeActive = () => {
+    if (generation !== lifecycle) return;
+    ++lifecycle;
+    disposed = true;
+    flushRequested = false;
+    cancelWakeup();
+    window.removeEventListener('online', wake);
+    window.removeEventListener('offline', cancelWakeup);
+    window.removeEventListener('pageshow', wake);
+    window.removeEventListener('focus', resume);
+    document.removeEventListener('visibilitychange', resume);
+    disposeActive = undefined;
+  };
+  wake();
+  return disposeActive;
 }
 
 type SyncReply = Awaited<ReturnType<typeof apiClient.sync>>;
+type Totals = { syncedCount: number; failedCount: number };
 
-async function flushBatch() {
-  const items = await snapshot();
-  let syncedCount = 0;
-  let failedCount = 0;
-  if (!items.length) return { syncedCount, failedCount };
-
-  let response: SyncReply | undefined;
-  let networkError = 'Network sync error';
-  try {
-    response = await apiClient.sync(
-      items.map((item) => ({
-        id: item.opId,
-        entity: item.entity,
-        action: item.action,
-        clientId: item.clientId,
-        updatedAt: item.updatedAt,
-        payload: item.entity === 'set' ? reKeyPullUpSlug(item.payload) : item.payload,
-      })),
-    );
-  } catch (err) {
-    if (err instanceof Error) networkError = err.message;
-  }
-
-  // An ID must identify exactly one sent operation and one result. Leave
-  // ambiguous or missing acknowledgements queued instead of guessing.
-  const results = new Map<string, SyncReply['results'][number]>();
-  if (response) {
-    const sent = new Set<string>();
-    const ambiguous = new Set<string>();
-    for (const { opId } of items) {
-      if (sent.has(opId)) ambiguous.add(opId);
-      sent.add(opId);
-    }
-    for (const result of response.results) {
-      if (results.has(result.id)) ambiguous.add(result.id);
-      results.set(result.id, result);
-    }
-    for (const id of ambiguous) results.delete(id);
-  }
-
-  const outcomes: SyncOutcome[] = [];
-  // No network I/O inside IndexedDB transactions. Compare and apply each
-  // outcome in the same write transaction, including retry metadata.
-  await db.transaction('rw', db.syncQueue, async () => {
-    for (const item of items) {
-      if (item.id === undefined) continue;
-      const current = await db.syncQueue.get(item.id);
-      if (
-        !current ||
-        current.status === 'failed' ||
-        current.opId !== item.opId ||
-        current.revision !== item.revision
-      )
-        continue;
-
-      if (response) {
-        const result = results.get(item.opId);
-        if (!result) continue;
-        outcomes.push({ item, status: result.status });
-        if (result.status === 'applied' || result.status === 'skipped') {
-          await db.syncQueue.delete(item.id);
-          if (result.status === 'applied') recordAppliedEdit(item);
-          syncedCount++;
-        } else {
-          await db.syncQueue.update(item.id, {
-            status: 'failed',
-            lastError: result.error ?? 'Sync conflict',
-          });
-          failedCount++;
-        }
-      } else {
-        if (current.retryCount !== item.retryCount) continue;
-        const nextRetry = (item.retryCount ?? 0) + 1;
-        const exhausted = nextRetry >= MAX_RETRIES;
-        await db.syncQueue.update(item.id, {
-          status: exhausted ? 'failed' : 'pending',
-          retryCount: nextRetry,
-          nextRetryAt: exhausted
-            ? undefined
-            : Date.now() + Math.min(60_000, 1000 * Math.pow(2, nextRetry)),
-          lastError: networkError,
-        });
-        failedCount++;
-      }
-    }
-  });
-  if (outcomes.length) {
-    for (const observer of observers) observer(outcomes);
-  }
-  return { syncedCount, failedCount };
+function matches(item: SyncQueueItem, current: SyncQueueItem | undefined) {
+  return (
+    current &&
+    current.status !== 'failed' &&
+    current.opId === item.opId &&
+    current.revision === item.revision &&
+    current.retryCount === item.retryCount
+  );
 }
 
-export async function flushSyncQueue(): Promise<{ syncedCount: number; failedCount: number }> {
-  const totals = { syncedCount: 0, failedCount: 0 };
-  if (isFlushing || (typeof navigator !== 'undefined' && !navigator.onLine)) return totals;
+// Later chunks and reduced HTTP 413 requests may have waited behind network
+// I/O. Recheck the snapshot, and mark only the creates about to be transmitted.
+async function prepare(items: SyncQueueItem[]) {
+  return db.transaction('rw', db.syncQueue, async () => {
+    const current = await db.syncQueue.bulkGet(items.map((item) => item.id!));
+    const ready = items.filter(
+      (item, i) =>
+        matches(item, current[i]) &&
+        (!current[i]?.nextRetryAt || current[i]!.nextRetryAt! <= Date.now()),
+    );
+    for (const item of ready) {
+      if (item.isNew) await db.syncQueue.update(item.id!, { isNew: false });
+    }
+    return ready;
+  });
+}
 
+async function reconcile(
+  items: SyncQueueItem[],
+  reply: unknown,
+  reason: string,
+  permanent = false,
+) {
+  const results = uniqueResults(reply);
+  const outcomes: SyncOutcome[] = [];
+  let failures = 0;
+  // Compare and apply each outcome in one write transaction. In particular,
+  // neither a stale partial reply nor a failed reduced request can charge B for A.
+  await db.transaction('rw', db.syncQueue, async () => {
+    for (const item of items) {
+      const id = item.id!;
+      if (!matches(item, await db.syncQueue.get(id))) continue;
+      const result = results.get(item.opId);
+      if (result?.status === 'applied' || result?.status === 'skipped') {
+        await db.syncQueue.delete(id);
+        outcomes.push({ item, status: result.status });
+        continue;
+      }
+      ++failures;
+      if (permanent || result?.status === 'conflict') {
+        await db.syncQueue.update(id, {
+          status: 'failed',
+          lastError: result?.error ?? reason,
+          nextRetryAt: undefined,
+        });
+        outcomes.push({ item, status: 'conflict' });
+        continue;
+      }
+      const nextRetry = (item.retryCount ?? 0) + 1;
+      const exhausted = nextRetry >= MAX_RETRIES;
+      await db.syncQueue.update(id, {
+        status: exhausted ? 'failed' : 'pending',
+        retryCount: nextRetry,
+        nextRetryAt: exhausted
+          ? undefined
+          : Date.now() + Math.min(60_000, 1000 * Math.pow(2, nextRetry)),
+        lastError: reason,
+      });
+    }
+  });
+  return { outcomes, failures };
+}
+
+async function flushBatches(generation: number) {
+  const totals: Totals = { syncedCount: 0, failedCount: 0 };
+  const confirmed = new Set<SyncQueueItem>();
+  const plan = planQueue(await db.syncQueue.toArray());
+  const canSend = () => generation === lifecycle && !disposed && !authPaused && online();
+
+  async function send(batch: Batch): Promise<void> {
+    if (!canSend()) return;
+    const local = batch.rejection || batch.ambiguous;
+    const items = local ? batch.items : await prepare(batch.items);
+    if (!items.length || !canSend()) return;
+    let reply: SyncReply | undefined;
+    let permanent = !!batch.rejection;
+    let reason =
+      batch.rejection ??
+      (batch.ambiguous ? 'Ambiguous operation ID' : 'Missing or invalid sync acknowledgment');
+    if (!local) {
+      try {
+        reply = await apiClient.sync(items.map(wireOperation));
+      } catch (error) {
+        const status = error instanceof ApiError ? error.status : undefined;
+        if (status === 401 || status === 403) {
+          // A credentials problem applies to the entire request. Leave all
+          // retry budgets intact until sign-in or an explicit manual flush.
+          if (generation === lifecycle) authPaused = true;
+          return;
+        }
+        if (status === 413 || status === 400 || status === 422) {
+          if (items.length > 1) {
+            const middle = Math.floor(items.length / 2);
+            await send({ items: items.slice(0, middle) });
+            await send({ items: items.slice(middle) });
+            return;
+          }
+          permanent = true;
+          reason =
+            status === 413
+              ? 'HTTP 413: operation is too large'
+              : 'HTTP ' + status + ': invalid sync operation';
+        } else {
+          reason = error instanceof Error ? error.message : 'Network sync error';
+        }
+      }
+    }
+    const { outcomes, failures } = await reconcile(items, reply, reason, permanent);
+    totals.failedCount += failures;
+    for (const { item, status } of outcomes) {
+      if (status === 'conflict') continue;
+      confirmed.add(item);
+      totals.syncedCount++;
+      if (status === 'applied') recordAppliedEdit(item);
+    }
+    if (outcomes.length) for (const observer of observers) observer(outcomes);
+  }
+  for (const batch of batches(plan, confirmed)) {
+    if (!canSend()) break;
+    await send(batch);
+  }
+  return totals;
+}
+
+export async function flushSyncQueue(): Promise<Totals> {
+  const totals = { syncedCount: 0, failedCount: 0 };
+  if (disposed || isFlushing || !online()) return totals;
   // Acquire synchronously, before even opening the queue transaction.
   isFlushing = true;
+  authPaused = false;
+  cancelWakeup();
   notifyListeners();
   try {
     do {
       flushRequested = false;
+      const generation = lifecycle;
       const locks = typeof navigator !== 'undefined' && navigator.locks;
       const result = locks
-        ? await locks.request('FitnessAppDB:sync', flushBatch)
-        : await flushBatch();
+        ? await locks.request('FitnessAppDB:sync', () => flushBatches(generation))
+        : await flushBatches(generation);
       totals.syncedCount += result.syncedCount;
       totals.failedCount += result.failedCount;
-    } while (flushRequested && (typeof navigator === 'undefined' || navigator.onLine));
+      if (!flushRequested) await scheduleRetry();
+    } while (flushRequested && !disposed && !authPaused && online());
     return totals;
+  } catch (error) {
+    // A manual flush can also preempt a pending timer. Retry a failed
+    // local read after a delay, then recheck the persisted deadlines.
+    arm(2000);
+    throw error;
   } finally {
     isFlushing = false;
     notifyListeners();
@@ -400,11 +521,4 @@ export async function flushSyncQueue(): Promise<{ syncedCount: number; failedCou
 
 export function isSyncFlushing(): boolean {
   return isFlushing;
-}
-
-// Auto-register network listeners when in browser
-if (typeof window !== 'undefined') {
-  window.addEventListener('online', () => {
-    void requestFlush();
-  });
 }

@@ -29,6 +29,7 @@ import { type SkipConfirmData } from './components/SkipBottomSheet.tsx';
 import { CATALOG_EXERCISES } from './constants/exercises.ts';
 import { db } from './db/index.ts';
 import { liveQuery } from 'dexie';
+import { startSyncManager } from './db/syncManager.ts';
 import { newSet, operation, recordId, refreshAfterSync, write } from './db/queuedWrites.ts';
 import { fetchDailyLog, fetchSession } from './db/syncCache.ts';
 import { usePWAInstall } from './hooks/usePWAInstall.ts';
@@ -162,6 +163,9 @@ function MainApp() {
 
   // Auth state
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(true);
+  useEffect(() => {
+    if (isAuthenticated) return startSyncManager();
+  }, [isAuthenticated]);
   const [passcode, setPasscode] = useState('');
   const [authError, setAuthError] = useState('');
 
