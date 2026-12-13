@@ -288,7 +288,7 @@ FitTrack uses a **provider-agnostic LLM service layer** (`apps/api/src/services/
 
 ### Prerequisites
 
-- Node.js ≥ 20
+- Node.js 24 LTS (see [`.node-version`](.node-version) for the CI and Render version)
 - MongoDB (local or Atlas)
 
 ### Environment Variables
@@ -416,6 +416,9 @@ All endpoints are prefixed with `/api/v1` and require authentication (cookie JWT
 ## 🚀 Deploying to Render
 
 FitTrack is designed to deploy on **Render** as two services: a Web Service for the API and a Static Site for the React PWA frontend.
+
+Use the repository root for both services so Render reads `.node-version`. Check that any
+`NODE_VERSION` override matches that file before deployment.
 
 ### 1. API Web Service
 

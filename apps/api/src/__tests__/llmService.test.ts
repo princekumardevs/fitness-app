@@ -33,19 +33,14 @@ vi.mock('../services/llmUsage.js', () => ({
 
 // ─── Mock provider factory ────────────────────────────────────────────────────
 
-function makeMockProvider(name: string): LlmProvider & {
-  chat: ReturnType<typeof vi.fn>;
-  toolCall: ReturnType<typeof vi.fn>;
-  jsonOutput: ReturnType<typeof vi.fn>;
-  stream: ReturnType<typeof vi.fn>;
-} {
+function makeMockProvider(name: string) {
   return {
     name,
-    chat: vi.fn(),
-    toolCall: vi.fn(),
-    jsonOutput: vi.fn(),
-    stream: vi.fn(),
-  };
+    chat: vi.fn<LlmProvider['chat']>(),
+    toolCall: vi.fn<LlmProvider['toolCall']>(),
+    jsonOutput: vi.fn<LlmProvider['jsonOutput']>(),
+    stream: vi.fn<LlmProvider['stream']>(),
+  } satisfies LlmProvider;
 }
 
 // ─── Shared params ────────────────────────────────────────────────────────────
