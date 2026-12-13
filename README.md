@@ -365,7 +365,9 @@ npm run build
 # Unit + integration tests
 npm test
 
-# E2E tests
+# Isolated mobile E2E tests (no running app or .env needed)
+npm run build:shared
+npx playwright install chromium webkit
 npm run test:e2e
 ```
 

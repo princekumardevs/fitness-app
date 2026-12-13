@@ -1,45 +1,20 @@
 import { defineConfig, devices } from '@playwright/test';
 
-/**
- * Playwright E2E config — tests live in e2e/.
- * No tests exist yet (added from M4 onwards).
- */
+// Only pass OS essentials to workers, browsers and their child processes.
+const allowed =
+  /^(PATH|PATHEXT|SYSTEMROOT|WINDIR|COMSPEC|TEMP|TMP|TMPDIR|HOME|USERPROFILE|LOCALAPPDATA|APPDATA|PROGRAMFILES.*|SYSTEMDRIVE|LANG|CI|DISPLAY|XDG_RUNTIME_DIR|TEST_WORKER_INDEX|TEST_PARALLEL_INDEX|FORCE_COLOR)$/i;
+for (const key of Object.keys(process.env)) {
+  if (!allowed.test(key)) delete process.env[key];
+}
+
 export default defineConfig({
   testDir: './e2e',
-  fullyParallel: false,
   workers: 1,
-  forbidOnly: !!process.env['CI'],
-  retries: process.env['CI'] ? 2 : 0,
-  reporter: 'html',
-  use: {
-    baseURL: 'http://localhost:5173',
-    trace: 'on-first-retry',
-  },
+  forbidOnly: !!process.env.CI,
+  reporter: 'list',
+  use: { serviceWorkers: 'block', actionTimeout: 8000 },
   projects: [
-    {
-      name: 'Pixel 7',
-      use: {
-        ...devices['Pixel 7'],
-      },
-    },
-    {
-      name: 'iPhone 13',
-      use: {
-        ...devices['iPhone 13'],
-        defaultBrowserType: 'chromium',
-      },
-    },
-  ],
-  webServer: [
-    {
-      command: 'npm run dev --workspace=apps/api',
-      port: 3001,
-      reuseExistingServer: !process.env['CI'],
-    },
-    {
-      command: 'npm run dev --workspace=apps/web',
-      port: 5173,
-      reuseExistingServer: !process.env['CI'],
-    },
+    { name: 'Pixel 7', use: { ...devices['Pixel 7'], browserName: 'chromium' } },
+    { name: 'iPhone 13', use: { ...devices['iPhone 13'], browserName: 'webkit' } },
   ],
 });

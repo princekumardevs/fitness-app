@@ -13,7 +13,8 @@
 | 1E    | Compatible security updates and peer resolution                  | `0ff1a0e`   |
 | 1E.1  | Mongoose 9, patched driver, rollback checks and safer logs       | `451ca96`   |
 | 1E.2  | Zod 4 migration and contract checks                              | `d86aa717`  |
-| 1E.3  | Node 24 and secure testing toolchain, 711/711 tests passed       | This commit |
+| 1E.3  | Node 24 and secure testing toolchain, 711/711 tests passed       | `c1e9a59`   |
+| 2A    | Isolated Playwright and CI, 30/30 mobile checks passed locally   | This commit |
 
 ## Deferred
 
@@ -21,6 +22,6 @@
 
 ## Proposed sequence, pending approval
 
-**2A** — Confirm scope after security review. Deferred audit topics include equipment constraints, password verification and isolated browser CI.
+Equipment constraints and password verification remain deferred audit topics. Hosted Linux CI validation is pending.
 
 Track production prerequisites in [status](STATUS.md). Separate follow-ups cover multi-process identity guarantees, read-only duplicate diagnostics, cross-tab recovery and broader error disclosure. No automatic historical repair or index migration.

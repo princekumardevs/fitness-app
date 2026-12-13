@@ -1,6 +1,12 @@
 # FitTrack status
 
-Phase 1E.3 complete and validated locally on `improvement/fittrack-v2` from `d86aa717`. Phase 1E rollback checkpoint `0ff1a0e`. Phase 1E.4 is deferred.
+Phase 2A is complete locally on `improvement/fittrack-v2`. Phase 1E.3 was committed separately as `c1e9a59`. Phase 1E rollback checkpoint `0ff1a0e`. Phase 1E.4 is deferred.
+
+## Phase 2A
+
+Isolated Playwright infrastructure validated locally on Windows with Node 24.24.0 from `c1e9a59`. All 30 checks passed with CI settings and two workers, 15 each on Chromium (Pixel 7) and WebKit (iPhone 13). Lint, workspace and E2E typechecks passed. The separate Linux CI job awaits its first hosted run. See [testing](TESTING.md) for isolation and scope.
+
+The 711-test baseline below is unchanged. No application or shared build configuration changes required a new unit run or production build. The old hardcoded signing value remains in Git history. Rotate it if it was ever used outside tests.
 
 ## Last validated baseline
 
