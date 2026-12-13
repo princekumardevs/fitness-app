@@ -273,7 +273,7 @@ export function calculateWeightedPullUp1RM(
   reps: number,
 ): WeightedPullUp1RMResult | null {
   if (bodyweightKg <= 0 || isNaN(bodyweightKg)) return null;
-  if (reps <= 0 || isNaN(reps)) return null;
+  if (reps <= 0 || reps > MAX_REPS_FOR_1RM_ESTIMATE || isNaN(reps)) return null;
 
   const addedLoad = Math.max(
     0,

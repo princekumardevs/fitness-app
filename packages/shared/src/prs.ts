@@ -100,7 +100,7 @@ export function calculateLiftProgress(
 
     const isFirst = history.length === 0;
     const isWeightPR = sessionTopLoad > runningMaxLoad;
-    const is1RMPR = sessionBest1RM > 0 && sessionBest1RM > runningBest1RM;
+    const is1RMPR = runningBest1RM > 0 && sessionBest1RM > runningBest1RM;
     const isPR = !isFirst && (isWeightPR || is1RMPR);
 
     if (sessionTopLoad > runningMaxLoad) runningMaxLoad = sessionTopLoad;

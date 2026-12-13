@@ -8,7 +8,8 @@
  *
  * Uses MongoMemoryServer — must be run with BypassSandbox: true (network needed).
  */
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import { getTodayDateIST } from '@fitness-app/shared';
+import { vi, describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import request from 'supertest';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import jwt from 'jsonwebtoken';
@@ -23,7 +24,7 @@ let mongod: MongoMemoryServer;
 let token: string;
 let setCounter = 0;
 
-const today = new Date().toISOString().slice(0, 10);
+const today = getTodayDateIST();
 
 beforeAll(async () => {
   mongod = await MongoMemoryServer.create();
@@ -260,4 +261,192 @@ describe('GET /api/v1/insights/adherence', () => {
     expect(Array.isArray(res.body.weeklyBreakdown)).toBe(true);
     expect(res.body.weeklyBreakdown).toHaveLength(4);
   });
+});
+
+describe('analytics eligibility', () => {
+  const get = (path: string) =>
+    request(app)
+      .get('/api/v1/insights/' + path)
+      .set('Authorization', 'Bearer ' + token)
+      .expect(200);
+  it('uses exactly seven IST dates and counts scheduled training days even without logs', async () => {
+    await PlanDay.insertMany(
+      Array.from({ length: 7 }, (_, i) => ({
+        key: 'D' + (i + 1),
+        name: 'Day',
+        kind: i === 6 ? 'rest' : 'training',
+      })),
+    );
+    await seedSession({ date: '2026-11-01', planDayKey: 'D7' });
+    await seedSession({ date: '2026-11-02' });
+    await seedSession({
+      date: '2026-11-03',
+      planDayKey: 'D2',
+      status: 'skipped',
+      skipReason: 'sick',
+    });
+    await seedSession({ date: '2026-11-04', planDayKey: 'D3', deletedAt: new Date() });
+    await seedSession({ date: '2026-11-05', planDayKey: 'D4', status: 'in_progress' });
+    await seedSession({ date: '2026-11-09' });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-11-07T18:30:00Z'));
+      const { body } = await get('adherence?weeks=1');
+      expect(body).toMatchObject({
+        completedSessions: 1,
+        plannedSessions: 6,
+        adherencePercent: 17,
+        adherenceExcludingExcused: 0.2,
+        weeklyBreakdown: [{ weekStart: '2026-11-02', planned: 6, completed: 1, excused: 1 }],
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('excludes deleted and skipped work from records, review and completed muscle sets', async () => {
+    await seedExercise('squat', 'Squat', 'quads');
+    const date = '2026-11-02';
+    const session = await seedSession({ date });
+    await seedSet(session._id, { load: 10, reps: 6, rir: 1 });
+    await seedSet(session._id, { load: 12.5, rir: 1, status: 'skipped' });
+    await seedSet(session._id, { load: 15, rir: 1, deletedAt: new Date() });
+    for (const overrides of [
+      { status: 'skipped' },
+      { deletedAt: new Date() },
+      { status: 'planned' },
+      { status: 'in_progress' },
+    ]) {
+      const invalid = await seedSession({ date, ...overrides });
+      await seedSet(invalid._id, { load: 15, rir: 1 });
+    }
+    const review = await get('weekly-review?week=' + date);
+    expect.soft(review.body.metrics).toMatchObject({
+      totalWorkouts: 1,
+      totalHardSets: 1,
+      topMusclesByVolume: [{ muscle: 'quads', hardSets: 1 }],
+      prsHit: [],
+    });
+    expect
+      .soft((await get('pr-timeline')).body.events)
+      .toMatchObject([{ load: 10, estimated1RM: 12 }]);
+    expect((await get('planned-vs-completed-sets?week=' + date)).body.muscles).toMatchObject([
+      { muscle: 'quads', completed: 1 },
+    ]);
+  });
+  it('finds the last working session before warmup-only and skipped sessions', async () => {
+    await seedExercise('squat', 'Squat', 'quads');
+    const valid = await seedSession({ date: '2026-11-02' });
+    await seedSet(valid._id, { load: 5, rir: 1 });
+    const warmup = await seedSession({ date: '2026-11-03' });
+    await seedSet(warmup._id, { load: 10, isWarmup: true });
+    const skipped = await seedSession({ date: '2026-11-04', status: 'skipped' });
+    await seedSet(skipped._id, { load: 15 });
+    expect((await get('progression?exercise=squat')).body).toMatchObject({
+      suggestedLoad: 5,
+      action: 'beat_reps',
+    });
+  });
+});
+
+it('respects a zero increment for an unloaded bodyweight exercise', async () => {
+  await Exercise.create({
+    slug: 'pushup',
+    name: 'Pushup',
+    type: 'bodyweight',
+    increment: 0,
+    primaryMuscle: 'chest',
+  });
+  const session = await seedSession({ date: '2026-11-03' });
+  for (let i = 0; i < 3; i++)
+    await seedSet(session._id, { exercise: 'pushup', load: 0, reps: 12, rir: 1 });
+  const { body } = await request(app)
+    .get('/api/v1/insights/progression?exercise=pushup')
+    .set('Authorization', 'Bearer ' + token)
+    .expect(200);
+  expect(body.action).toBe('add_reps');
+});
+
+it('counts a shifted Friday workout on Saturday once and ignores rest days', async () => {
+  await PlanDay.insertMany(
+    Array.from({ length: 7 }, (_, i) => ({
+      key: 'D' + (i + 1),
+      name: 'Day',
+      kind: i >= 5 ? 'rest' : 'training',
+    })),
+  );
+  await seedSession({
+    date: '2026-11-06',
+    planDayKey: 'D5',
+    status: 'skipped',
+    skipReason: 'travel',
+  });
+  await seedSession({ date: '2026-11-07', planDayKey: 'D5' });
+  await seedSession({
+    date: '2026-11-08',
+    planDayKey: 'D7',
+    status: 'skipped',
+    skipReason: 'sick',
+  });
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    vi.setSystemTime(new Date('2026-11-08T18:29:59Z'));
+    const { body } = await request(app)
+      .get('/api/v1/insights/adherence?weeks=1')
+      .set('Authorization', 'Bearer ' + token)
+      .expect(200);
+    expect(body).toMatchObject({
+      plannedSessions: 5,
+      completedSessions: 1,
+      adherencePercent: 20,
+      adherenceExcludingExcused: 0.2,
+    });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('compares the last two completed workouts with working sets for deload', async () => {
+  for (const [index, reps] of [10, 8, 0, 12].entries()) {
+    const session = await seedSession({
+      date: '2026-11-0' + (index + 1),
+      fatigue: 4,
+      status: index === 3 ? 'in_progress' : 'completed',
+    });
+    for (const exercise of ['press', 'curl', 'row'])
+      await seedSet(session._id, { exercise, reps: reps || 10, isWarmup: !reps });
+  }
+  const { body } = await request(app)
+    .get('/api/v1/insights/deload')
+    .set('Authorization', 'Bearer ' + token)
+    .expect(200);
+  expect(body).toMatchObject({ suggestDeload: true, dropCount: 3 });
+});
+
+it('orders same-day PRs by workout start and set index, preserving per-hand loads', async () => {
+  await seedExercise('curl', 'Curl', 'biceps');
+  const date = '2026-11-04';
+  const later = await seedSession({ date, startedAt: new Date('2026-11-04T12:30:00Z') });
+  const earlier = await seedSession({ date, startedAt: new Date('2026-11-04T01:30:00Z') });
+  const exercise = 'curl';
+  await seedSet(later._id, { exercise, load: 12.5, reps: 11, loadUnit: 'perHand' });
+  await seedSet(earlier._id, { exercise, load: 10, reps: 6, setIndex: 2, loadUnit: 'perHand' });
+  await seedSet(earlier._id, { exercise, load: 7.5, reps: 1, setIndex: 1, loadUnit: 'perHand' });
+  const { body } = await request(app)
+    .get('/api/v1/insights/pr-timeline')
+    .set('Authorization', 'Bearer ' + token)
+    .expect(200);
+  expect(body.events).toMatchObject([
+    { type: 'weight_pr', load: 12.5 },
+    { type: 'weight_pr', load: 10, estimated1RM: 12 },
+    { type: 'first_recorded', load: 7.5, estimated1RM: 7.5 },
+  ]);
+  expect(body.events[0]).not.toHaveProperty('estimated1RM');
+  const lifts = await request(app)
+    .get('/api/v1/insights/lifts?exercise=curl')
+    .set('Authorization', 'Bearer ' + token)
+    .expect(200);
+  expect(lifts.body.history).toMatchObject([
+    { topLoad: 10, isPR: false },
+    { topLoad: 12.5, isPR: true },
+  ]);
 });

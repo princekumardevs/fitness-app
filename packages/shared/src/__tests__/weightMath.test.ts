@@ -270,3 +270,16 @@ describe('Weight Math & Bulking Trend Engine', () => {
     });
   });
 });
+
+it('uses the prior seven-day window even without a log on its closing date', () => {
+  const points = computeWeightTrend([
+    ...['28', '29', '30', '31'].map((d) => ({ date: '2025-12-' + d, weightKg: 70 })),
+    ...['04', '06', '08', '10'].map((d) => ({ date: '2026-01-' + d, weightKg: 70.25 })),
+  ]);
+  expect(points).toHaveLength(8);
+  expect(points.at(-1)).toMatchObject({
+    movingAverage: 70.25,
+    weeklyRate: 0.25,
+    status: 'on_track',
+  });
+});

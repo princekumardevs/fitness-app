@@ -587,3 +587,21 @@ describe('computeAdaptiveMaintenance', () => {
     expect(result!.weeksUsed).toBe(5);
   });
 });
+
+it('uses only weeks with five calorie days and weight when estimating a deficit', () => {
+  const logs = [
+    ...buildLogs('2026-11-02', 5, { calories: 2200, weightKg: 70 }),
+    ...buildLogs('2026-11-09', 5, { calories: 2300, weightKg: 69.8 }),
+    ...buildLogs('2026-11-16', 5, { calories: 2400, weightKg: 69.6 }),
+    ...buildLogs('2026-11-23', 4, { calories: 4000, weightKg: 80 }),
+    ...buildLogs('2026-11-27', 3, { weightKg: 80, calories: null }),
+    ...buildLogs('2026-11-30', 7, { calories: 4000, weightKg: null }),
+  ];
+  // -0.4 kg over two intervals implies a 220 kcal/day deficit at 2300 kcal/day.
+  expect(computeAdaptiveMaintenance(computeWeeklyRows(logs))).toEqual({
+    maintenanceKcal: 2520,
+    avgCaloriesKcal: 2300,
+    weeklyRateKg: -0.2,
+    weeksUsed: 3,
+  });
+});

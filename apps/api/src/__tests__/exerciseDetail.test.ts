@@ -69,8 +69,8 @@ describe('Exercise Detail API (GET /api/v1/insights/exercise-detail)', () => {
 
   it('returns exercise details with best set, volume trend, and stall detector', async () => {
     // Create sessions and set logs
-    const s1 = await Session.create({ date: '2026-11-01', planDayKey: 'D1' });
-    const s2 = await Session.create({ date: '2026-11-08', planDayKey: 'D1' });
+    const s1 = await Session.create({ status: 'completed', date: '2026-11-01', planDayKey: 'D1' });
+    const s2 = await Session.create({ status: 'completed', date: '2026-11-08', planDayKey: 'D1' });
 
     await SetLog.create([
       {
@@ -130,7 +130,7 @@ describe('Exercise Detail API (GET /api/v1/insights/exercise-detail)', () => {
       weightKg: 70,
     });
 
-    const s = await Session.create({ date: '2026-11-02', planDayKey: 'D2' });
+    const s = await Session.create({ status: 'completed', date: '2026-11-02', planDayKey: 'D2' });
     await SetLog.create({
       sessionId: s._id,
       exercise: 'weighted-pull-up',

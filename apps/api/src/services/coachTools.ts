@@ -1,4 +1,7 @@
-﻿import type { ToolDefinition } from './llm/types.js';
+﻿import { loadDeloadSessions } from './workoutHistory.js';
+import { loadAdherence } from './adherence.js';
+import { Settings } from '../models/Settings.js';
+import type { ToolDefinition } from './llm/types.js';
 import {
   computeWeightTrend,
   computeWeeklyRows,
@@ -12,7 +15,6 @@ import {
   evaluateDeload,
   evaluateStructuredDeload,
   calculateExerciseDetail,
-  calculateAdherence,
   getTodayDateIST,
   getWeekRange,
   type DailyWeightEntry,
@@ -22,7 +24,6 @@ import {
   type SessionStatus,
   type SkipReason,
   type SetStatus,
-  type AdherenceSessionInput,
 } from '@fitness-app/shared';
 import { DailyLog } from '../models/DailyLog.js';
 import { Session } from '../models/Session.js';
@@ -154,6 +155,7 @@ export async function get_exercise_history(args: { exerciseSlug: string }) {
 
   const sets = await SetLog.find({
     exercise: exerciseSlug,
+    status: { $ne: 'skipped' },
     deletedAt: { $exists: false },
   }).sort({ setIndex: 1 });
 
@@ -175,25 +177,17 @@ export async function get_exercise_history(args: { exerciseSlug: string }) {
   const sessionIds = Object.keys(setsBySession);
   const sessions =
     sessionIds.length > 0
-      ? await Session.find({ _id: { $in: sessionIds }, deletedAt: { $exists: false } })
+      ? await Session.find({
+          _id: { $in: sessionIds },
+          status: 'completed',
+          deletedAt: { $exists: false },
+        }).sort({ date: 1, startedAt: 1 })
       : [];
-  const sessionMap = new Map<string, string>();
-  for (const s of sessions) {
-    sessionMap.set(String(s._id), s.date);
-  }
-
-  const exerciseSessions: ExerciseSessionInput[] = [];
-  for (const [sid, sessionSets] of Object.entries(setsBySession)) {
-    const date = sessionMap.get(sid);
-    if (date) {
-      exerciseSessions.push({
-        sessionId: sid,
-        date,
-        sets: sessionSets,
-      });
-    }
-  }
-
+  const exerciseSessions: ExerciseSessionInput[] = sessions.map((s) => ({
+    sessionId: String(s._id),
+    date: s.date,
+    sets: setsBySession[String(s._id)] ?? [],
+  }));
   const latestDaily = await DailyLog.findOne({ weightKg: { $gt: 0 } }).sort({ date: -1 });
   const userBodyweightKg = latestDaily?.weightKg ?? null;
 
@@ -251,7 +245,7 @@ export async function get_volume(args: { week?: string } = {}) {
       deletedAt: s.deletedAt ? s.deletedAt.toISOString() : undefined,
     })),
     muscleMap,
-    undefined,
+    (await Settings.findOne())?.targets,
     args.week,
   );
 
@@ -279,6 +273,7 @@ export async function get_effort_balance(args: { week?: string } = {}) {
 
   const sessions = await Session.find({
     date: { $gte: windowStart, $lte: windowEnd },
+    status: { $in: ['completed', 'in_progress'] },
     deletedAt: { $exists: false },
   });
 
@@ -298,10 +293,12 @@ export async function get_effort_balance(args: { week?: string } = {}) {
     exercise: s.exercise,
     rir: s.rir,
     isWarmup: s.isWarmup,
-    reps: s.reps,
+    reps: s.reps ?? 0,
+    status: s.status,
   }));
 
   const result = calculateEffortAndBalance({
+    customBands: (await Settings.findOne())?.targets,
     sets: timedSets,
     exerciseMuscleMap: muscleMap,
     referenceDate: refDateStr,
@@ -329,7 +326,10 @@ export async function get_readiness() {
       ? Math.round((sleeps.reduce((a, b) => a + b, 0) / sleeps.length) * 10) / 10
       : null;
 
-  const lastSession = await Session.findOne({ deletedAt: { $exists: false } }).sort({
+  const lastSession = await Session.findOne({
+    status: 'completed',
+    deletedAt: { $exists: false },
+  }).sort({
     date: -1,
     startedAt: -1,
   });
@@ -337,8 +337,8 @@ export async function get_readiness() {
 
   let daysSinceLastSession: number | null = null;
   if (lastSession?.date) {
-    const todayDate = new Date(todayStr);
-    const sessionDate = new Date(lastSession.date);
+    const todayDate = new Date(todayStr + 'T12:00:00Z');
+    const sessionDate = new Date(lastSession.date + 'T12:00:00Z');
     const diffMs = todayDate.getTime() - sessionDate.getTime();
     daysSinceLastSession = Math.max(0, Math.floor(diffMs / (1000 * 60 * 60 * 24)));
   }
@@ -441,24 +441,7 @@ export async function get_skips(args: { weeks?: number } = {}) {
   const weeksParam = args.weeks ?? 4;
   const weeks = Math.min(Math.max(weeksParam, 1), 52);
 
-  const refDateStr = getTodayDateIST();
-  const [ry, rm, rd] = refDateStr.split('-').map(Number);
-  const fromDate = new Date(Date.UTC(ry ?? 2026, (rm ?? 1) - 1, (rd ?? 1) - weeks * 7, 12, 0, 0));
-  const fromStr = fromDate.toISOString().slice(0, 10);
-
-  const sessions = await Session.find({
-    date: { $gte: fromStr },
-    status: { $in: ['completed', 'skipped'] },
-    deletedAt: { $exists: false },
-  }).sort({ date: 1 });
-
-  const adherenceInputs: AdherenceSessionInput[] = sessions.map((s) => ({
-    date: s.date,
-    status: (s.status ?? 'completed') as SessionStatus,
-    skipReason: s.skipReason as SkipReason | undefined,
-  }));
-
-  const adherence = calculateAdherence(adherenceInputs);
+  const { sessions, adherence } = await loadAdherence(weeks);
 
   const reasonCounts: Record<string, number> = {};
   for (const s of sessions) {
@@ -468,6 +451,11 @@ export async function get_skips(args: { weeks?: number } = {}) {
   }
 
   const skippedSets = await SetLog.find({
+    sessionId: {
+      $in: sessions
+        .filter((s) => s.status === 'completed' || s.status === 'in_progress')
+        .map((s) => s._id),
+    },
     status: 'skipped',
     deletedAt: { $exists: false },
   });
@@ -502,35 +490,7 @@ export async function get_skips(args: { weeks?: number } = {}) {
 }
 
 export async function get_deload() {
-  const sessions = await Session.find({
-    status: { $ne: 'skipped' },
-    deletedAt: { $exists: false },
-  })
-    .sort({ date: -1, startedAt: -1 })
-    .limit(2);
-
-  const deloadSessions: DeloadSession[] = [];
-  for (const session of sessions) {
-    const sets = await SetLog.find({
-      sessionId: session._id,
-      isWarmup: false,
-      deletedAt: { $exists: false },
-    });
-    const exerciseReps: Record<string, number> = {};
-    for (const set of sets) {
-      if (set.reps !== undefined && set.reps > 0) {
-        exerciseReps[set.exercise] = (exerciseReps[set.exercise] || 0) + set.reps;
-      }
-    }
-    deloadSessions.push({
-      date: session.date,
-      fatigue: session.fatigue,
-      exerciseReps,
-      status: session.status as SessionStatus | undefined,
-      skipReason: session.skipReason as SkipReason | undefined,
-    });
-  }
-
+  const deloadSessions = await loadDeloadSessions();
   const { weekStart, weekEnd } = getWeekRange();
   const skippedThisWeek = await Session.find({
     date: { $gte: weekStart, $lte: weekEnd },

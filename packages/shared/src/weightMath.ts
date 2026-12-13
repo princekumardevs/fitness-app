@@ -46,11 +46,13 @@ export function computeWeightTrend(entries: DailyWeightEntry[]): WeightTrendPoin
   // 1. Calculate 7-day moving averages
   const movingAvgMap = new Map<string, number>();
 
-  for (const item of sorted) {
+  // A comparison window can end on a date with no daily log.
+  const windowEnds = new Set(sorted.flatMap(({ date }) => [date, shiftDateIST(date, -7)]));
+  for (const date of windowEnds) {
     const windowValues: number[] = [];
     // Inspect 7-day window [D-6, D]
     for (let offset = -6; offset <= 0; offset++) {
-      const dayKey = shiftDateIST(item.date, offset);
+      const dayKey = shiftDateIST(date, offset);
       const val = entryMap.get(dayKey);
       if (val !== undefined) {
         windowValues.push(val);
@@ -61,7 +63,7 @@ export function computeWeightTrend(entries: DailyWeightEntry[]): WeightTrendPoin
     if (windowValues.length >= 4) {
       const sum = windowValues.reduce((acc, v) => acc + v, 0);
       const avg = Math.round((sum / windowValues.length) * 100) / 100;
-      movingAvgMap.set(item.date, avg);
+      movingAvgMap.set(date, avg);
     }
   }
 

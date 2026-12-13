@@ -1,5 +1,5 @@
-import { calculate1RM } from './prs.js';
-import { isHardSet, type SetStatus } from './types.js';
+import { calculate1RM, MAX_REPS_FOR_1RM_ESTIMATE } from './prs.js';
+import { isHardSet, isValidWorkingSet, type SetStatus } from './types.js';
 
 // --- Readiness Score ---
 
@@ -272,6 +272,8 @@ export interface PRTimelineSet {
   load?: number;
   reps?: number;
   isWarmup?: boolean;
+  status?: SetStatus;
+  deletedAt?: string | Date | null;
 }
 
 export interface PRTimelineSession {
@@ -288,7 +290,7 @@ export interface PRTimelineEvent {
   type: 'weight_pr' | '1rm_pr' | 'first_recorded';
   load: number;
   reps: number;
-  estimated1RM: number;
+  estimated1RM?: number;
   previousRecord: number;
   improvement: number;
   improvementPercent: number;
@@ -308,14 +310,14 @@ export function calculatePRTimeline(
 
   for (const session of sortedSessions) {
     for (const set of session.sets) {
-      if (set.isWarmup) continue;
+      if (!isValidWorkingSet(set)) continue;
       const load = set.load ?? 0;
       const reps = set.reps ?? 0;
       if (load <= 0 || reps <= 0) continue;
 
       const slug = set.exercise;
       const name = exerciseMap[slug] || slug;
-      const est1RM = calculate1RM(load, reps);
+      const est1RM = reps <= MAX_REPS_FOR_1RM_ESTIMATE ? calculate1RM(load, reps) : undefined;
 
       const hasHistory = runningMaxLoad[slug] !== undefined;
       const prevLoad = runningMaxLoad[slug] || 0;
@@ -323,7 +325,7 @@ export function calculatePRTimeline(
 
       if (!hasHistory) {
         runningMaxLoad[slug] = load;
-        runningBest1RM[slug] = est1RM;
+        if (est1RM !== undefined) runningBest1RM[slug] = est1RM;
         events.push({
           id: `${session.sessionId}-${slug}-${session.date}-first`,
           date: session.date,
@@ -336,13 +338,14 @@ export function calculatePRTimeline(
           previousRecord: load,
           improvement: 0,
           improvementPercent: 0,
-          formula: 'Epley: load × (1 + reps/30)',
+          formula:
+            est1RM === undefined ? 'First recorded load' : 'Epley: load \u00d7 (1 + reps/30)',
         });
       } else if (load > prevLoad) {
         const improvement = Math.round((load - prevLoad) * 10) / 10;
         const improvementPercent = Math.round((improvement / (prevLoad || 1)) * 100);
         runningMaxLoad[slug] = load;
-        if (est1RM > prev1RM) runningBest1RM[slug] = est1RM;
+        if (est1RM !== undefined && est1RM > prev1RM) runningBest1RM[slug] = est1RM;
 
         events.push({
           id: `${session.sessionId}-${slug}-${session.date}-weight`,
@@ -358,9 +361,13 @@ export function calculatePRTimeline(
           improvementPercent,
           formula: 'Max Load Record: load > previous max load',
         });
-      } else if (est1RM > prev1RM) {
+      } else if (est1RM !== undefined && est1RM > prev1RM) {
+        if (prev1RM === 0) {
+          runningBest1RM[slug] = est1RM;
+          continue;
+        }
         const improvement = Math.round((est1RM - prev1RM) * 10) / 10;
-        const improvementPercent = Math.round((improvement / (prev1RM || 1)) * 100);
+        const improvementPercent = Math.round((improvement / prev1RM) * 100);
         runningBest1RM[slug] = est1RM;
 
         events.push({
@@ -417,7 +424,7 @@ export interface WeeklyReviewInput {
   weekEnd: string;
   dailyLogs: WeeklyReviewDailyLog[];
   sessions: WeeklyReviewSession[];
-  prsHit: Array<{ exerciseName: string; load: number; reps: number; estimated1RM: number }>;
+  prsHit: Array<{ exerciseName: string; load: number; reps: number; estimated1RM?: number }>;
   exerciseMuscleMap: Record<string, string>;
 }
 
@@ -431,7 +438,7 @@ export interface WeeklyReviewMetrics {
   avgProteinPerKg: number | null;
   weightChangeKg: number | null;
   weeklyRateKg: number | null;
-  prsHit: Array<{ exerciseName: string; load: number; reps: number; estimated1RM: number }>;
+  prsHit: Array<{ exerciseName: string; load: number; reps: number; estimated1RM?: number }>;
   topMusclesByVolume: Array<{ muscle: string; hardSets: number }>;
   readinessAvg: number | null;
 }

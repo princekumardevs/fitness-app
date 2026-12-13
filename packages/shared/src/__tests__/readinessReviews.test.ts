@@ -1,3 +1,4 @@
+import { calculateLiftProgress } from '../prs.js';
 import { describe, it, expect } from 'vitest';
 import {
   calculateReadinessScore,
@@ -328,4 +329,40 @@ describe('Weekly Review: computeWeeklyReviewMetrics & generateWeeklyReviewSummar
     expect(summary).toContain('**Workouts Completed**: 0');
     expect(summary).toContain('**Avg Calories**: 2500 kcal');
   });
+});
+
+it('keeps high-rep weight records without estimates or false 1RM records', () => {
+  const events = calculatePRTimeline(
+    [
+      [10, 6],
+      [10, 12],
+      [12.5, 11],
+      [10, 9],
+    ].map(([load, reps], i) => ({
+      sessionId: String(i),
+      date: '2026-11-0' + (i + 1),
+      sets: [{ exercise: 'curl', load, reps }],
+    })),
+    { curl: 'Curl' },
+  );
+  expect(events.map((e) => [e.type, e.estimated1RM])).toEqual([
+    ['1rm_pr', 13],
+    ['weight_pr', undefined],
+    ['first_recorded', 12],
+  ]);
+});
+
+it('establishes a first eligible estimate after a high-rep baseline without a fictitious improvement', () => {
+  const sessions = [12, 6, 9].map((reps, i) => ({
+    sessionId: String(i),
+    date: '2026-11-0' + (i + 1),
+    sets: [{ exercise: 'curl', load: 10, reps }],
+  }));
+  expect
+    .soft(calculateLiftProgress(sessions, 'curl').history.map((p) => p.isPR))
+    .toEqual([false, false, true]);
+  expect(calculatePRTimeline(sessions, {}).map((e) => e.type)).toEqual([
+    '1rm_pr',
+    'first_recorded',
+  ]);
 });

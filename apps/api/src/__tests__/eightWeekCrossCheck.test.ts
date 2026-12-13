@@ -34,10 +34,9 @@ import { DailyLog } from '../models/DailyLog.js';
  *
  * 4. Adherence:
  *    - Plan has 3 training days/week (D1 Mon, D2 Wed, D3 Fri).
- *    - Over W1..W8 (up to 2026-11-22, 8 weeks * 3 = 24 planned training days):
- *      - Completed sessions: 22
- *      - Skipped: 1 excused ('sick' on 2026-10-23) + 1 unexcused ('no_time' on 2026-11-06)
- *      - Adherence = 22 / 24 = 91.7% (or 0.92), excused rate = 22 / (24 - 1) = 22 / 23 = 95.7%
+ *    - Both nine-week windows include 27 scheduled training days.
+ *    - 20 completed, one excused skip and one unexcused skip.
+ *    - Adherence is 20/27, or 20/26 excluding the excused skip.
  *
  * 5. PRs (incline-db-press):
  *    - W1 (10kg x 12) -> first session (isPR: false)
@@ -506,10 +505,10 @@ describe('8-Week Realistic Cross-Check Integration Tests', () => {
       .set('Cookie', [`token=${authToken}`]);
     expect(adhRes.status).toBe(200);
     expect(adhRes.body.completedSessions).toBe(20);
-    expect(adhRes.body.plannedSessions).toBe(22);
+    expect(adhRes.body.plannedSessions).toBe(27); // 9 weeks x 3 scheduled training days
     expect(adhRes.body.excusedSkips).toBe(1);
     expect(adhRes.body.unexcusedSkips).toBe(1);
-    expect(adhRes.body.adherenceRate).toBe(0.91); // round(20/22, 2) = 0.91
-    expect(adhRes.body.adherenceExcludingExcused).toBe(0.95); // round(20/21, 2) = 0.95
+    expect(adhRes.body.adherenceRate).toBe(0.74); // 20/27
+    expect(adhRes.body.adherenceExcludingExcused).toBe(0.77); // 20/26
   });
 });

@@ -202,7 +202,7 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
                           Above
                         </span>
                       )}
-                      {!isOptimal && !isAbove && (
+                      {item.status === 'below' && (
                         <span className="text-[10px] font-mono font-medium px-2 py-0.5 rounded-full bg-surface-raised border border-border text-muted">
                           Below
                         </span>
@@ -211,19 +211,25 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
 
                     <span className="text-xs font-semibold font-mono tabular-nums text-primary">
                       {item.hardSets}
-                      <span className="text-muted font-normal">
-                        {' '}
-                        / {item.targetMin}–{item.targetMax}
-                      </span>
+                      {item.status === 'unrated' ? (
+                        <span className="text-muted font-normal"> No target</span>
+                      ) : (
+                        <span className="text-muted font-normal">
+                          {' '}
+                          / {item.targetMin}–{item.targetMax}
+                        </span>
+                      )}
                     </span>
                   </div>
 
-                  <div className="w-full bg-surface-raised rounded-full h-1.5 overflow-hidden">
-                    <div
-                      style={{ width: `${percent}%` }}
-                      className="h-full rounded-full transition-all duration-300 bg-primary"
-                    />
-                  </div>
+                  {item.status !== 'unrated' && (
+                    <div className="w-full bg-surface-raised rounded-full h-1.5 overflow-hidden">
+                      <div
+                        style={{ width: `${percent}%` }}
+                        className="h-full rounded-full transition-all duration-300 bg-primary"
+                      />
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -264,7 +270,7 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
                         Above
                       </span>
                     )}
-                    {!isOptimal && !isAbove && (
+                    {item.status === 'below' && (
                       <span className="text-[10px] font-mono font-medium px-2 py-0.5 rounded-full bg-surface-raised border border-border text-muted">
                         Below
                       </span>
@@ -276,19 +282,25 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
                     <span className="text-primary font-medium font-mono">
                       ({item.weeklyAverage}/wk)
                     </span>
-                    <span className="text-muted font-normal">
-                      {' '}
-                      / {item.targetWeeklyMin}–{item.targetWeeklyMax}
-                    </span>
+                    {item.status === 'unrated' ? (
+                      <span className="text-muted font-normal"> No target</span>
+                    ) : (
+                      <span className="text-muted font-normal">
+                        {' '}
+                        / {item.targetWeeklyMin}–{item.targetWeeklyMax}
+                      </span>
+                    )}
                   </span>
                 </div>
 
-                <div className="w-full bg-surface-raised rounded-full h-1.5 overflow-hidden">
-                  <div
-                    style={{ width: `${percent}%` }}
-                    className="h-full rounded-full transition-all duration-300 bg-primary"
-                  />
-                </div>
+                {item.status !== 'unrated' && (
+                  <div className="w-full bg-surface-raised rounded-full h-1.5 overflow-hidden">
+                    <div
+                      style={{ width: `${percent}%` }}
+                      className="h-full rounded-full transition-all duration-300 bg-primary"
+                    />
+                  </div>
+                )}
               </div>
             );
           })}

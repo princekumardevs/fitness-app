@@ -53,6 +53,7 @@ describe('Batch D Insights API (/api/v1/insights/readiness, deload, pr-timeline,
       });
 
       const session = await Session.create({
+        status: 'completed',
         date: '2026-11-09',
         planDayKey: 'D1',
         fatigue: 2,
@@ -91,6 +92,7 @@ describe('Batch D Insights API (/api/v1/insights/readiness, deload, pr-timeline,
 
     it('returns chronological PR events across exercises', async () => {
       const s1 = await Session.create({
+        status: 'completed',
         date: '2026-11-01',
         planDayKey: 'D1',
       });

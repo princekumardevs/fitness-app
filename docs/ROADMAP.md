@@ -2,20 +2,23 @@
 
 ## Completed locally
 
-| Phase | Result                                                           | Checkpoint  |
-| ----- | ---------------------------------------------------------------- | ----------- |
-| 0B–0C | Isolated baseline, deterministic adherence and retention tests   | `a280b37`   |
-| 1A    | Non-destructive startup defaults                                 | `9409996`   |
-| 1B    | Transactional queue acknowledgment and stale response protection | `4a6a27e`   |
-| 1C.1  | Historical identity resolution and idempotent writes             | `cfc817f`   |
-| 1C.2  | Mutation ownership and optimistic ordering                       | `ad23023`   |
-| 1D    | Durable retries, dependency ordering and bounded batches         | `71e4927`   |
-| 1E    | Compatible security updates and peer resolution                  | `0ff1a0e`   |
-| 1E.1  | Mongoose 9, patched driver, rollback checks and safer logs       | `451ca96`   |
-| 1E.2  | Zod 4 migration and contract checks                              | `d86aa717`  |
-| 1E.3  | Node 24 and secure testing toolchain, 711/711 tests passed       | `c1e9a59`   |
-| 2A    | Isolated Playwright and CI, 30/30 mobile checks passed locally   | `d888223`   |
-| 2B    | Offline recovery and sync, 711 Vitest and 44 E2E checks passed   | This commit |
+| Phase | Result                                                             | Checkpoint  |
+| ----- | ------------------------------------------------------------------ | ----------- |
+| 0B–0C | Isolated baseline, deterministic adherence and retention tests     | `a280b37`   |
+| 1A    | Non-destructive startup defaults                                   | `9409996`   |
+| 1B    | Transactional queue acknowledgment and stale response protection   | `4a6a27e`   |
+| 1C.1  | Historical identity resolution and idempotent writes               | `cfc817f`   |
+| 1C.2  | Mutation ownership and optimistic ordering                         | `ad23023`   |
+| 1D    | Durable retries, dependency ordering and bounded batches           | `71e4927`   |
+| 1E    | Compatible security updates and peer resolution                    | `0ff1a0e`   |
+| 1E.1  | Mongoose 9, patched driver, rollback checks and safer logs         | `451ca96`   |
+| 1E.2  | Zod 4 migration and contract checks                                | `d86aa717`  |
+| 1E.3  | Node 24 and secure testing toolchain, 711/711 tests passed         | `c1e9a59`   |
+| 2A    | Isolated Playwright and CI, 30/30 mobile checks passed locally     | `d888223`   |
+| 2B    | Offline recovery and sync, 711 Vitest and 44 E2E checks passed     | `ed5718b`   |
+| 3     | Fitness analytics correctness, 725 Vitest and 44 E2E checks passed | This commit |
+
+Historical adherence uses the current plan. See [status](STATUS.md) for browser validation and limitations.
 
 ## Deferred
 

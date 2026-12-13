@@ -42,6 +42,7 @@ describe('Lift Progress & PR API (GET /api/v1/insights/lifts)', () => {
     const now = new Date().toISOString();
 
     const s1 = await Session.create({
+      status: 'completed',
       date: '2026-10-10',
       planDayKey: 'D1',
       startedAt: new Date('2026-10-10T07:00:00Z'),
@@ -59,6 +60,7 @@ describe('Lift Progress & PR API (GET /api/v1/insights/lifts)', () => {
     });
 
     const s2 = await Session.create({
+      status: 'completed',
       date: '2026-10-17',
       planDayKey: 'D1',
       startedAt: new Date('2026-10-17T07:00:00Z'),
@@ -77,6 +79,7 @@ describe('Lift Progress & PR API (GET /api/v1/insights/lifts)', () => {
 
     // Soft-deleted session should be excluded
     const sDel = await Session.create({
+      status: 'completed',
       date: '2026-10-20',
       planDayKey: 'D1',
       deletedAt: new Date(),

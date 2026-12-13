@@ -114,7 +114,11 @@ describe('Pull-Up Variant Slug Isolation', () => {
 
   it('lastSetsByExercise for weighted-pull-up does NOT include pull-up-bw sets', async () => {
     // Pull B session logged 7 days ago (BW sets, slug pull-up-bw)
-    const bwSess = await Session.create({ date: daysAgo(7), planDayKey: 'D5' });
+    const bwSess = await Session.create({
+      status: 'completed',
+      date: daysAgo(7),
+      planDayKey: 'D5',
+    });
     for (let i = 1; i <= 4; i++) {
       await createSet(bwSess._id, 'pull-up-bw', i, undefined, 10 - i, 1, `bw-last-${i}`);
     }
@@ -138,7 +142,11 @@ describe('Pull-Up Variant Slug Isolation', () => {
 
   it('lastSetsByExercise for pull-up-bw does NOT include weighted-pull-up sets', async () => {
     // Pull A session logged 14 days ago (weighted sets)
-    const wSess = await Session.create({ date: daysAgo(14), planDayKey: 'D2' });
+    const wSess = await Session.create({
+      status: 'completed',
+      date: daysAgo(14),
+      planDayKey: 'D2',
+    });
     for (let i = 1; i <= 4; i++) {
       await createSet(wSess._id, 'weighted-pull-up', i, 7.5, 5, 1, `w-last-${i}`);
     }
@@ -162,7 +170,11 @@ describe('Pull-Up Variant Slug Isolation', () => {
 
   it('lastSetsByExercise shows own history when prior same-slug session exists', async () => {
     // Earlier weighted session
-    const earlyW = await Session.create({ date: daysAgo(21), planDayKey: 'D2' });
+    const earlyW = await Session.create({
+      status: 'completed',
+      date: daysAgo(21),
+      planDayKey: 'D2',
+    });
     for (let i = 1; i <= 4; i++) {
       await createSet(earlyW._id, 'weighted-pull-up', i, 10, 5, 1, `w-own-hist-${i}`);
     }
@@ -192,7 +204,11 @@ describe('Pull-Up Variant Slug Isolation', () => {
 
   it('/insights/progression for weighted-pull-up returns "initial" when only BW sets exist', async () => {
     // Only pull-up-bw sets exist
-    const bwSess = await Session.create({ date: daysAgo(7), planDayKey: 'D5' });
+    const bwSess = await Session.create({
+      status: 'completed',
+      date: daysAgo(7),
+      planDayKey: 'D5',
+    });
     for (let i = 1; i <= 4; i++) {
       await createSet(bwSess._id, 'pull-up-bw', i, undefined, 10, 1, `prog-bw-only-${i}`);
     }
@@ -204,7 +220,7 @@ describe('Pull-Up Variant Slug Isolation', () => {
     expect(resInitial.body.action).toBe('initial');
 
     // Now log weighted sets under weighted-pull-up
-    const wSess = await Session.create({ date: daysAgo(3), planDayKey: 'D2' });
+    const wSess = await Session.create({ status: 'completed', date: daysAgo(3), planDayKey: 'D2' });
     for (let i = 1; i <= 4; i++) {
       await createSet(wSess._id, 'weighted-pull-up', i, 7.5, 5, 1, `prog-w-${i}`);
     }
@@ -234,7 +250,11 @@ describe('Pull-Up Variant Slug Isolation', () => {
       increment: 2.5,
     });
     // Plant weighted sets under a DIFFERENT slug (simulating contaminated state before fix)
-    const weightedSess = await Session.create({ date: daysAgo(5), planDayKey: 'D2' });
+    const weightedSess = await Session.create({
+      status: 'completed',
+      date: daysAgo(5),
+      planDayKey: 'D2',
+    });
     for (let i = 1; i <= 4; i++) {
       await createSet(weightedSess._id, 'weighted-pull-up', i, 7.5, 5, 1, `bw-only-w-${i}`);
     }
@@ -252,13 +272,21 @@ describe('Pull-Up Variant Slug Isolation', () => {
 
   it('/insights/exercise-detail for weighted-pull-up excludes BW sets from bestSet and volume', async () => {
     // A BW session with many high-rep sets
-    const bwSess2 = await Session.create({ date: daysAgo(28), planDayKey: 'D5' });
+    const bwSess2 = await Session.create({
+      status: 'completed',
+      date: daysAgo(28),
+      planDayKey: 'D5',
+    });
     for (let i = 1; i <= 4; i++) {
       await createSet(bwSess2._id, 'pull-up-bw', i, undefined, 15, 1, `detail-bw-${i}`);
     }
 
     // A weighted session with low-rep but loaded sets
-    const wSess2 = await Session.create({ date: daysAgo(35), planDayKey: 'D2' });
+    const wSess2 = await Session.create({
+      status: 'completed',
+      date: daysAgo(35),
+      planDayKey: 'D2',
+    });
     for (let i = 1; i <= 4; i++) {
       await createSet(wSess2._id, 'weighted-pull-up', i, 12.5, 5, 1, `detail-w-${i}`);
     }
@@ -306,10 +334,14 @@ describe('Pull-Up Variant Slug Isolation', () => {
   });
 
   it('/insights/lifts for weighted-pull-up does NOT include BW sessions', async () => {
-    const bwSess = await Session.create({ date: daysAgo(10), planDayKey: 'D5' });
+    const bwSess = await Session.create({
+      status: 'completed',
+      date: daysAgo(10),
+      planDayKey: 'D5',
+    });
     await createSet(bwSess._id, 'pull-up-bw', 1, undefined, 12, 1, 'lifts-bw-1');
 
-    const wSess = await Session.create({ date: daysAgo(4), planDayKey: 'D2' });
+    const wSess = await Session.create({ status: 'completed', date: daysAgo(4), planDayKey: 'D2' });
     await createSet(wSess._id, 'weighted-pull-up', 1, 10, 5, 1, 'lifts-w-1');
 
     const res = await request(app)
@@ -328,10 +360,14 @@ describe('Pull-Up Variant Slug Isolation', () => {
   // ── 5. 1RM isolation ──────────────────────────────────────────────────────
 
   it('pullUp1RM for weighted-pull-up uses weighted bestSet load, not BW reps', async () => {
-    const bwSess = await Session.create({ date: daysAgo(10), planDayKey: 'D5' });
+    const bwSess = await Session.create({
+      status: 'completed',
+      date: daysAgo(10),
+      planDayKey: 'D5',
+    });
     await createSet(bwSess._id, 'pull-up-bw', 1, undefined, 15, 1, '1rm-bw-1');
 
-    const wSess = await Session.create({ date: daysAgo(4), planDayKey: 'D2' });
+    const wSess = await Session.create({ status: 'completed', date: daysAgo(4), planDayKey: 'D2' });
     await createSet(wSess._id, 'weighted-pull-up', 1, 12.5, 5, 1, '1rm-w-1');
 
     const res = await request(app)
@@ -345,10 +381,14 @@ describe('Pull-Up Variant Slug Isolation', () => {
   });
 
   it('pullUp1RM for pull-up-bw reflects bodyweight-only sets (addedLoad = 0)', async () => {
-    const bwSess = await Session.create({ date: daysAgo(5), planDayKey: 'D5' });
+    const bwSess = await Session.create({
+      status: 'completed',
+      date: daysAgo(5),
+      planDayKey: 'D5',
+    });
     await createSet(bwSess._id, 'pull-up-bw', 1, undefined, 10, 1, '1rm-bw-only-1');
 
-    const wSess = await Session.create({ date: daysAgo(2), planDayKey: 'D2' });
+    const wSess = await Session.create({ status: 'completed', date: daysAgo(2), planDayKey: 'D2' });
     await createSet(wSess._id, 'weighted-pull-up', 1, 15, 5, 1, '1rm-w-ignore-1');
 
     const res = await request(app)
@@ -374,7 +414,11 @@ describe('Pull-Up Variant Slug Isolation', () => {
   // ── 7. Skipped + soft-deleted sets excluded from both variants ────────────
 
   it('Skipped weighted sets are excluded from progression and lastSets', async () => {
-    const skippedSess = await Session.create({ date: daysAgo(42), planDayKey: 'D2' });
+    const skippedSess = await Session.create({
+      status: 'completed',
+      date: daysAgo(42),
+      planDayKey: 'D2',
+    });
     await SetLog.create({
       sessionId: skippedSess._id,
       exercise: 'weighted-pull-up',
@@ -401,7 +445,11 @@ describe('Pull-Up Variant Slug Isolation', () => {
   });
 
   it('Soft-deleted weighted sets are excluded from lastSetsByExercise', async () => {
-    const delSess = await Session.create({ date: daysAgo(49), planDayKey: 'D2' });
+    const delSess = await Session.create({
+      status: 'completed',
+      date: daysAgo(49),
+      planDayKey: 'D2',
+    });
     const deletedSet = await SetLog.create({
       sessionId: delSess._id,
       exercise: 'weighted-pull-up',

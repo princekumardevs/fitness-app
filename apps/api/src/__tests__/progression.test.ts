@@ -77,6 +77,7 @@ describe('Progression Insights API (GET /api/v1/insights/progression)', () => {
 
   it('suggests load increase when all sets in last session hit top of rep range at RIR <= 2', async () => {
     const session = await Session.create({
+      status: 'completed',
       date: '2026-11-01',
       planDayKey: 'D1',
       finishedAt: new Date(),

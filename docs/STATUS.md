@@ -1,6 +1,16 @@
 # FitTrack status
 
-Phase 2B is complete locally on `improvement/fittrack-v2` from Phase 2A checkpoint `d888223`. Phase 1E rollback checkpoint `0ff1a0e`. Phase 1E.4 is deferred.
+Phase 3 is complete locally on `improvement/fittrack-v2` from Phase 2B checkpoint `ed5718b`. Phase 1E rollback checkpoint `0ff1a0e`. Phase 1E.4 is deferred.
+
+## Phase 3 — Fitness analytics correctness
+
+- Weekly and four-week totals include logged primary muscles without targets. Their approved API status is `unrated` with null bounds. Live volume still includes valid in-progress work. Completed history, reviews and progression exclude unfinished workouts. Deload compares the latest two completed sessions with working sets.
+- PRs respect workout and set order. Above ten reps the timeline and review omit `estimated1RM` as approved. Weighted pull-up estimates use the same cutoff. A first eligible estimate establishes a baseline. Zero-increment bodyweight exercises retain rep progression.
+- Adherence uses seven IST dates per requested week through today. Each training key counts once per calendar week, including shifted workouts. Historical calculations use the current plan. Without a plan only recorded outcomes are available. Approved fixture corrections mark completed work explicitly and verify 20/27 adherence, 20/26 excluding the excused skip.
+- Sparse trends compute both calendar windows even without a log on the prior closing date. The unchanged maintenance formula produced 2,520 kcal/day at 2,300 kcal/day intake and −0.2 kg/week in a synthetic check.
+- 725/725 Vitest tests across 88 files (API 282, web 231, shared 212). Lint, changed-file formatting, workspace and E2E typechecks and production build passed on Node 24.24.0 with disposable MongoDB 7.0.24. Coverage was not rerun.
+- Isolated Playwright passed 40/40 standard checks on rerun and 4/4 production PWA checks across Chromium and WebKit. The initial standard run passed 39/40. Pixel 7 RIR chip deselection timed out once and passed unchanged on rerun. The cause remains unconfirmed.
+- Separate temporary checks passed on both engines using synthetic DB shrugs. The PR timeline showed the eligible estimate and omitted it at 11 reps. Weekly and rolling volume showed two traps sets with no target or below-target warning.
 
 ## Phase 2B — approved local checkpoint
 
@@ -10,7 +20,7 @@ After an offline restart, both browsers lost the Resume Workout action with an e
 
 All 44 Playwright checks passed locally with CI settings and two workers, 22 each on Chromium (Pixel 7) and WebKit (iPhone 13). The default suite passed 40/40 including the original 30. The separate production service worker suite passed 4/4. Both engines exercised two-tab Web Locks, offline editing, retry, ordering, deletion, restoration and reload recovery. See [testing](TESTING.md) for isolation and scope. Starting a new live workout still needs connectivity. The offline shell does not cache API responses.
 
-## Last validated baseline
+## Phase 2B baseline
 
 - 711/711 Vitest tests across 88 files. API 275, web 230, shared 206. All existing assertions, fixtures and snapshots retained.
 - Lint, changed-file formatting, workspace and E2E typechecks and production build passed. Service worker precache contained 36 entries.
