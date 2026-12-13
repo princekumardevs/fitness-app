@@ -8,7 +8,7 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { connectDb, disconnectDb } from '../db.js';
 import { Session } from '../models/Session.js';
-import { SetLog } from '../models/SetLog.js';
+import { SetLog, type ISetLog } from '../models/SetLog.js';
 import { migratePullUpSlugs } from '../services/migratePullUpSlugs.js';
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
@@ -22,7 +22,11 @@ async function makeSession(planDayKey: string, date: string) {
   return Session.create({ date, planDayKey, status: 'completed' });
 }
 
-async function makeSet(sessionId: unknown, exercise: string, load: number | undefined) {
+async function makeSet(
+  sessionId: ISetLog['sessionId'],
+  exercise: string,
+  load: number | undefined,
+) {
   return SetLog.create({
     sessionId,
     exercise,

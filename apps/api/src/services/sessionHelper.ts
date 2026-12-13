@@ -1,5 +1,5 @@
 import { Session } from '../models/Session.js';
-import { SetLog } from '../models/SetLog.js';
+import { SetLog, type ISetLog } from '../models/SetLog.js';
 
 export interface PriorSessionSetsInfo {
   sessionDate: string | null;
@@ -80,7 +80,9 @@ export interface SessionSummary {
   hasPR: boolean;
 }
 
-export async function computeSessionSummary(sessionId: unknown): Promise<SessionSummary> {
+export async function computeSessionSummary(
+  sessionId: ISetLog['sessionId'],
+): Promise<SessionSummary> {
   const session = await Session.findById(sessionId).lean();
   if (!session) return { durationMin: null, totalHardSets: 0, hasPR: false };
 

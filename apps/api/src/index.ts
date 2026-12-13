@@ -1,6 +1,6 @@
 import dotenv from 'dotenv';
 import { app } from './app.js';
-import { connectDb } from './db.js';
+import { connectDb, databaseErrorSummary } from './db.js';
 import { initializePlan } from './seed/seedPlan.js';
 import { validateJwtSecretStrength } from './middleware/auth.js';
 import { purgeSoftDeletedRecords } from './services/purgeService.js';
@@ -37,7 +37,7 @@ async function bootstrap(): Promise<void> {
             );
           }
         } catch (e) {
-          console.warn('[purge] Scheduled purge notice:', (e as Error).message);
+          console.warn('[purge] Scheduled purge notice:', databaseErrorSummary(e));
         }
       }, PURGE_INTERVAL);
     } else {
@@ -58,7 +58,7 @@ async function bootstrap(): Promise<void> {
       }, PING_INTERVAL);
     }
   } catch (err) {
-    console.error('[api] Failed to start server:', err);
+    console.error('[api] Failed to start server:', databaseErrorSummary(err));
     process.exit(1);
   }
 }

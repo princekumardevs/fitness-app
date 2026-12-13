@@ -82,7 +82,7 @@ export async function recordLlmUsage(
         $inc: { requests, promptTokens, completionTokens },
         $setOnInsert: { date, provider },
       },
-      { upsert: true, new: true },
+      { upsert: true, returnDocument: 'after' },
     );
   } catch {
     // DB write failures are non-fatal — in-memory stats remain valid

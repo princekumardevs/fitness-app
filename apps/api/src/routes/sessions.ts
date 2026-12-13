@@ -362,13 +362,14 @@ sessionsRouter.post('/sessions', requireAuth, async (req, res) => {
               multiDayEnd: parsed.data.multiDayEnd,
             },
           },
-          { upsert: true, new: true, setDefaultsOnInsert: true },
+          { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
         );
         curr.setUTCDate(curr.getUTCDate() + 1);
       }
     }
 
-    const planDay = await PlanDay.findOne({ key: session.planDayKey }).lean();
+    const key = ALL_PLAN_KEYS.find((day) => day === session.planDayKey);
+    const planDay = key ? await PlanDay.findOne({ key }).lean() : null;
     const planSlugs = planDay?.items.map((i) => i.exercise) ?? [];
     const lastSetsByExercise = await computeLastSetsByExercise(session._id, planSlugs);
 
@@ -414,7 +415,8 @@ sessionsRouter.get('/sessions/:id', requireAuth, async (req, res) => {
       .sort({ exercise: 1, setIndex: 1 })
       .lean();
 
-    const planDay = await PlanDay.findOne({ key: session.planDayKey }).lean();
+    const key = ALL_PLAN_KEYS.find((day) => day === session.planDayKey);
+    const planDay = key ? await PlanDay.findOne({ key }).lean() : null;
     const planSlugs = planDay?.items.map((i) => i.exercise) ?? [];
     const setSlugs = sets.map((s) => s.exercise);
     const targetSlugs = Array.from(new Set([...planSlugs, ...setSlugs]));
@@ -477,7 +479,11 @@ sessionsRouter.patch('/sessions/:id', requireAuth, async (req, res) => {
       updateData['finishedAt'] = new Date();
     }
 
-    const updated = await Session.findByIdAndUpdate(id, { $set: updateData }, { new: true });
+    const updated = await Session.findByIdAndUpdate(
+      id,
+      { $set: updateData },
+      { returnDocument: 'after' },
+    );
 
     if (!updated) {
       res.status(404).json({ error: 'Session not found' });
@@ -515,7 +521,7 @@ sessionsRouter.patch('/sessions/:id', requireAuth, async (req, res) => {
               multiDayEnd: parsed.data.multiDayEnd,
             },
           },
-          { upsert: true, new: true, setDefaultsOnInsert: true },
+          { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
         );
         curr.setUTCDate(curr.getUTCDate() + 1);
       }

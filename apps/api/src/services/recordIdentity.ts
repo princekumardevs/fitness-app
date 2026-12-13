@@ -1,4 +1,4 @@
-import { Types, type FilterQuery, type HydratedDocument, type Model } from 'mongoose';
+import { Types, type QueryFilter, type HydratedDocument, type Model } from 'mongoose';
 import { Session, type ISession } from '../models/Session.js';
 import { SetLog } from '../models/SetLog.js';
 
@@ -59,7 +59,7 @@ export function duplicateKey(error: unknown, field: string): boolean {
 // timestamp checks. Never replay an unrelated duplicate-key error as success.
 export async function insertIfAbsent<T>(
   model: Model<T>,
-  filter: FilterQuery<T>,
+  filter: QueryFilter<T>,
   candidate: HydratedDocument<T>,
 ): Promise<boolean> {
   await candidate.validate();

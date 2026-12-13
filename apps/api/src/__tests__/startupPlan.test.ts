@@ -15,7 +15,7 @@ const customExercise = {
   name: 'Backpack pulls',
   primaryMuscle: 'back',
   secondaryMuscles: ['forearms'],
-  type: 'load',
+  type: 'load' as const,
   increment: 1.25,
   notes: 'Use small plates',
 };

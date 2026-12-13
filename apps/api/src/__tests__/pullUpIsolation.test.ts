@@ -14,7 +14,7 @@ import { connectDb, disconnectDb } from '../db.js';
 import { Exercise } from '../models/Exercise.js';
 import { PlanDay } from '../models/PlanDay.js';
 import { Session } from '../models/Session.js';
-import { SetLog } from '../models/SetLog.js';
+import { SetLog, type ISetLog } from '../models/SetLog.js';
 import { DailyLog } from '../models/DailyLog.js';
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
@@ -26,7 +26,7 @@ function daysAgo(n: number): string {
 }
 
 async function createSet(
-  sessionId: unknown,
+  sessionId: ISetLog['sessionId'],
   exercise: string,
   idx: number,
   load: number | undefined,

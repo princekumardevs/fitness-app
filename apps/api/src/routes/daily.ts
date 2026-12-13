@@ -65,7 +65,7 @@ dailyRouter.put('/daily/:date', requireAuth, async (req, res) => {
     const updated = await DailyLog.findOneAndUpdate(
       { date },
       { $set: { ...parsed.data, date } },
-      { upsert: true, new: true, setDefaultsOnInsert: true },
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
     );
 
     res.status(200).json(updated);

@@ -288,7 +288,7 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
           existing.markModified('updatedAt');
           const saved = await Session.updateOne(
             { _id: existing._id, ...writable },
-            existing.getChanges(),
+            existing.$getChanges(),
             { timestamps: false, runValidators: true },
           );
           if (saved.matchedCount && restoring) {
@@ -362,18 +362,7 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
             throw new IdentityError('Could not resolve active parent session for set');
           const resolvedSessionId = parent._id;
           if (!existing) {
-            // Match REST append semantics on first insert only. Replays and
-            // edits must never reset a user's explicit ordering.
-            const last = await SetLog.findOne({
-              sessionId: resolvedSessionId,
-              exercise: op.payload.exercise,
-              deletedAt: { $exists: false },
-            })
-              .sort({ order: -1 })
-              .select('order')
-              .lean();
             const newSet = new SetLog({
-              order: (last?.order ?? -1) + 1,
               sessionId: resolvedSessionId,
               exercise: op.payload['exercise'],
               setIndex: op.payload['setIndex'],
@@ -390,6 +379,17 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
               bodyArea: op.payload['bodyArea'] as string | undefined,
               severity: op.payload['severity'] as number | undefined,
             });
+            // Match REST append semantics on first insert only. Replays and
+            // edits must never reset a user's explicit ordering.
+            const last = await SetLog.findOne({
+              sessionId: resolvedSessionId,
+              exercise: newSet.exercise,
+              deletedAt: { $exists: false },
+            })
+              .sort({ order: -1 })
+              .select('order')
+              .lean();
+            newSet.order = (last?.order ?? -1) + 1;
             if (await insertIfAbsent(SetLog, { clientId: op.clientId }, newSet)) {
               results.push({ id: op.id, status: 'applied' });
               continue;
@@ -449,7 +449,7 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
           existing.markModified('updatedAt');
           const saved = await SetLog.updateOne(
             { _id: existing._id, sessionId: resolvedSessionId, ...writable },
-            existing.getChanges(),
+            existing.$getChanges(),
             { runValidators: true },
           );
           results.push({ id: op.id, status: saved.matchedCount ? 'applied' : 'skipped' });
@@ -539,7 +539,7 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
           existing.markModified('updatedAt');
           const saved = await DailyLog.updateOne(
             { _id: existing._id, ...notNewer },
-            existing.getChanges(),
+            existing.$getChanges(),
             { timestamps: false, runValidators: true },
           );
           results.push({ id: op.id, status: saved.matchedCount ? 'applied' : 'skipped' });

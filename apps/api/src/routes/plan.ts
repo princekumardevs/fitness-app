@@ -33,10 +33,10 @@ planRouter.get('/plan', requireAuth, async (_req, res) => {
 
 // PUT /plan/:key — replace items of a plan day
 planRouter.put('/plan/:key', requireAuth, async (req, res) => {
-  const { key } = req.params;
+  const key = VALID_KEYS.find((day) => day === req.params.key);
 
-  if (!key || !VALID_KEYS.includes(key as (typeof VALID_KEYS)[number])) {
-    res.status(404).json({ error: `Invalid plan day key: ${key}` });
+  if (!key) {
+    res.status(404).json({ error: `Invalid plan day key: ${req.params.key}` });
     return;
   }
 
@@ -54,7 +54,11 @@ planRouter.put('/plan/:key', requireAuth, async (req, res) => {
       update.name = parsed.data.name;
     }
 
-    const updated = await PlanDay.findOneAndUpdate({ key }, { $set: update }, { new: true });
+    const updated = await PlanDay.findOneAndUpdate(
+      { key },
+      { $set: update },
+      { returnDocument: 'after' },
+    );
 
     if (!updated) {
       res.status(404).json({ error: `Plan day ${key} not found` });

@@ -15,7 +15,7 @@ import jwt from 'jsonwebtoken';
 import { app } from '../app.js';
 import { connectDb, disconnectDb } from '../db.js';
 import { Session } from '../models/Session.js';
-import { SetLog } from '../models/SetLog.js';
+import { SetLog, type ISetLog } from '../models/SetLog.js';
 import { Exercise } from '../models/Exercise.js';
 import { PlanDay } from '../models/PlanDay.js';
 
@@ -68,7 +68,7 @@ async function seedSession(overrides: Record<string, unknown> = {}) {
   });
 }
 
-async function seedSet(sessionId: unknown, overrides: Record<string, unknown> = {}) {
+async function seedSet(sessionId: ISetLog['sessionId'], overrides: Record<string, unknown> = {}) {
   setCounter += 1;
   return SetLog.create({
     sessionId,

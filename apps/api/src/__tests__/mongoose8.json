@@ -1,0 +1,644 @@
+{
+  "Exercise": {
+    "collection": "exercises",
+    "paths": {
+      "slug": "String",
+      "name": "String",
+      "primaryMuscle": "String",
+      "secondaryMuscles": "Array<String>",
+      "type": "String",
+      "increment": "Number",
+      "notes": "String",
+      "_id": "ObjectId",
+      "createdAt": "Date",
+      "updatedAt": "Date",
+      "__v": "Number"
+    },
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": [["_id", 1]]
+      },
+      {
+        "name": "slug_1",
+        "unique": true,
+        "key": [["slug", 1]]
+      }
+    ],
+    "records": [
+      {
+        "_id": {
+          "$oid": "000000000000000000000001"
+        },
+        "slug": "incline-db-press",
+        "name": "Personal press",
+        "primaryMuscle": "chest",
+        "secondaryMuscles": [],
+        "type": "load",
+        "increment": 5.6,
+        "notes": "custom",
+        "createdAt": {
+          "$date": "2024-01-01T10:00:00Z"
+        },
+        "updatedAt": {
+          "$date": "2024-01-01T10:00:00Z"
+        },
+        "__v": 0
+      }
+    ]
+  },
+  "PlanDay": {
+    "collection": "plandays",
+    "paths": {
+      "key": "String",
+      "name": "String",
+      "kind": "String",
+      "items": "Array<DocumentArrayElement>",
+      "items.exercise": "String",
+      "items.sets": "Number",
+      "items.repMin": "Number",
+      "items.repMax": "Number",
+      "items.restSec": "Number",
+      "items.notes": "String",
+      "_id": "ObjectId",
+      "createdAt": "Date",
+      "updatedAt": "Date",
+      "__v": "Number"
+    },
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": [["_id", 1]]
+      },
+      {
+        "name": "key_1",
+        "unique": true,
+        "key": [["key", 1]]
+      }
+    ],
+    "records": [
+      {
+        "_id": {
+          "$oid": "000000000000000000000002"
+        },
+        "key": "D1",
+        "name": "My day",
+        "kind": "training",
+        "items": [
+          {
+            "exercise": "incline-db-press",
+            "sets": 2,
+            "repMin": 8,
+            "repMax": 12,
+            "restSec": 90
+          }
+        ],
+        "createdAt": {
+          "$date": "2024-01-01T10:00:00Z"
+        },
+        "updatedAt": {
+          "$date": "2024-01-01T10:00:00Z"
+        },
+        "__v": 0
+      }
+    ]
+  },
+  "Session": {
+    "collection": "sessions",
+    "paths": {
+      "date": "String",
+      "planDayKey": "String",
+      "status": "String",
+      "startedAt": "Date",
+      "finishedAt": "Date",
+      "notes": "String",
+      "fatigue": "Number",
+      "clientId": "String",
+      "deletedAt": "Date",
+      "editedAt": "Date",
+      "skipReason": "String",
+      "skipNote": "String",
+      "bodyArea": "String",
+      "severity": "Number",
+      "multiDayEnd": "String",
+      "shiftRestOfWeek": "Boolean",
+      "exercises": "Array<DocumentArrayElement>",
+      "exercises.exercise": "String",
+      "exercises.status": "String",
+      "exercises.skipReason": "String",
+      "exercises.skipNote": "String",
+      "exercises.bodyArea": "String",
+      "exercises.severity": "Number",
+      "_id": "ObjectId",
+      "createdAt": "Date",
+      "updatedAt": "Date",
+      "__v": "Number"
+    },
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": [["_id", 1]]
+      },
+      {
+        "name": "clientId_1",
+        "sparse": true,
+        "key": [["clientId", 1]]
+      },
+      {
+        "name": "date_-1_startedAt_-1",
+        "key": [
+          ["date", -1],
+          ["startedAt", -1]
+        ]
+      },
+      {
+        "name": "deletedAt_1",
+        "sparse": true,
+        "key": [["deletedAt", 1]]
+      },
+      {
+        "name": "planDayKey_1_date_-1",
+        "key": [
+          ["planDayKey", 1],
+          ["date", -1]
+        ]
+      },
+      {
+        "name": "status_1",
+        "key": [["status", 1]]
+      }
+    ],
+    "records": [
+      {
+        "_id": {
+          "$oid": "000000000000000000000003"
+        },
+        "date": "2024-01-01",
+        "planDayKey": "D1",
+        "status": "completed",
+        "startedAt": {
+          "$date": "2024-01-01T10:00:00Z"
+        },
+        "notes": "legacy",
+        "shiftRestOfWeek": false,
+        "exercises": [
+          {
+            "exercise": "incline-db-press",
+            "status": "done"
+          }
+        ],
+        "createdAt": {
+          "$date": "2024-01-01T10:00:00Z"
+        },
+        "updatedAt": {
+          "$date": "2024-01-01T10:00:00Z"
+        },
+        "__v": 0
+      },
+      {
+        "_id": {
+          "$oid": "000000000000000000000004"
+        },
+        "date": "2024-01-02",
+        "planDayKey": "D1",
+        "status": "planned",
+        "clientId": "archived-session",
+        "deletedAt": {
+          "$date": "2024-02-01T10:00:00Z"
+        },
+        "shiftRestOfWeek": false,
+        "exercises": [],
+        "createdAt": {
+          "$date": "2024-01-01T10:00:00Z"
+        },
+        "updatedAt": {
+          "$date": "2024-01-01T10:00:00Z"
+        },
+        "__v": 0
+      }
+    ]
+  },
+  "SetLog": {
+    "collection": "setlogs",
+    "paths": {
+      "sessionId": "ObjectId",
+      "exercise": "String",
+      "setIndex": "Number",
+      "load": "Number",
+      "loadUnit": "String",
+      "reps": "Number",
+      "rir": "Number",
+      "isWarmup": "Boolean",
+      "clientId": "String",
+      "updatedAt": "Date",
+      "deletedAt": "Date",
+      "order": "Number",
+      "status": "String",
+      "skipReason": "String",
+      "skipNote": "String",
+      "bodyArea": "String",
+      "severity": "Number",
+      "_id": "ObjectId",
+      "__v": "Number"
+    },
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": [["_id", 1]]
+      },
+      {
+        "name": "clientId_1",
+        "unique": true,
+        "key": [["clientId", 1]]
+      },
+      {
+        "name": "deletedAt_1",
+        "sparse": true,
+        "key": [["deletedAt", 1]]
+      },
+      {
+        "name": "exercise_1_updatedAt_-1",
+        "key": [
+          ["exercise", 1],
+          ["updatedAt", -1]
+        ]
+      },
+      {
+        "name": "sessionId_1_exercise_1_setIndex_1",
+        "key": [
+          ["sessionId", 1],
+          ["exercise", 1],
+          ["setIndex", 1]
+        ]
+      },
+      {
+        "name": "sessionId_1_order_1",
+        "key": [
+          ["sessionId", 1],
+          ["order", 1]
+        ]
+      }
+    ],
+    "records": [
+      {
+        "_id": {
+          "$oid": "000000000000000000000005"
+        },
+        "sessionId": {
+          "$oid": "000000000000000000000003"
+        },
+        "exercise": "incline-db-press",
+        "setIndex": 1,
+        "load": 5.6,
+        "loadUnit": "perHand",
+        "reps": 8,
+        "rir": null,
+        "isWarmup": false,
+        "clientId": "old-set",
+        "updatedAt": {
+          "$date": "2024-01-01T10:00:00Z"
+        },
+        "status": "done",
+        "__v": 0
+      },
+      {
+        "_id": {
+          "$oid": "000000000000000000000006"
+        },
+        "sessionId": {
+          "$oid": "000000000000000000000004"
+        },
+        "exercise": "pull-up-bw",
+        "setIndex": 1,
+        "loadUnit": "perHand",
+        "isWarmup": false,
+        "clientId": "archived-set",
+        "updatedAt": {
+          "$date": "2024-01-01T10:00:00Z"
+        },
+        "deletedAt": {
+          "$date": "2024-02-01T10:00:00Z"
+        },
+        "status": "done",
+        "__v": 0
+      }
+    ]
+  },
+  "DailyLog": {
+    "collection": "dailylogs",
+    "paths": {
+      "date": "String",
+      "weightKg": "Number",
+      "steps": "Number",
+      "sleepHours": "Number",
+      "calories": "Number",
+      "proteinG": "Number",
+      "note": "String",
+      "_id": "ObjectId",
+      "createdAt": "Date",
+      "updatedAt": "Date",
+      "__v": "Number"
+    },
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": [["_id", 1]]
+      },
+      {
+        "name": "date_1",
+        "unique": true,
+        "key": [["date", 1]]
+      }
+    ],
+    "records": [
+      {
+        "_id": {
+          "$oid": "000000000000000000000007"
+        },
+        "date": "2024-01-01",
+        "weightKg": null,
+        "steps": 3200,
+        "createdAt": {
+          "$date": "2024-01-01T10:00:00Z"
+        },
+        "updatedAt": {
+          "$date": "2024-01-01T10:00:00Z"
+        },
+        "__v": 0
+      }
+    ]
+  },
+  "Settings": {
+    "collection": "settings",
+    "paths": {
+      "targets": "Mixed",
+      "increments": "Mixed",
+      "timezone": "String",
+      "_id": "ObjectId",
+      "createdAt": "Date",
+      "updatedAt": "Date",
+      "__v": "Number"
+    },
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": [["_id", 1]]
+      }
+    ],
+    "records": [
+      {
+        "_id": {
+          "$oid": "000000000000000000000009"
+        },
+        "targets": {
+          "chest": {
+            "min": 12,
+            "max": 20
+          },
+          "lats": {
+            "min": 12,
+            "max": 20
+          },
+          "side delts": {
+            "min": 8,
+            "max": 16
+          },
+          "rear delts": {
+            "min": 8,
+            "max": 16
+          },
+          "triceps": {
+            "min": 8,
+            "max": 16
+          },
+          "biceps": {
+            "min": 8,
+            "max": 16
+          },
+          "quads": {
+            "min": 6,
+            "max": 12
+          },
+          "hamstrings": {
+            "min": 6,
+            "max": 12
+          },
+          "glutes": {
+            "min": 3,
+            "max": 9
+          },
+          "calves": {
+            "min": 6,
+            "max": 12
+          },
+          "abs": {
+            "min": 6,
+            "max": 12
+          }
+        },
+        "increments": {
+          "press": 5.6
+        },
+        "timezone": "Asia/Kolkata",
+        "createdAt": {
+          "$date": "2024-01-01T10:00:00Z"
+        },
+        "updatedAt": {
+          "$date": "2024-01-01T10:00:00Z"
+        },
+        "__v": 0
+      }
+    ]
+  },
+  "Conversation": {
+    "collection": "conversations",
+    "paths": {
+      "userId": "String",
+      "title": "String",
+      "_id": "ObjectId",
+      "createdAt": "Date",
+      "updatedAt": "Date",
+      "__v": "Number"
+    },
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": [["_id", 1]]
+      },
+      {
+        "name": "userId_1",
+        "key": [["userId", 1]]
+      },
+      {
+        "name": "userId_1_updatedAt_-1",
+        "key": [
+          ["userId", 1],
+          ["updatedAt", -1]
+        ]
+      }
+    ],
+    "records": [
+      {
+        "_id": {
+          "$oid": "000000000000000000000010"
+        },
+        "userId": "single-user",
+        "title": "Coach Chat",
+        "createdAt": {
+          "$date": "2024-01-01T10:00:00Z"
+        },
+        "updatedAt": {
+          "$date": "2024-01-01T10:00:00Z"
+        },
+        "__v": 0
+      }
+    ]
+  },
+  "Message": {
+    "collection": "messages",
+    "paths": {
+      "conversationId": "ObjectId",
+      "role": "String",
+      "content": "String",
+      "toolCalls": "Array<DocumentArrayElement>",
+      "toolCalls.name": "String",
+      "toolCalls.args": "Mixed",
+      "toolCalls.result": "Mixed",
+      "toolCalls.error": "String",
+      "_id": "ObjectId",
+      "createdAt": "Date",
+      "__v": "Number"
+    },
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": [["_id", 1]]
+      },
+      {
+        "name": "conversationId_1",
+        "key": [["conversationId", 1]]
+      },
+      {
+        "name": "conversationId_1_createdAt_1",
+        "key": [
+          ["conversationId", 1],
+          ["createdAt", 1]
+        ]
+      }
+    ],
+    "records": [
+      {
+        "_id": {
+          "$oid": "000000000000000000000011"
+        },
+        "conversationId": {
+          "$oid": "000000000000000000000010"
+        },
+        "role": "assistant",
+        "content": "Synthetic",
+        "toolCalls": [
+          {
+            "name": "summary",
+            "args": {
+              "date": "2024-01-01"
+            },
+            "result": {
+              "count": 1
+            }
+          }
+        ],
+        "createdAt": {
+          "$date": "2024-01-01T10:00:00Z"
+        },
+        "__v": 0
+      }
+    ]
+  },
+  "LlmUsage": {
+    "collection": "llmusages",
+    "paths": {
+      "date": "String",
+      "provider": "String",
+      "requests": "Number",
+      "promptTokens": "Number",
+      "completionTokens": "Number",
+      "_id": "ObjectId",
+      "createdAt": "Date",
+      "updatedAt": "Date",
+      "__v": "Number"
+    },
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": [["_id", 1]]
+      },
+      {
+        "name": "date_1_provider_1",
+        "unique": true,
+        "key": [
+          ["date", 1],
+          ["provider", 1]
+        ]
+      }
+    ],
+    "records": [
+      {
+        "_id": {
+          "$oid": "000000000000000000000012"
+        },
+        "date": "2024-01-01",
+        "provider": "synthetic",
+        "requests": 1,
+        "promptTokens": 0,
+        "completionTokens": 0,
+        "createdAt": {
+          "$date": "2024-01-01T10:00:00Z"
+        },
+        "updatedAt": {
+          "$date": "2024-01-01T10:00:00Z"
+        },
+        "__v": 0
+      }
+    ]
+  },
+  "Measurement": {
+    "collection": "measurements",
+    "paths": {
+      "date": "String",
+      "waist": "Number",
+      "chest": "Number",
+      "arm": "Number",
+      "shoulders": "Number",
+      "notes": "String",
+      "updatedAt": "String",
+      "_id": "ObjectId",
+      "createdAt": "Date",
+      "__v": "Number"
+    },
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": [["_id", 1]]
+      },
+      {
+        "name": "date_1",
+        "unique": true,
+        "key": [["date", 1]]
+      }
+    ],
+    "records": [
+      {
+        "_id": {
+          "$oid": "000000000000000000000008"
+        },
+        "date": "2024-01-01",
+        "waist": 80,
+        "updatedAt": "Mon Jan 01 2024 15:30:00 GMT+0530 (India Standard Time)",
+        "createdAt": {
+          "$date": "2024-01-01T10:00:00Z"
+        },
+        "__v": 0
+      }
+    ]
+  }
+}

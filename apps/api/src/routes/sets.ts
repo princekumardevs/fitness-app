@@ -112,7 +112,7 @@ setsRouter.post('/sessions/:id/sets', requireAuth, async (req, res) => {
     const updated = await SetLog.findOneAndUpdate(
       { _id: existing._id, sessionId: parent, updatedAt: { $lte: updatedAt } },
       { $set: { ...parsed.data, updatedAt } },
-      { new: true },
+      { returnDocument: 'after' },
     );
     res.status(200).json(updated ?? (await SetLog.findById(existing._id)));
   } catch (err) {
@@ -179,7 +179,7 @@ setsRouter.patch('/sets/:id', requireAuth, async (req, res) => {
           updatedAt: new Date(),
         },
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
 
     if (!updated) {
@@ -228,7 +228,7 @@ setsRouter.patch('/sets/:id/skip', requireAuth, async (req, res) => {
           updatedAt: new Date(),
         },
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
 
     if (!updated) {
@@ -266,7 +266,7 @@ setsRouter.patch('/sets/:id/unskip', requireAuth, async (req, res) => {
           severity: 1,
         },
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
 
     if (!updated) {
@@ -293,7 +293,7 @@ setsRouter.delete('/sets/:id', requireAuth, async (req, res) => {
     const updated = await SetLog.findByIdAndUpdate(
       id,
       { $set: { deletedAt: new Date() } },
-      { new: true },
+      { returnDocument: 'after' },
     );
 
     if (!updated) {
@@ -336,7 +336,7 @@ setsRouter.post('/sets/:id/restore', requireAuth, async (req, res) => {
         },
         { $unset: 'deletedAt' },
       ],
-      { new: true },
+      { returnDocument: 'after', updatePipeline: true },
     );
 
     if (!updated) {
