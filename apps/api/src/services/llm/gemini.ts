@@ -1,3 +1,4 @@
+import { trimHistory, trimToolResultContent } from './context.js';
 /**
  * Gemini LLM provider — wraps existing @google/genai SDK.
  * Acts as the fallback provider and handles vision if needed.
@@ -17,9 +18,18 @@ import {
   type TokenBudget,
   DEFAULT_BUDGET,
   LlmUnavailableError,
+  LlmRateLimitError,
+  LlmContextTooLargeError,
 } from './types.js';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function classifyError(err: unknown) {
+  const status = err && typeof err === 'object' && 'status' in err ? err.status : undefined;
+  if (status === 429) return new LlmRateLimitError('gemini', {});
+  if (status === 413) return new LlmContextTooLargeError('gemini');
+  return new LlmUnavailableError('gemini');
+}
 
 function applyBudget(budget: Partial<TokenBudget> | undefined): TokenBudget {
   return { ...DEFAULT_BUDGET, ...budget };
@@ -28,16 +38,6 @@ function applyBudget(budget: Partial<TokenBudget> | undefined): TokenBudget {
 function trimSystemPrompt(prompt: string, maxChars: number): string {
   if (prompt.length <= maxChars) return prompt;
   return prompt.slice(0, maxChars - 3) + '...';
-}
-
-function trimHistory(messages: LlmMessage[], maxMessages: number): LlmMessage[] {
-  if (messages.length <= maxMessages) return messages;
-  return messages.slice(-maxMessages);
-}
-
-function trimToolResultContent(content: string, maxChars: number): string {
-  if (content.length <= maxChars) return content;
-  return content.slice(0, maxChars - 20) + ' ...[truncated]';
 }
 
 /** Convert our LlmMessage[] to Gemini Content[] format */
@@ -115,11 +115,12 @@ export class GeminiProvider implements LlmProvider {
           maxOutputTokens: budget.maxTokens,
         },
       });
+      this.checkResponse(response);
 
       const usage = this.extractUsage(response);
       return { text: response.text ?? '', usage };
     } catch (err) {
-      throw new LlmUnavailableError(this.name, err instanceof Error ? err.message : String(err));
+      throw classifyError(err);
     }
   }
 
@@ -149,6 +150,7 @@ export class GeminiProvider implements LlmProvider {
           maxOutputTokens: budget.maxTokens,
         },
       });
+      this.checkResponse(response);
 
       if (response.functionCalls && response.functionCalls.length > 0) {
         const toolCalls: ToolCallRef[] = response.functionCalls.map((fc) => ({
@@ -164,7 +166,7 @@ export class GeminiProvider implements LlmProvider {
         usage: this.extractUsage(response),
       };
     } catch (err) {
-      throw new LlmUnavailableError(this.name, err instanceof Error ? err.message : String(err));
+      throw classifyError(err);
     }
   }
 
@@ -184,10 +186,11 @@ export class GeminiProvider implements LlmProvider {
           maxOutputTokens: budget.maxTokens,
         },
       });
+      this.checkResponse(response);
 
       return response.text ?? '';
     } catch (err) {
-      throw new LlmUnavailableError(this.name, err instanceof Error ? err.message : String(err));
+      throw classifyError(err);
     }
   }
 
@@ -204,6 +207,15 @@ export class GeminiProvider implements LlmProvider {
   }
 
   // ─── Helpers ─────────────────────────────────────────────────────────────
+
+  private checkResponse(response: Awaited<ReturnType<typeof this.ai.models.generateContent>>) {
+    const finish = response.candidates?.[0]?.finishReason;
+    if (
+      (finish && finish !== 'STOP') ||
+      (!response.functionCalls?.length && !response.text?.trim())
+    )
+      throw new LlmUnavailableError(this.name);
+  }
 
   private extractUsage(
     response: Awaited<ReturnType<typeof this.ai.models.generateContent>>,

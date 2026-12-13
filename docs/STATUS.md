@@ -1,6 +1,15 @@
 # FitTrack status
 
-Phase 3 is complete locally on `improvement/fittrack-v2` from Phase 2B checkpoint `ed5718b`. Phase 1E rollback checkpoint `0ff1a0e`. Phase 1E.4 is deferred.
+Phase 4 is complete locally on `improvement/fittrack-v2` from Phase 3 checkpoint `b3d0cd3`. Phase 1E rollback checkpoint `0ff1a0e`. Phase 1E.4 is deferred.
+
+## Phase 4 — AI coach and progression reliability
+
+- Coach history displays the newest 50 messages and supplies the newest six in chronological order with ID tie-breaking. Oversized tool results remain valid JSON and flag omissions. Empty or incomplete replies do not become saved answers.
+- Today uses completed working history and respects zero increments. Dumbbells step strictly up the existing ladder through 15 kg. Stall advice uses recent loads and exempts total-load exercises from the dumbbell cap. Missing working weights cannot trigger load increases. The existing RIR 3+ behavior and added-load exception for already weighted bodyweight work remain unchanged.
+- Coach tools exclude planned work from exercise history, retain live unrated volume and explain missing weight, exercise and deload evidence. Quick Log rejects malformed sets together and preserves unknown RIR, explicit bodyweight and supplied load units.
+- Oversized chat requests get one reduced retry. Oversized workout logs go intact to the configured fallback. Rate limits allow one primary retry for waits up to ten seconds. Longer waits go directly to fallback or a safe error. Streaming never restarts after output begins.
+- 747/747 Vitest tests across 89 files (API 297, web 231, shared 219), up from 725. Lint, changed-file formatting, workspace and E2E typechecks and production build passed on Node 24.24.0 with disposable MongoDB 7.0.24. AI tests used mocks only. Live provider behavior and coverage were not revalidated.
+- Isolated Playwright passed 40/40 standard and 4/4 production PWA checks on Pixel 7 Chromium and iPhone 13 WebKit. Four temporary checks passed across both engines for mocked coach replies and Quick Log submissions preserving total load and unknown RIR. One sync request was interrupted during teardown. Both Quick Log checks passed again after waiting for successful HTTP responses. No application changes were needed. Physical devices remain unverified.
 
 ## Phase 3 — Fitness analytics correctness
 

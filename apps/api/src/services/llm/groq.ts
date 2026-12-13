@@ -1,3 +1,4 @@
+import { trimHistory, trimToolResultContent } from './context.js';
 /**
  * Groq LLM provider — OpenAI-compatible REST API.
  * Base URL: https://api.groq.com/openai/v1
@@ -105,9 +106,14 @@ function parseRateLimitHeaders(headers: Headers): RateLimitInfo {
 
 /** Groq uses "1.234s" or "1234ms" format for reset times */
 function parseGroqResetDuration(s: string): number {
-  if (s.endsWith('ms')) return parseFloat(s);
-  if (s.endsWith('s')) return parseFloat(s) * 1000;
-  return 0;
+  const parts = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s)?(?:(\d+(?:\.\d+)?)ms)?$/.exec(s);
+  if (!parts) return NaN;
+  return (
+    Number(parts[1] ?? 0) * 3600000 +
+    Number(parts[2] ?? 0) * 60000 +
+    Number(parts[3] ?? 0) * 1000 +
+    Number(parts[4] ?? 0)
+  );
 }
 
 function applyBudget(budget: Partial<TokenBudget> | undefined): TokenBudget {
@@ -117,16 +123,6 @@ function applyBudget(budget: Partial<TokenBudget> | undefined): TokenBudget {
 function trimSystemPrompt(prompt: string, maxChars: number): string {
   if (prompt.length <= maxChars) return prompt;
   return prompt.slice(0, maxChars - 3) + '...';
-}
-
-function trimHistory(messages: LlmMessage[], maxMessages: number): LlmMessage[] {
-  if (messages.length <= maxMessages) return messages;
-  return messages.slice(-maxMessages);
-}
-
-function trimToolResultContent(content: string, maxChars: number): string {
-  if (content.length <= maxChars) return content;
-  return content.slice(0, maxChars - 20) + ' ...[truncated]';
 }
 
 /** Convert our internal LlmMessage[] to OpenAI wire format */
@@ -220,11 +216,17 @@ export class GroqProvider implements LlmProvider {
       throw new LlmContextTooLargeError(this.name);
     }
     if (!res.ok) {
-      const errText = await res.text().catch(() => 'unknown error');
-      throw new LlmUnavailableError(this.name, `HTTP ${res.status}: ${errText.slice(0, 200)}`);
+      throw new LlmUnavailableError(this.name);
     }
 
     const data = (await res.json()) as OAIResponse;
+    const choice = data.choices[0];
+    if (
+      !choice ||
+      !['stop', 'tool_calls'].includes(choice.finish_reason) ||
+      (!choice.message.tool_calls?.length && !choice.message.content?.trim())
+    )
+      throw new LlmUnavailableError(this.name);
     return { data, rl };
   }
 
@@ -345,8 +347,7 @@ export class GroqProvider implements LlmProvider {
     if (res.status === 429) throw new LlmRateLimitError(this.name, rl);
     if (res.status === 413) throw new LlmContextTooLargeError(this.name);
     if (!res.ok) {
-      const errText = await res.text().catch(() => '');
-      throw new LlmUnavailableError(this.name, `HTTP ${res.status}: ${errText.slice(0, 200)}`);
+      throw new LlmUnavailableError(this.name);
     }
 
     const reader = res.body?.getReader();
@@ -357,6 +358,7 @@ export class GroqProvider implements LlmProvider {
     let usage: UsageStats | undefined;
 
     // SSE parsing loop
+    let complete = false;
     let buffer = '';
     // eslint-disable-next-line no-constant-condition
     while (true) {
@@ -370,28 +372,31 @@ export class GroqProvider implements LlmProvider {
       for (const line of lines) {
         if (!line.startsWith('data: ')) continue;
         const data = line.slice(6).trim();
-        if (data === '[DONE]') break;
+        if (data === '[DONE]') {
+          complete = true;
+          break;
+        }
 
-        try {
-          const chunk = JSON.parse(data) as OAIStreamChunk;
-          const delta = chunk.choices[0]?.delta.content;
-          if (delta) {
-            fullText += delta;
-            onDelta(delta);
-          }
-          if (chunk.usage) {
-            usage = {
-              promptTokens: chunk.usage.prompt_tokens,
-              completionTokens: chunk.usage.completion_tokens,
-              totalTokens: chunk.usage.total_tokens,
-            };
-          }
-        } catch {
-          // Skip malformed SSE chunks
+        const chunk = JSON.parse(data) as OAIStreamChunk;
+        const finish = chunk.choices[0]?.finish_reason;
+        if (finish && finish !== 'stop') throw new LlmUnavailableError(this.name);
+        if (finish === 'stop') complete = true;
+        const delta = chunk.choices[0]?.delta.content;
+        if (delta) {
+          fullText += delta;
+          onDelta(delta);
+        }
+        if (chunk.usage) {
+          usage = {
+            promptTokens: chunk.usage.prompt_tokens,
+            completionTokens: chunk.usage.completion_tokens,
+            totalTokens: chunk.usage.total_tokens,
+          };
         }
       }
     }
 
+    if (!complete || !fullText.trim()) throw new LlmUnavailableError(this.name);
     return { text: fullText, usage };
   }
 }

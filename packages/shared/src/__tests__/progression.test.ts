@@ -1,3 +1,4 @@
+import { calculateExerciseDetail } from '../exerciseDetail.js';
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import { suggestNext, type ProgressionInput } from '../progression.js';
@@ -10,6 +11,67 @@ describe('Progression Engine (suggestNext)', () => {
     increment: 2.5,
   };
 
+  it.each(['weighted-pull-up', 'db-hip-thrust', 'weighted-crunch'])(
+    'does not apply a dumbbell stall cap to %s',
+    (exerciseSlug) => {
+      const sessions = [1, 2, 3].map((i) => ({
+        sessionId: String(i),
+        date: '2026-11-0' + i,
+        sets: [{ load: 15, reps: 8 }],
+      }));
+      const detail = calculateExerciseDetail({
+        exerciseSlug,
+        exerciseType: 'load',
+        prescribedRestSec: 90,
+        sessions,
+      });
+      expect(detail.stallInfo.isStalled).toBe(true);
+      expect(detail.stallInfo.suggestions.join(' ')).not.toContain('15kg cap');
+    },
+  );
+  it('keeps a zero increment at bodyweight and respects documented added-load progression', () => {
+    const input: ProgressionInput = {
+      exercise: { slug: 'push-up', name: 'Push-up', type: 'bodyweight', increment: 0 },
+      targetSets: 1,
+      targetRepMin: 8,
+      targetRepMax: 12,
+    };
+    expect(suggestNext({ ...input, lastSessionSets: [{ reps: 12, rir: 1 }] }).action).toBe(
+      'add_reps',
+    );
+    expect(
+      suggestNext({ ...input, lastSessionSets: [{ load: 5, reps: 12, rir: 1 }] }).suggestedLoad,
+    ).toBe(7.5);
+    expect(
+      suggestNext({
+        ...input,
+        exercise: { ...baseDumbbellExercise, increment: 0 },
+        lastSessionSets: [{ load: 5, reps: 12, rir: 1 }],
+      }).action,
+    ).toBe('beat_reps');
+  });
+  it.each([14.9999, 14.999])('never steps past the last rung from %s', (load) => {
+    expect(
+      suggestNext({
+        exercise: baseDumbbellExercise,
+        targetSets: 1,
+        targetRepMin: 8,
+        targetRepMax: 12,
+        lastSessionSets: [{ load, reps: 12, rir: 1 }],
+      }).suggestedLoad,
+    ).toBe(15);
+  });
+  it('does not infer a load from missing working weights', () => {
+    expect(
+      suggestNext({
+        exercise: baseDumbbellExercise,
+        targetSets: 1,
+        targetRepMin: 8,
+        targetRepMax: 12,
+        lastSessionSets: [{ reps: 12, rir: 1 }],
+      }).action,
+    ).toBe('beat_reps');
+  });
   it('suggests initial target when there is no prior session', () => {
     const input: ProgressionInput = {
       exercise: baseDumbbellExercise,

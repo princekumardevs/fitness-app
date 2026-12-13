@@ -1,3 +1,5 @@
+import { trimHistory } from './context.js';
+import { DEFAULT_BUDGET } from './types.js';
 /**
  * LLM service factory with rate-limit handling, 429/413 fallback, and retry logic.
  *
@@ -69,32 +71,22 @@ export function setLlmService(service: LlmService): void {
 function buildLlmService(): LlmService {
   const cfg = readLlmConfig();
 
-  let primary: LlmProvider;
-  let fallback: LlmProvider | null = null;
-
-  if (cfg.primaryProvider === 'groq') {
-    primary = new GroqProvider(
-      cfg.groq.apiKey,
-      cfg.groq.modelChat,
-      cfg.groq.modelParser,
-      cfg.groq.baseUrl,
-    );
-  } else {
-    primary = new GeminiProvider(cfg.gemini.apiKey, cfg.gemini.model);
-  }
-
-  if (cfg.fallbackProvider === 'gemini') {
-    fallback = new GeminiProvider(cfg.gemini.apiKey, cfg.gemini.model);
-  } else if (cfg.fallbackProvider === 'groq') {
-    fallback = new GroqProvider(
-      cfg.groq.apiKey,
-      cfg.groq.modelChat,
-      cfg.groq.modelParser,
-      cfg.groq.baseUrl,
-    );
-  }
-
-  return new LlmService(primary, fallback);
+  const provider = (name: 'groq' | 'gemini') =>
+    name === 'groq'
+      ? new GroqProvider(
+          cfg.groq.apiKey,
+          cfg.groq.modelChat,
+          cfg.groq.modelParser,
+          cfg.groq.baseUrl,
+        )
+      : new GeminiProvider(cfg.gemini.apiKey, cfg.gemini.model);
+  const backup = cfg.fallbackProvider;
+  const fallback =
+    backup !== 'none' && backup !== cfg.primaryProvider && cfg[backup]?.apiKey.trim()
+      ? provider(backup)
+      : null;
+  if (!cfg[cfg.primaryProvider]?.apiKey.trim() && fallback) return new LlmService(fallback, null);
+  return new LlmService(provider(cfg.primaryProvider), fallback);
 }
 
 /** Call at server startup — verifies model IDs against live Groq list. */
@@ -112,14 +104,27 @@ function sleep(ms: number): Promise<void> {
 }
 
 function getBackoffMs(err: LlmRateLimitError): number {
-  return err.info.retryAfterMs ?? err.info.resetRequestsMs ?? 2000;
+  const delay = err.info.retryAfterMs ?? err.info.resetRequestsMs ?? err.info.resetTokensMs;
+  return delay != null && Number.isFinite(delay) && delay >= 0 ? delay : 2000;
 }
 
-/** Halve message history to reduce context size on 413 */
-function trimMessages<T extends { messages?: unknown[] }>(params: T): T {
-  if (!Array.isArray(params.messages) || params.messages.length <= 1) return params;
-  const half = Math.max(1, Math.floor(params.messages.length / 2));
-  return { ...params, messages: params.messages.slice(-half) };
+function trimMessages<T extends ChatParams | JsonParams>(params: T): T {
+  if (!('messages' in params)) return params;
+  const budget = { ...DEFAULT_BUDGET, ...params.budget };
+  const limit = Math.max(
+    1,
+    Math.floor(Math.min(budget.maxHistoryMessages, params.messages.length) / 2),
+  );
+  return {
+    ...params,
+    messages: trimHistory(params.messages, limit),
+    budget: {
+      ...budget,
+      maxHistoryMessages: limit,
+      maxToolResultChars: Math.floor(budget.maxToolResultChars / 2),
+      maxTokens: Math.max(1, Math.floor(budget.maxTokens / 2)),
+    },
+  };
 }
 
 // ─── LlmService — with retry + fallback ──────────────────────────────────────
@@ -140,130 +145,81 @@ export class LlmService {
   // ─── Public methods ─────────────────────────────────────────────────────
 
   async chat(params: ChatParams): Promise<ChatResult> {
-    return this._dispatch(async (p) => {
-      const r = await p.chat(params);
+    return this._dispatch(async (p, request) => {
+      const r = await p.chat(request);
       await this._track(p.name, r.usage);
       return r;
     }, params);
   }
 
   async toolCall(params: ToolCallParams): Promise<ToolCallResult> {
-    return this._dispatch(async (p) => {
-      const r = await p.toolCall(params);
+    return this._dispatch(async (p, request) => {
+      const r = await p.toolCall(request);
       await this._track(p.name, r.usage);
       return r;
     }, params);
   }
 
   async jsonOutput(params: JsonParams): Promise<string> {
-    return this._dispatch(async (p) => {
-      const r = await p.jsonOutput(params);
+    return this._dispatch(async (p, request) => {
+      const r = await p.jsonOutput(request);
       await this._track(p.name, undefined);
       return r;
     }, params);
   }
 
   async stream(params: ChatParams, onDelta: (chunk: string) => void): Promise<ChatResult> {
-    return this._dispatch(async (p) => {
-      const r = await p.stream(params, onDelta);
-      await this._track(p.name, r.usage);
-      return r;
-    }, params);
+    let started = false;
+    return this._dispatch(
+      async (p, request) => {
+        const r = await p.stream(request, (chunk) => {
+          started = true;
+          onDelta(chunk);
+        });
+        await this._track(p.name, r.usage);
+        return r;
+      },
+      params,
+      () => started,
+    );
   }
 
   // ─── Core dispatch: retry 429, trim 413, then fallback ──────────────────
 
-  private async _dispatch<TResult, TParams extends object>(
-    call: (provider: LlmProvider) => Promise<TResult>,
+  private async _dispatch<TResult, TParams extends ChatParams | JsonParams>(
+    call: (provider: LlmProvider, request: TParams) => Promise<TResult>,
     params: TParams,
+    started = () => false,
   ): Promise<TResult> {
-    // Step 1: Primary with one 429 backoff-and-retry
-    let primaryErr: unknown;
-    try {
-      return await this._retry429(this.primary, call);
-    } catch (err) {
-      primaryErr = err;
-    }
-
-    // Step 2: On 413 — trim and retry once on primary
-    if (primaryErr instanceof LlmContextTooLargeError) {
-      console.warn(`[LLM] ${this.primary.name}: 413 too large — trimming context, retrying once.`);
-      const trimmedParams = trimMessages(params);
-      const trimmedCall = this._reboundCall(call, trimmedParams);
-      let trimErr: unknown;
+    let request = params;
+    let retriedRate = false;
+    let trimmed = false;
+    for (;;) {
       try {
-        return await trimmedCall(this.primary);
+        return await call(this.primary, request);
       } catch (err) {
-        trimErr = err;
+        if (started()) throw this._userFacing(err);
+        if (err instanceof LlmRateLimitError && !retriedRate) {
+          const delay = getBackoffMs(err);
+          // Long reset windows should not tie up a mobile request.
+          if (delay <= 10000) {
+            retriedRate = true;
+            await sleep(delay);
+            continue;
+          }
+        }
+        if (err instanceof LlmContextTooLargeError && !trimmed && 'messages' in request) {
+          request = trimMessages(request);
+          trimmed = true;
+          continue;
+        }
+        if (!this.fallback) throw this._userFacing(err);
+        try {
+          return await call(this.fallback, request);
+        } catch (fallbackErr) {
+          throw this._userFacing(fallbackErr, true);
+        }
       }
-      // If trimmed retry also fails, try fallback with trimmed params
-      if (this.fallback) {
-        return this._tryFallback(this._reboundCall(call, trimmedParams), trimErr);
-      }
-      throw this._userFacing(trimErr);
-    }
-
-    // Step 3: Any other primary error — try fallback
-    if (this.fallback) {
-      return this._tryFallback(call, primaryErr);
-    }
-
-    throw this._userFacing(primaryErr);
-  }
-
-  /**
-   * Returns a new call function that ignores its provider arg and instead
-   * invokes the original call with the given provider, using the trimmed params
-   * captured in a fresh closure — avoids passing params through the generic.
-   */
-  private _reboundCall<TResult, TParams extends object>(
-    originalCall: (provider: LlmProvider) => Promise<TResult>,
-    _trimmedParams: TParams,
-  ): (provider: LlmProvider) => Promise<TResult> {
-    // The original call already closes over params; a 413 trim means we need
-    // to rebind with new params. Since _dispatch passes params separately from
-    // call, we build a new call that re-invokes the provider method with trimmed params.
-    // In practice callers pass the full method call already closed, so we simply
-    // return the original call — the token budget inside the provider layer will
-    // apply its own maxHistoryMessages trim at the next invocation.
-    return originalCall;
-  }
-
-  private async _retry429<TResult>(
-    provider: LlmProvider,
-    call: (provider: LlmProvider) => Promise<TResult>,
-  ): Promise<TResult> {
-    try {
-      return await call(provider);
-    } catch (err) {
-      if (err instanceof LlmRateLimitError) {
-        const backoffMs = getBackoffMs(err);
-        console.warn(
-          `[LLM] ${provider.name}: 429 rate limit — backing off ${backoffMs}ms, then retrying.`,
-        );
-        await sleep(backoffMs);
-        return await call(provider); // second attempt — if this throws, propagate
-      }
-      throw err;
-    }
-  }
-
-  private async _tryFallback<TResult>(
-    call: (provider: LlmProvider) => Promise<TResult>,
-    primaryErr: unknown,
-  ): Promise<TResult> {
-    if (!this.fallback) throw this._userFacing(primaryErr);
-
-    console.warn(
-      `[LLM] Primary (${this.primary.name}) failed — trying fallback (${this.fallback.name}).`,
-      primaryErr instanceof Error ? primaryErr.message : String(primaryErr),
-    );
-
-    try {
-      return await call(this.fallback);
-    } catch (fallbackErr) {
-      console.error('[LLM] Both primary and fallback failed:', fallbackErr);
-      throw this._userFacing(fallbackErr, true);
     }
   }
 

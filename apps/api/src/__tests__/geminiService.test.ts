@@ -34,6 +34,14 @@ describe('LLM Service — parseWorkoutTextWithGemini', () => {
     delete process.env['GEMINI_API_KEY'];
   });
 
+  it('rejects incomplete sets atomically and preserves unknown effort and explicit bodyweight', async () => {
+    jsonOutputMock.mockResolvedValueOnce('{"sets":[{"reps":10},{}]}');
+    expect((await parseWorkoutTextWithGemini('log', catalog)).sets).toEqual([]);
+    jsonOutputMock.mockResolvedValueOnce('{"sets":[{"reps":10,"load":5},{"reps":8,"load":null}]}');
+    const result = await parseWorkoutTextWithGemini('log', catalog);
+    expect(result.sets[1]?.load).toBeUndefined();
+    expect(result.sets[1]?.rir).toBeUndefined();
+  });
   it('returns structured sets on valid JSON response', async () => {
     jsonOutputMock.mockResolvedValueOnce(
       JSON.stringify({

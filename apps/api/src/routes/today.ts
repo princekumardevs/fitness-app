@@ -1,3 +1,4 @@
+import { completedFilter, workingSetFilter } from '../services/workoutHistory.js';
 import { Router } from 'express';
 import { requireAuth } from '../middleware/auth.js';
 import { PlanDay } from '../models/PlanDay.js';
@@ -77,21 +78,13 @@ todayRouter.get('/today', requireAuth, async (req, res) => {
 
           const candidateSessionIds = await SetLog.distinct('sessionId', {
             exercise: item.exercise,
-            deletedAt: { $exists: false },
-            isWarmup: false,
-            status: { $ne: 'skipped' },
+            ...workingSetFilter,
           });
 
-          const sessionQuery: Record<string, unknown> = {
-            _id: {
-              $in: candidateSessionIds,
-              ...(ongoingSession ? { $ne: ongoingSession._id } : {}),
-            },
-            deletedAt: { $exists: false },
-            status: { $ne: 'skipped' },
-          };
-
-          const latestSession = await Session.findOne(sessionQuery)
+          const latestSession = await Session.findOne({
+            ...completedFilter,
+            _id: { $in: candidateSessionIds },
+          })
             .sort({ date: -1, startedAt: -1 })
             .lean();
 
@@ -128,7 +121,7 @@ todayRouter.get('/today', requireAuth, async (req, res) => {
               slug: exDoc.slug,
               name: exDoc.name,
               type: exDoc.type,
-              increment: exDoc.increment || 2.5,
+              increment: exDoc.increment ?? 2.5,
             },
             targetSets: item.sets,
             targetRepMin: item.repMin,

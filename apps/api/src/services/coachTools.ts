@@ -1,4 +1,4 @@
-﻿import { loadDeloadSessions } from './workoutHistory.js';
+﻿import { loadDeloadSessions, workingSetFilter } from './workoutHistory.js';
 import { loadAdherence } from './adherence.js';
 import { Settings } from '../models/Settings.js';
 import type { ToolDefinition } from './llm/types.js';
@@ -47,9 +47,6 @@ export function sanitizeUserNote(rawNote?: string | null): string | undefined {
 
 export async function get_weight_trend(args: { days?: number } = {}) {
   const allLogs = await DailyLog.find().sort({ date: 1 });
-  if (allLogs.length === 0) {
-    return { points: [], latest: null, message: 'No weight data logged yet.' };
-  }
 
   const entries: DailyWeightEntry[] = allLogs.map((l) => ({
     date: l.date,
@@ -57,6 +54,8 @@ export async function get_weight_trend(args: { days?: number } = {}) {
   }));
 
   const points = computeWeightTrend(entries);
+  if (!points.some((p) => p.weightKg !== null))
+    return { points: [], latest: null, message: 'No weight data logged yet.' };
   const daysLimit = args.days && args.days > 0 ? args.days : 30;
   const filteredPoints = points.slice(-daysLimit);
 
@@ -134,7 +133,7 @@ export async function get_weekly_stats() {
 
 export async function get_exercise_history(args: { exerciseSlug: string }) {
   const { exerciseSlug } = args;
-  if (!exerciseSlug) {
+  if (typeof exerciseSlug !== 'string' || !exerciseSlug.trim()) {
     return { error: 'exerciseSlug argument is required.' };
   }
 
@@ -155,8 +154,7 @@ export async function get_exercise_history(args: { exerciseSlug: string }) {
 
   const sets = await SetLog.find({
     exercise: exerciseSlug,
-    status: { $ne: 'skipped' },
-    deletedAt: { $exists: false },
+    ...workingSetFilter,
   }).sort({ setIndex: 1 });
 
   const setsBySession: Record<string, ExerciseSessionInput['sets']> = {};
@@ -194,6 +192,7 @@ export async function get_exercise_history(args: { exerciseSlug: string }) {
   const detail = calculateExerciseDetail({
     exerciseSlug,
     exerciseType: exerciseDoc.type,
+    increment: exerciseDoc.increment,
     prescribedRestSec,
     sessions: exerciseSessions,
     userBodyweightKg,
@@ -204,6 +203,7 @@ export async function get_exercise_history(args: { exerciseSlug: string }) {
     slug: exerciseDoc.slug,
     type: exerciseDoc.type,
     increment: exerciseDoc.increment,
+    ...(!detail.bestSet ? { message: 'No completed working sets for this exercise.' } : {}),
     bestSet: detail.bestSet,
     volumeTrend: (detail.volumeTrend || []).slice(-6),
     repsAtLoad: (detail.repsAtLoad || []).slice(-6),
@@ -528,6 +528,8 @@ export async function get_deload() {
 
   return {
     suggestDeload: recommendation.suggestDeload,
+    message: recommendation.reason,
+    suggestEasyReturn: recommendation.suggestEasyReturn,
     reasons: structured.reasons,
     actions: structured.actions,
     overallSeverity: structured.overallSeverity,
@@ -754,8 +756,7 @@ export async function executeCoachTool(
       default:
         return { error: `Unknown tool name: ${toolName}` };
     }
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return { error: `Tool execution failed for ${toolName}: ${message}` };
+  } catch {
+    return { error: 'Could not retrieve training data for this tool.' };
   }
 }

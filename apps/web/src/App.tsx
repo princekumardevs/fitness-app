@@ -490,7 +490,8 @@ function MainApp() {
       load,
       reps,
       setIndex,
-      rir = 2,
+      rir,
+      loadUnit = 'perHand',
       isWarmup = false,
     }: {
       exerciseSlug: string;
@@ -498,12 +499,21 @@ function MainApp() {
       reps?: number;
       setIndex: number;
       rir?: number;
+      loadUnit?: ISetLog['loadUnit'];
       isWarmup?: boolean;
     }) => {
       if (!activeSessionId) throw new Error('No active session');
       return write(
         qc,
-        newSet(activeSessionId, { exercise: exerciseSlug, setIndex, load, reps, rir, isWarmup }),
+        newSet(activeSessionId, {
+          exercise: exerciseSlug,
+          setIndex,
+          load,
+          loadUnit,
+          reps,
+          rir,
+          isWarmup,
+        }),
       );
     },
   });
@@ -1314,6 +1324,7 @@ function MainApp() {
                     exerciseSlug,
                     load: defaultLoad,
                     reps: defaultReps,
+                    rir: 2,
                     setIndex: exerciseSets.length + 1,
                   });
                 }}
@@ -1326,7 +1337,8 @@ function MainApp() {
                       exerciseSlug: ps.exerciseSlug,
                       load: ps.load,
                       reps: ps.reps,
-                      rir: ps.rir ?? 2,
+                      rir: ps.rir,
+                      loadUnit: ps.loadUnit,
                       isWarmup: ps.isWarmup ?? false,
                       setIndex: exerciseSets.length + 1 + idx,
                     });

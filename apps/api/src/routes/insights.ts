@@ -459,6 +459,7 @@ insightsRouter.get('/insights/exercise-detail', requireAuth, async (req, res) =>
     const detail = calculateExerciseDetail({
       exerciseSlug,
       exerciseType,
+      increment: exerciseDoc.increment,
       prescribedRestSec,
       sessions: exerciseSessions,
       userBodyweightKg,
