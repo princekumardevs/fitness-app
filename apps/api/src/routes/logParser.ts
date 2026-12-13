@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
+import { apiValidation } from '../validation.js';
 import { requireAuth } from '../middleware/auth.js';
 import { Exercise } from '../models/Exercise.js';
 import { parseWorkoutTextWithGemini } from '../services/gemini.js';
@@ -30,9 +31,9 @@ logParserRouter.post(
   requireAuth,
   logParserLimiter,
   async (req: Request, res: Response): Promise<void> => {
-    const parseResult = parseLogSchema.safeParse(req.body);
+    const parseResult = parseLogSchema.safeParse(req.body, apiValidation);
     if (!parseResult.success) {
-      res.status(400).json({ error: parseResult.error.errors[0]?.message || 'Invalid input' });
+      res.status(400).json({ error: parseResult.error.issues[0]?.message || 'Invalid input' });
       return;
     }
 

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { apiValidation, integer, timestamp } from '../validation.js';
 import { Types } from 'mongoose';
 import {
   getWeekRange,
@@ -86,21 +87,21 @@ export const sessionExerciseEntrySchema = z.object({
   skipReason: skipReasonEnum.optional().nullable(),
   skipNote: z.string().optional().nullable(),
   bodyArea: z.string().optional().nullable(),
-  severity: z.number().int().min(1).max(5).optional().nullable(),
+  severity: integer.min(1).max(5).optional().nullable(),
 });
 
 export const createSessionSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD'),
   planDayKey: z.string().min(1),
   status: z.enum(['planned', 'in_progress', 'completed', 'skipped']).optional(),
-  startedAt: z.string().datetime().or(z.date()).optional().nullable(),
-  finishedAt: z.string().datetime().or(z.date()).optional().nullable(),
+  startedAt: timestamp.optional().nullable(),
+  finishedAt: timestamp.optional().nullable(),
   notes: z.string().optional(),
   clientId: z.string().optional(),
   skipReason: skipReasonEnum.optional(),
   skipNote: z.string().optional(),
   bodyArea: z.string().optional(),
-  severity: z.number().int().min(1).max(5).optional(),
+  severity: integer.min(1).max(5).optional(),
   multiDayEnd: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -117,13 +118,13 @@ export const updateSessionSchema = z.object({
   notes: z.string().optional(),
   fatigue: z.number().min(1).max(5).optional(),
   status: z.enum(['planned', 'in_progress', 'completed', 'skipped']).optional(),
-  startedAt: z.string().datetime().or(z.date()).optional().nullable(),
-  finishedAt: z.string().datetime().or(z.date()).optional().nullable(),
+  startedAt: timestamp.optional().nullable(),
+  finishedAt: timestamp.optional().nullable(),
   planDayKey: z.string().optional(),
   skipReason: skipReasonEnum.optional().nullable(),
   skipNote: z.string().optional().nullable(),
   bodyArea: z.string().optional().nullable(),
-  severity: z.number().int().min(1).max(5).optional().nullable(),
+  severity: integer.min(1).max(5).optional().nullable(),
   multiDayEnd: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -139,7 +140,7 @@ export const historyQuerySchema = z.object({
   from: z.string().optional(),
   to: z.string().optional(),
   cursor: z.string().optional(),
-  limit: z.coerce.number().int().min(1).max(50).default(20),
+  limit: z.coerce.number<number>().pipe(integer.min(1).max(50)).default(20),
   includeDeleted: z.string().optional(),
 });
 
@@ -174,9 +175,9 @@ sessionsRouter.get('/sessions', requireAuth, async (req, res) => {
 
 sessionsRouter.get('/sessions/history', requireAuth, async (req, res) => {
   try {
-    const parsed = historyQuerySchema.safeParse(req.query);
+    const parsed = historyQuerySchema.safeParse(req.query, apiValidation);
     if (!parsed.success) {
-      res.status(400).json({ error: parsed.error.errors[0]?.message ?? 'Invalid query' });
+      res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid query' });
       return;
     }
 
@@ -270,9 +271,9 @@ sessionsRouter.get('/sessions/recycle-bin', requireAuth, async (req, res) => {
 // ─── POST /sessions — create a workout session ──────────────────────────────
 
 sessionsRouter.post('/sessions', requireAuth, async (req, res) => {
-  const parsed = createSessionSchema.safeParse(req.body);
+  const parsed = createSessionSchema.safeParse(req.body, apiValidation);
   if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.errors[0]?.message ?? 'Invalid input' });
+    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid input' });
     return;
   }
 
@@ -462,9 +463,9 @@ sessionsRouter.patch('/sessions/:id', requireAuth, async (req, res) => {
     return;
   }
 
-  const parsed = updateSessionSchema.safeParse(req.body);
+  const parsed = updateSessionSchema.safeParse(req.body, apiValidation);
   if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.errors[0]?.message ?? 'Invalid update payload' });
+    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid update payload' });
     return;
   }
 
@@ -540,7 +541,7 @@ const updateExerciseStatusSchema = z.object({
   skipReason: skipReasonEnum.optional().nullable(),
   skipNote: z.string().optional().nullable(),
   bodyArea: z.string().optional().nullable(),
-  severity: z.number().int().min(1).max(5).optional().nullable(),
+  severity: integer.min(1).max(5).optional().nullable(),
 });
 
 sessionsRouter.patch('/sessions/:id/exercises/:slug', requireAuth, async (req, res) => {
@@ -551,9 +552,9 @@ sessionsRouter.patch('/sessions/:id/exercises/:slug', requireAuth, async (req, r
     return;
   }
 
-  const parsed = updateExerciseStatusSchema.safeParse(req.body);
+  const parsed = updateExerciseStatusSchema.safeParse(req.body, apiValidation);
   if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.errors[0]?.message ?? 'Invalid payload' });
+    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid payload' });
     return;
   }
 

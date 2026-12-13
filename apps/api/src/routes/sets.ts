@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { apiValidation, integer, timestamp } from '../validation.js';
 import { Types } from 'mongoose';
 import { requireAuth } from '../middleware/auth.js';
 import { SetLog } from '../models/SetLog.js';
@@ -23,34 +24,34 @@ const skipReasonEnum = z.enum([
 
 export const createSetSchema = z.object({
   exercise: z.string().min(1, 'Exercise slug is required'),
-  setIndex: z.number().int().min(1),
+  setIndex: integer.min(1),
   load: z.number().min(0).max(200).optional(),
   loadUnit: z.enum(['perHand', 'total']).default('perHand'),
-  reps: z.number().int().min(1).max(100).optional(),
+  reps: integer.min(1).max(100).optional(),
   rir: z.number().min(0).max(5).optional(),
   isWarmup: z.boolean().default(false),
   clientId: z.string().min(1, 'clientId is required for idempotency'),
-  updatedAt: z.string().datetime().or(z.date()).optional(),
+  updatedAt: timestamp.optional(),
   status: z.enum(['done', 'skipped']).default('done'),
   skipReason: skipReasonEnum.optional(),
   skipNote: z.string().optional(),
   bodyArea: z.string().optional(),
-  severity: z.number().int().min(1).max(5).optional(),
+  severity: integer.min(1).max(5).optional(),
 });
 
 export const updateSetSchema = z.object({
   exercise: z.string().optional(),
-  setIndex: z.number().int().min(1).optional(),
+  setIndex: integer.min(1).optional(),
   load: z.number().min(0).max(200).optional(),
   loadUnit: z.enum(['perHand', 'total']).optional(),
-  reps: z.number().int().min(1).max(100).optional(),
+  reps: integer.min(1).max(100).optional(),
   rir: z.number().min(0).max(5).optional(),
   isWarmup: z.boolean().optional(),
   status: z.enum(['done', 'skipped']).optional(),
   skipReason: skipReasonEnum.optional().nullable(),
   skipNote: z.string().optional().nullable(),
   bodyArea: z.string().optional().nullable(),
-  severity: z.number().int().min(1).max(5).optional().nullable(),
+  severity: integer.min(1).max(5).optional().nullable(),
 });
 
 export const reorderSchema = z.object({
@@ -71,9 +72,9 @@ setsRouter.post('/sessions/:id/sets', requireAuth, async (req, res) => {
     return;
   }
 
-  const parsed = createSetSchema.safeParse(req.body);
+  const parsed = createSetSchema.safeParse(req.body, apiValidation);
   if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.errors[0]?.message ?? 'Invalid input' });
+    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid input' });
     return;
   }
 
@@ -129,9 +130,9 @@ setsRouter.patch('/sessions/:id/reorder', requireAuth, async (req, res) => {
     return;
   }
 
-  const parsed = reorderSchema.safeParse(req.body);
+  const parsed = reorderSchema.safeParse(req.body, apiValidation);
   if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.errors[0]?.message ?? 'Invalid input' });
+    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid input' });
     return;
   }
 
@@ -164,9 +165,9 @@ setsRouter.patch('/sets/:id', requireAuth, async (req, res) => {
     return;
   }
 
-  const parsed = updateSetSchema.safeParse(req.body);
+  const parsed = updateSetSchema.safeParse(req.body, apiValidation);
   if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.errors[0]?.message ?? 'Invalid input' });
+    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid input' });
     return;
   }
 
@@ -199,7 +200,7 @@ const skipSetSchema = z.object({
   skipReason: skipReasonEnum,
   skipNote: z.string().optional().nullable(),
   bodyArea: z.string().optional().nullable(),
-  severity: z.number().int().min(1).max(5).optional().nullable(),
+  severity: integer.min(1).max(5).optional().nullable(),
 });
 
 setsRouter.patch('/sets/:id/skip', requireAuth, async (req, res) => {
@@ -209,9 +210,9 @@ setsRouter.patch('/sets/:id/skip', requireAuth, async (req, res) => {
     return;
   }
 
-  const parsed = skipSetSchema.safeParse(req.body);
+  const parsed = skipSetSchema.safeParse(req.body, apiValidation);
   if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.errors[0]?.message ?? 'Invalid skip payload' });
+    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid skip payload' });
     return;
   }
 

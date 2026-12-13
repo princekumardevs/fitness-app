@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { apiValidation, integer } from '../validation.js';
 import { requireAuth } from '../middleware/auth.js';
 import { PlanDay } from '../models/PlanDay.js';
 
@@ -9,10 +10,10 @@ const VALID_KEYS = ['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7'] as const;
 
 const planItemSchema = z.object({
   exercise: z.string().min(1, 'Exercise slug is required'),
-  sets: z.number().int().min(1, 'Sets must be at least 1'),
-  repMin: z.number().int().min(1, 'Rep minimum must be at least 1'),
-  repMax: z.number().int().min(1, 'Rep maximum must be at least 1'),
-  restSec: z.number().int().min(0).default(90),
+  sets: integer.min(1, 'Sets must be at least 1'),
+  repMin: integer.min(1, 'Rep minimum must be at least 1'),
+  repMax: integer.min(1, 'Rep maximum must be at least 1'),
+  restSec: integer.min(0).default(90),
   notes: z.string().optional(),
 });
 
@@ -40,9 +41,9 @@ planRouter.put('/plan/:key', requireAuth, async (req, res) => {
     return;
   }
 
-  const parsed = updatePlanDaySchema.safeParse(req.body);
+  const parsed = updatePlanDaySchema.safeParse(req.body, apiValidation);
   if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.errors[0]?.message ?? 'Invalid plan items' });
+    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid plan items' });
     return;
   }
 

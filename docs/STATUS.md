@@ -1,11 +1,12 @@
 # FitTrack status
 
-Phase 1E.1 approved and committed locally at `451ca96` on `improvement/fittrack-v2`. Phase 1E rollback checkpoint `0ff1a0e`. Phase 1E.2 awaits approval.
+Phase 1E.2 approved and validated locally on `improvement/fittrack-v2` from baseline `e75d086`. Phase 1E rollback checkpoint `0ff1a0e`. Phase 1E.3 awaits approval.
 
 ## Last validated baseline
 
-- 706/706 Vitest tests across 88 files. API 270, web 230, shared 206. Five critical repeats passed 715/715 checks. Strict install, dependency tree, lint, typecheck, formatting and production build passed.
-- Coverage in statements / branches / functions / lines order. Shared 94.61 / 87.84 / 98.18 / 94.61%. Web 45.22 / 75.75 / 52.26 / 45.22%. No API coverage script.
+- 711/711 Vitest tests across 88 files. API 275, web 230, shared 206. All 706 previous tests retained. Five new tests cover defaults, nullable fields, timestamps, validation errors, sync records and mocked AI responses.
+- Targeted tests passed 27/27. Strict peer dependency tree, lint, changed-file formatting, full workspace typecheck and production build passed.
+- Phase 1E.1 coverage in statements / branches / functions / lines order. Shared 94.61 / 87.84 / 98.18 / 94.61%. Web 45.22 / 75.75 / 52.26 / 45.22%. No API coverage script.
 - Windows, Node 22.14.0, npm 10.9.2, Mongoose 9.13.4, one MongoDB driver 7.9.1, BSON 7.3.4, Memory Server 12.0.0, disposable mongod 7.0.24.
 - Mongoose 8.24.10 and 9.13.4 read each other's synthetic writes. Verified 10 collections, 125 paths, 29 indexes and 12 documents. Fresh indexes omit obsolete background metadata. No data migration required by these tests.
 
@@ -13,8 +14,8 @@ Phase 1E.1 approved and committed locally at `451ca96` on `improvement/fittrack-
 
 All five identified driver advisories resolved. No known direct Mongoose finding at validation. Audit results change over time.
 
-- Production audit reported one high finding in Zod 3.25.76, [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5). First reported fix 4.6.6. Recheck before migration.
-- Full audit reported 17 affected packages including inherited findings, 24 unique advisories. Four critical packages in Vitest, coverage, Tinypool and Happy DOM. Two high packages including Vite and Zod. Eleven moderate packages in development tooling.
+- Production audit reported zero vulnerabilities after upgrading Zod 3.25.76 to 4.6.7. [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5) lists 4.6.6 as the first patched version.
+- Full audit reported 16 affected development packages including inherited findings. Three critical, one high and twelve moderate. The high and critical findings involve Happy DOM, Tinypool, Vite and Vitest.
 
 ## Release blocked
 

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { apiValidation, integer } from '../validation.js';
 import { isFutureDateIST } from '@fitness-app/shared';
 import { requireAuth } from '../middleware/auth.js';
 import { DailyLog } from '../models/DailyLog.js';
@@ -8,9 +9,9 @@ export const dailyRouter = Router();
 
 const updateDailyLogSchema = z.object({
   weightKg: z.number().min(30).max(300).optional().nullable(),
-  steps: z.number().int().min(0).max(100000).optional().nullable(),
+  steps: integer.min(0).max(100000).optional().nullable(),
   sleepHours: z.number().min(0).max(24).optional().nullable(),
-  calories: z.number().int().min(0).max(20000).optional().nullable(),
+  calories: integer.min(0).max(20000).optional().nullable(),
   proteinG: z.number().min(0).max(1000).optional().nullable(),
   note: z.string().optional().nullable(),
 });
@@ -55,9 +56,9 @@ dailyRouter.put('/daily/:date', requireAuth, async (req, res) => {
     return;
   }
 
-  const parsed = updateDailyLogSchema.safeParse(req.body);
+  const parsed = updateDailyLogSchema.safeParse(req.body, apiValidation);
   if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.errors[0]?.message ?? 'Invalid input' });
+    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid input' });
     return;
   }
 

@@ -71,6 +71,18 @@ describe('LLM Service — parseWorkoutTextWithGemini', () => {
     expect(result.warnings).toHaveLength(0);
   });
 
+  it('accepts nullable AI loads and rejects numeric strings without partial sets', async () => {
+    const set = { exerciseSlug: 'incline-db-press', load: null, reps: 10 };
+    jsonOutputMock.mockResolvedValueOnce(JSON.stringify({ sets: [set] }));
+    const valid = await parseWorkoutTextWithGemini('incline 10 reps', catalog);
+    expect(valid.sets[0]?.reps).toBe(10);
+    expect(valid.sets[0]?.load).toBeUndefined();
+    jsonOutputMock.mockResolvedValueOnce(JSON.stringify({ sets: [set, { reps: '10' }] }));
+    const invalid = await parseWorkoutTextWithGemini('incline twice', catalog);
+    expect(invalid.sets).toEqual([]);
+    expect(invalid.warnings?.[0]).toContain('AI response failed validation');
+  });
+
   it('handles empty or whitespace-only input without calling the LLM', async () => {
     const result = await parseWorkoutTextWithGemini('   ', catalog);
 

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
+import { apiValidation } from '../validation.js';
 
 export const authRouter = Router();
 
@@ -10,9 +11,9 @@ const loginSchema = z.object({
 });
 
 authRouter.post('/auth/login', (req, res) => {
-  const result = loginSchema.safeParse(req.body);
+  const result = loginSchema.safeParse(req.body, apiValidation);
   if (!result.success) {
-    res.status(400).json({ error: result.error.errors[0]?.message ?? 'Invalid input' });
+    res.status(400).json({ error: result.error.issues[0]?.message ?? 'Invalid input' });
     return;
   }
 

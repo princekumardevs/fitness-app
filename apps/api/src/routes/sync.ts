@@ -8,6 +8,7 @@ import {
   resolveSet,
 } from '../services/recordIdentity.js';
 import { z } from 'zod';
+import { apiValidation, integer } from '../validation.js';
 import {
   isFutureDateIST,
   type SessionStatus,
@@ -24,40 +25,34 @@ export const syncRouter = Router();
 
 const MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
 
-const syncSessionPayloadSchema = z
-  .object({
-    date: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Invalid date format')
-      .optional(),
-    fatigue: z.number().min(1).max(5).optional().nullable(),
-    severity: z.number().int().min(1).max(5).optional().nullable(),
-  })
-  .passthrough();
+const syncSessionPayloadSchema = z.looseObject({
+  date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Invalid date format')
+    .optional(),
+  fatigue: z.number().min(1).max(5).optional().nullable(),
+  severity: integer.min(1).max(5).optional().nullable(),
+});
 
-const syncSetPayloadSchema = z
-  .object({
-    load: z.number().min(0).max(200).optional().nullable(),
-    reps: z.number().int().min(1).max(100).optional().nullable(),
-    rir: z.number().min(0).max(5).optional().nullable(),
-    setIndex: z.number().int().min(1).optional(),
-    severity: z.number().int().min(1).max(5).optional().nullable(),
-  })
-  .passthrough();
+const syncSetPayloadSchema = z.looseObject({
+  load: z.number().min(0).max(200).optional().nullable(),
+  reps: integer.min(1).max(100).optional().nullable(),
+  rir: z.number().min(0).max(5).optional().nullable(),
+  setIndex: integer.min(1).optional(),
+  severity: integer.min(1).max(5).optional().nullable(),
+});
 
-const syncDailyPayloadSchema = z
-  .object({
-    date: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Invalid date format')
-      .optional(),
-    weightKg: z.number().min(30).max(300).optional().nullable(),
-    steps: z.number().int().min(0).max(100000).optional().nullable(),
-    sleepHours: z.number().min(0).max(24).optional().nullable(),
-    calories: z.number().min(0).max(20000).optional().nullable(),
-    proteinG: z.number().min(0).max(1000).optional().nullable(),
-  })
-  .passthrough();
+const syncDailyPayloadSchema = z.looseObject({
+  date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Invalid date format')
+    .optional(),
+  weightKg: z.number().min(30).max(300).optional().nullable(),
+  steps: integer.min(0).max(100000).optional().nullable(),
+  sleepHours: z.number().min(0).max(24).optional().nullable(),
+  calories: z.number().min(0).max(20000).optional().nullable(),
+  proteinG: z.number().min(0).max(1000).optional().nullable(),
+});
 
 const syncOperationSchema = z.object({
   id: z.string(),
@@ -65,7 +60,7 @@ const syncOperationSchema = z.object({
   action: z.enum(['upsert', 'delete']),
   clientId: z.string(),
   updatedAt: z.string(),
-  payload: z.record(z.unknown()),
+  payload: z.record(z.string(), z.unknown()),
 });
 
 const syncBatchSchema = z.object({
@@ -100,9 +95,9 @@ function reserveLifecycle(id: string) {
 }
 
 syncRouter.post('/sync', requireAuth, async (req, res) => {
-  const parseResult = syncBatchSchema.safeParse(req.body);
+  const parseResult = syncBatchSchema.safeParse(req.body, apiValidation);
   if (!parseResult.success) {
-    res.status(400).json({ error: parseResult.error.flatten() });
+    res.status(400).json({ error: z.flattenError(parseResult.error) });
     return;
   }
 
@@ -152,12 +147,12 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
           checkIdentity(op.clientId, op.payload, existing);
         }
         if (op.action === 'upsert') {
-          const validPayload = syncSessionPayloadSchema.safeParse(op.payload);
+          const validPayload = syncSessionPayloadSchema.safeParse(op.payload, apiValidation);
           if (!validPayload.success) {
             results.push({
               id: op.id,
               status: 'conflict',
-              error: validPayload.error.errors[0]?.message ?? 'Invalid session payload',
+              error: validPayload.error.issues[0]?.message ?? 'Invalid session payload',
             });
             continue;
           }
@@ -341,12 +336,12 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
           throw new IdentityError('Set identity or parent mismatch');
         }
         if (op.action === 'upsert') {
-          const validPayload = syncSetPayloadSchema.safeParse(op.payload);
+          const validPayload = syncSetPayloadSchema.safeParse(op.payload, apiValidation);
           if (!validPayload.success) {
             results.push({
               id: op.id,
               status: 'conflict',
-              error: validPayload.error.errors[0]?.message ?? 'Invalid set payload',
+              error: validPayload.error.issues[0]?.message ?? 'Invalid set payload',
             });
             continue;
           }
@@ -488,12 +483,12 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
         }
 
         if (op.action === 'upsert') {
-          const validPayload = syncDailyPayloadSchema.safeParse(op.payload);
+          const validPayload = syncDailyPayloadSchema.safeParse(op.payload, apiValidation);
           if (!validPayload.success) {
             results.push({
               id: op.id,
               status: 'conflict',
-              error: validPayload.error.errors[0]?.message ?? 'Invalid daily payload',
+              error: validPayload.error.issues[0]?.message ?? 'Invalid daily payload',
             });
             continue;
           }
