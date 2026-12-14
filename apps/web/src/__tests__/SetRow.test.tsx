@@ -20,6 +20,18 @@ describe('SetRow', () => {
     updatedAt: new Date().toISOString(),
   };
 
+  it('clears optional values without writing zero or replaying stale input', () => {
+    const onUpdate = vi.fn();
+    render(<SetRow set={defaultSet} onUpdate={onUpdate} onDelete={vi.fn()} />);
+    for (const value of ['12.5', '15']) {
+      const input = screen.getByDisplayValue(value);
+      fireEvent.change(input, { target: { value: '22' } });
+      fireEvent.change(input, { target: { value: '' } });
+      fireEvent.blur(input);
+    }
+    expect(onUpdate.mock.calls).toStrictEqual([[{ load: undefined }], [{ reps: undefined }]]);
+  });
+
   it('renders set index, load, reps, and selected RIR', () => {
     render(<SetRow set={defaultSet} onUpdate={vi.fn()} onDelete={vi.fn()} />);
 

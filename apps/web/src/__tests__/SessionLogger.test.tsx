@@ -1,9 +1,11 @@
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { IPlanDay, ISession, ISetLog } from '@fitness-app/shared';
 import { SessionLogger } from '../components/SessionLogger.tsx';
+
+vi.mock('../api/client.ts', () => ({ api: { getProgression: vi.fn(async () => null) } }));
 
 const mockPlanDay: IPlanDay = {
   key: 'D1',
@@ -45,6 +47,77 @@ const mockLastSetsByExercise: Record<string, { sessionDate: string | null; sets:
 describe('SessionLogger Component', () => {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false } },
+  });
+
+  it('keeps unchanged cards mounted without rerendering on Finish', () => {
+    const readTarget = vi.fn(() => 4);
+    const planDay = {
+      ...mockPlanDay,
+      items: mockPlanDay.items.map((item) => ({
+        ...item,
+        get sets() {
+          return readTarget();
+        },
+      })),
+    };
+    render(
+      <QueryClientProvider client={qc}>
+        <SessionLogger
+          session={mockSession}
+          planDay={planDay}
+          sets={[]}
+          allExercises={[]}
+          lastSetsByExercise={mockLastSetsByExercise}
+          onAddSet={vi.fn()}
+          onUpdateSet={vi.fn()}
+          onDeleteSet={vi.fn()}
+          onFinishSession={vi.fn()}
+          onBackToToday={vi.fn()}
+          onTriggerTimer={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+    readTarget.mockClear();
+    fireEvent.click(screen.getByText('Finish'));
+    expect(readTarget).toHaveBeenCalledTimes(0);
+  });
+
+  it('rerenders only the edited exercise and uses the newest callbacks', () => {
+    const read = vi.fn(() => 4);
+    const planDay = {
+      ...mockPlanDay,
+      items: mockPlanDay.items.map((item) => ({
+        ...item,
+        get sets() {
+          return read();
+        },
+      })),
+    };
+    const allExercises: never[] = [];
+    const draw = (sets: ISetLog[], onAddSet: () => void) => (
+      <QueryClientProvider client={qc}>
+        <SessionLogger
+          session={mockSession}
+          planDay={planDay}
+          sets={sets}
+          allExercises={allExercises}
+          lastSetsByExercise={mockLastSetsByExercise}
+          onAddSet={onAddSet}
+          onUpdateSet={vi.fn()}
+          onDeleteSet={vi.fn()}
+          onFinishSession={vi.fn()}
+          onBackToToday={vi.fn()}
+          onTriggerTimer={vi.fn()}
+        />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(draw([], vi.fn()));
+    read.mockClear();
+    const add = vi.fn();
+    rerender(draw(mockLastSetsByExercise['incline-db-press']!.sets, add));
+    expect(read).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getAllByText(/Add Set/)[1]!);
+    expect(add).toHaveBeenCalledWith('lateral-raise');
   });
 
   it('renders plan items and displays prior session info on exercise cards', () => {

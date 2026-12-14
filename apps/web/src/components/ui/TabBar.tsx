@@ -184,7 +184,7 @@ export const TabBar: React.FC<TabBarProps> = ({
       }}
     >
       <div
-        className="max-w-md md:max-w-xl mx-auto flex items-center justify-between px-1"
+        className="max-w-md md:max-w-xl mx-auto flex items-center justify-between px-1 overflow-x-auto"
         style={{ height: 'var(--tab-bar-height)' }}
       >
         {tabs.map((tab) => {
@@ -196,9 +196,10 @@ export const TabBar: React.FC<TabBarProps> = ({
               aria-label={tab.label}
               aria-current={isActive ? 'page' : undefined}
               onClick={() => onSelectTab(tab.key)}
-              className="relative flex-1 min-w-0 flex flex-col items-center justify-center py-1 px-0.5 rounded-md sm:rounded-full transition-transform active:scale-95 duration-150 focus-visible:outline-none"
+              className="relative flex-1 min-w-0 flex flex-col items-center justify-center py-1 px-0.5 rounded-md sm:rounded-full transition-transform active:scale-95 duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2"
               style={{
                 minHeight: 'var(--tap-min)',
+                minWidth: 'var(--tap-min)',
               }}
             >
               {/* Active pill */}

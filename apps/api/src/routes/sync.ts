@@ -361,10 +361,10 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
               sessionId: resolvedSessionId,
               exercise: op.payload['exercise'],
               setIndex: op.payload['setIndex'],
-              load: op.payload['load'],
+              load: validPayload.data.load ?? undefined,
               loadUnit: op.payload['loadUnit'] || 'perHand',
-              reps: op.payload['reps'],
-              rir: op.payload['rir'],
+              reps: validPayload.data.reps ?? undefined,
+              rir: validPayload.data.rir ?? undefined,
               isWarmup: Boolean(op.payload['isWarmup']),
               clientId: op.clientId,
               updatedAt: opDate,
@@ -404,11 +404,11 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
 
           if ('exercise' in op.payload) existing.exercise = op.payload['exercise'] as string;
           if ('setIndex' in op.payload) existing.setIndex = op.payload['setIndex'] as number;
-          if ('load' in op.payload) existing.load = op.payload['load'] as number | undefined;
+          if ('load' in op.payload) existing.load = validPayload.data.load ?? undefined;
           if ('loadUnit' in op.payload)
             existing.loadUnit = (op.payload['loadUnit'] as 'perHand' | 'total') || 'perHand';
-          if ('reps' in op.payload) existing.reps = op.payload['reps'] as number | undefined;
-          if ('rir' in op.payload) existing.rir = op.payload['rir'] as number | undefined;
+          if ('reps' in op.payload) existing.reps = validPayload.data.reps ?? undefined;
+          if ('rir' in op.payload) existing.rir = validPayload.data.rir ?? undefined;
           if ('isWarmup' in op.payload) existing.isWarmup = Boolean(op.payload['isWarmup']);
           if ('status' in op.payload && typeof op.payload['status'] === 'string') {
             existing.status = op.payload['status'] as SetStatus;

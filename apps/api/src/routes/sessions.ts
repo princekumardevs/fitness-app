@@ -14,7 +14,7 @@ import { Session } from '../models/Session.js';
 import { SetLog } from '../models/SetLog.js';
 import { PlanDay } from '../models/PlanDay.js';
 import { IdentityError, insertSession, resolveSession } from '../services/recordIdentity.js';
-import { computeLastSetsByExercise, computeSessionSummary } from '../services/sessionHelper.js';
+import { computeLastSetsByExercise, withSessionSummaries } from '../services/sessionHelper.js';
 import { purgeSoftDeletedRecords } from '../services/purgeService.js';
 
 export const sessionsRouter = Router();
@@ -224,12 +224,7 @@ sessionsRouter.get('/sessions/history', requireAuth, async (req, res) => {
     const hasMore = sessions.length > limit;
     const page = hasMore ? sessions.slice(0, limit) : sessions;
 
-    const enriched = await Promise.all(
-      page.map(async (s) => {
-        const summary = await computeSessionSummary(s._id);
-        return { ...s, ...summary };
-      }),
-    );
+    const enriched = await withSessionSummaries(page);
 
     const nextCursor = hasMore
       ? Buffer.from(String(page[page.length - 1]!._id)).toString('base64')
@@ -255,12 +250,14 @@ sessionsRouter.get('/sessions/recycle-bin', requireAuth, async (req, res) => {
       .sort({ deletedAt: -1 })
       .lean();
 
-    const enriched = await Promise.all(
-      sessions.map(async (s) => {
-        const setCount = await SetLog.countDocuments({ sessionId: s._id });
-        return { ...s, setCount };
-      }),
-    );
+    const counts = sessions.length
+      ? await SetLog.aggregate<{ _id: Types.ObjectId; count: number }>([
+          { $match: { sessionId: { $in: sessions.map((s) => s._id) } } },
+          { $group: { _id: '$sessionId', count: { $sum: 1 } } },
+        ])
+      : [];
+    const bySession = new Map(counts.map((row) => [String(row._id), row.count]));
+    const enriched = sessions.map((s) => ({ ...s, setCount: bySession.get(String(s._id)) ?? 0 }));
 
     res.status(200).json(enriched);
   } catch (err) {

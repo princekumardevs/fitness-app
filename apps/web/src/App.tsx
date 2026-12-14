@@ -22,7 +22,7 @@ import {
 } from '@fitness-app/shared';
 import { api, ApiError } from './api/client.ts';
 import { TodayView } from './components/TodayView.tsx';
-import { RestTimer } from './components/RestTimer.tsx';
+import { RestTimer, readRestTimer, startRestTimer } from './components/RestTimer.tsx';
 import { SyncStatusBadge } from './components/SyncStatusBadge.tsx';
 import { TabBar, CardSkeleton, UndoSnackbar, ConfirmDialog } from './components/ui/index.ts';
 import { type SkipConfirmData } from './components/SkipBottomSheet.tsx';
@@ -110,15 +110,13 @@ function MainApp() {
   };
   const [view, setView] = useState<'today' | 'session'>('today');
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
-  const [restSeconds, setRestSeconds] = useState<number | null>(() => {
-    if (typeof window === 'undefined') return null;
-    const storedEndsAt = localStorage.getItem('rest_timer_ends_at');
-    if (storedEndsAt) {
-      const endsAt = parseInt(storedEndsAt, 10);
-      const remaining = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
-      return remaining > 0 ? remaining : 0;
-    }
-    return null;
+  const [rest, setRest] = useState(() => {
+    const saved = readRestTimer();
+    if (!saved) return null;
+    return {
+      seconds: Math.max(0, Math.ceil((saved.pausedMs ?? saved.deadline - Date.now()) / 1000)),
+      run: 0,
+    };
   });
 
   // History state & filters
@@ -176,6 +174,7 @@ function MainApp() {
     data: planDays = [],
     isLoading: isPlanLoading,
     error: planError,
+    refetch: refetchPlan,
   } = useQuery({
     queryKey: ['plan'],
     queryFn: api.getPlan,
@@ -190,7 +189,12 @@ function MainApp() {
   }, [planError]);
 
   // Fetch today's sessions to see if there's an ongoing one
-  const { data: todaySessions = [] } = useQuery({
+  const {
+    data: todaySessions = [],
+    isLoading: loadingToday,
+    isLoadingError: todayError,
+    refetch: refetchToday,
+  } = useQuery({
     queryKey: ['sessions', todayDate],
     queryFn: () => api.getSessions(todayDate, todayDate),
     refetchOnReconnect: true,
@@ -239,7 +243,11 @@ function MainApp() {
   }, [ongoingTodaySession, activeSessionId, view]);
 
   // Fetch active session with sets (stale-while-revalidate via IndexedDB)
-  const { data: activeSessionData } = useQuery<ActiveSessionWithDetails | null>({
+  const {
+    data: activeSessionData,
+    isLoading: loadingSession,
+    refetch: refetchSession,
+  } = useQuery<ActiveSessionWithDetails | null>({
     queryKey: ['session', activeSessionId],
     queryFn: () => fetchSession(activeSessionId!),
     enabled: Boolean(activeSessionId && view === 'session'),
@@ -297,7 +305,7 @@ function MainApp() {
   const { data: deloadRecommendation = null } = useQuery({
     queryKey: ['insights', 'deload'],
     queryFn: () => api.getDeloadInsights(),
-    enabled: isAuthenticated && (mainTab === 'progress' || mainTab === 'training'),
+    enabled: isAuthenticated && mainTab === 'progress',
   });
 
   // Fetch lift progress & PRs
@@ -318,7 +326,7 @@ function MainApp() {
   const { data: readinessData = null } = useQuery({
     queryKey: ['insights', 'readiness'],
     queryFn: () => api.getReadiness(),
-    enabled: isAuthenticated && (mainTab === 'training' || mainTab === 'daily'),
+    enabled: isAuthenticated && mainTab === 'training' && view === 'today',
   });
 
   // Fetch PR timeline feed across exercises (Batch D)
@@ -339,6 +347,8 @@ function MainApp() {
   const {
     data: historyData,
     isLoading: isHistoryLoading,
+    isLoadingError: historyError,
+    refetch: refetchHistory,
     fetchNextPage: fetchNextHistoryPage,
     hasNextPage: hasNextHistoryPage,
     isFetchingNextPage: isFetchingNextHistoryPage,
@@ -372,7 +382,7 @@ function MainApp() {
   const { data: historySessionDetail = null, isLoading: isHistoryDetailLoading } = useQuery({
     queryKey: ['session', selectedHistorySessionId],
     queryFn: () => fetchSession(selectedHistorySessionId!),
-    enabled: isAuthenticated && Boolean(selectedHistorySessionId),
+    enabled: isAuthenticated && mainTab === 'history' && Boolean(selectedHistorySessionId),
   });
 
   // Fetch soft-deleted sessions in recycle bin (30-day retention)
@@ -847,7 +857,7 @@ function MainApp() {
   const { data: measurements = [] } = useQuery({
     queryKey: ['measurements'],
     queryFn: () => api.getMeasurements(),
-    enabled: isAuthenticated,
+    enabled: isAuthenticated && mainTab === 'daily',
   });
 
   const saveMeasurementMutation = useMutation({
@@ -1131,6 +1141,13 @@ function MainApp() {
               onSkipSet={(setId, data) => skipSetMutation.mutate({ setId, data })}
               onUnskipSet={(setId) => unskipSetMutation.mutate(setId)}
             />
+          ) : historyError ? (
+            <div role="alert" className="text-center">
+              Couldn’t load workout history.{' '}
+              <button className="min-h-[44px] underline" onClick={() => void refetchHistory()}>
+                Retry
+              </button>
+            </div>
           ) : (
             <HistoryView
               sessions={historySessions}
@@ -1266,6 +1283,14 @@ function MainApp() {
       ) : view === 'today' ? (
         <div className="animate-fade-in w-full">
           <TodayView
+            loading={loadingToday}
+            unavailable={(!!planError && !planDays.length) || todayError}
+            onRetry={() => {
+              if (planError) void refetchPlan();
+              if (todayError) void refetchToday();
+            }}
+            starting={startSessionMutation.isPending}
+            startFailed={startSessionMutation.isError}
             dateStr={todayDate}
             planDays={planDays}
             selectedKey={selectedKey}
@@ -1287,120 +1312,137 @@ function MainApp() {
             painWarnings={painWarnings}
           />
         </div>
-      ) : (
-        currentPlanDay &&
-        activeSessionData && (
-          <React.Suspense
-            fallback={
-              <div className="max-w-xl mx-auto space-y-4 pt-4">
-                <CardSkeleton className="h-48" />
-                <CardSkeleton className="h-64" />
-              </div>
-            }
+      ) : loadingSession ? (
+        <div role="status" className="text-center">
+          Loading workout…
+        </div>
+      ) : !currentPlanDay || !activeSessionData ? (
+        <div role="alert" className="text-center">
+          {activeSessionData ? 'Workout plan unavailable.' : 'Couldn’t load this workout.'}
+          <button
+            className="min-h-[44px] px-3 underline"
+            onClick={() => {
+              if (!currentPlanDay) void refetchPlan();
+              if (!activeSessionData) void refetchSession();
+            }}
           >
-            <div className="animate-fade-in w-full">
-              <SessionLogger
-                session={activeSessionData}
-                planDay={currentPlanDay}
-                sets={activeSessionData.sets}
-                lastSetsByExercise={activeSessionData.lastSetsByExercise ?? {}}
-                onAddSet={(exerciseSlug) => {
-                  const exerciseSets = activeSessionData.sets.filter(
-                    (s) => s.exercise === exerciseSlug,
-                  );
-                  const lastSet = exerciseSets[exerciseSets.length - 1];
-                  const progression = qc.getQueryData<ProgressionSuggestion>([
-                    'progression',
-                    exerciseSlug,
-                  ]);
-                  const priorWorkingSet = activeSessionData.lastSetsByExercise?.[
-                    exerciseSlug
-                  ]?.sets?.find((s: ISetLog) => !s.isWarmup);
-                  const defaultLoad =
-                    lastSet?.load ?? progression?.suggestedLoad ?? priorWorkingSet?.load ?? 10;
-                  const defaultReps =
-                    lastSet?.reps ?? progression?.suggestedRepsMin ?? priorWorkingSet?.reps ?? 12;
-                  addSetMutation.mutate({
-                    exerciseSlug,
-                    load: defaultLoad,
-                    reps: defaultReps,
-                    rir: 2,
-                    setIndex: exerciseSets.length + 1,
-                  });
-                }}
-                onAddParsedSets={(parsedSets) => {
-                  parsedSets.forEach((ps, idx) => {
-                    const exerciseSets = (activeSessionData.sets ?? []).filter(
-                      (s) => s.exercise === ps.exerciseSlug,
-                    );
-                    addSetMutation.mutate({
-                      exerciseSlug: ps.exerciseSlug,
-                      load: ps.load,
-                      reps: ps.reps,
-                      rir: ps.rir,
-                      loadUnit: ps.loadUnit,
-                      isWarmup: ps.isWarmup ?? false,
-                      setIndex: exerciseSets.length + 1 + idx,
-                    });
-                  });
-                }}
-                onUpdateSet={(clientId, updated) => {
-                  const target = activeSessionData.sets.find((s) => s.clientId === clientId);
-                  if (target && activeSessionId) {
-                    updateSetMutation.mutate({
-                      sessionId: activeSessionId,
-                      setId: target._id ?? clientId,
-                      data: updated,
-                    });
-                  }
-                }}
-                onDeleteSet={(clientId) => {
-                  const target = activeSessionData.sets.find((s) => s.clientId === clientId);
-                  if (target && activeSessionId) {
-                    deleteSetMutation.mutate({
-                      sessionId: activeSessionId,
-                      setId: target._id ?? clientId,
-                    });
-                  }
-                }}
-                onFinishSession={(fatigue, notes) =>
-                  finishSessionMutation.mutate({ fatigue, notes })
-                }
-                onBackToToday={() => setView('today')}
-                onTriggerTimer={(sec) => setRestSeconds(sec)}
-                onSkipRestOfSession={(data) => skipSessionMutation.mutate(data)}
-                onSkipExercise={(exerciseSlug, data) => {
-                  if (activeSessionId) {
-                    skipExerciseMutation.mutate({ sessionId: activeSessionId, exerciseSlug, data });
-                  }
-                }}
-                onUnskipExercise={(exerciseSlug) => {
-                  if (activeSessionId) {
-                    unskipExerciseMutation.mutate({ sessionId: activeSessionId, exerciseSlug });
-                  }
-                }}
-                onSkipSet={(clientId, data) => {
-                  const s = activeSessionData.sets.find((x) => x.clientId === clientId);
-                  if (s?._id) {
-                    skipSetMutation.mutate({ setId: s._id, data });
-                  }
-                }}
-                onUnskipSet={(clientId) => {
-                  const s = activeSessionData.sets.find((x) => x.clientId === clientId);
-                  if (s?._id) {
-                    unskipSetMutation.mutate(s._id);
-                  }
-                }}
-                allExercises={CATALOG_EXERCISES}
-              />
+            Retry
+          </button>
+          <button className="min-h-[44px] px-3 underline" onClick={() => setView('today')}>
+            Back to Today
+          </button>
+        </div>
+      ) : (
+        <React.Suspense
+          fallback={
+            <div className="max-w-xl mx-auto space-y-4 pt-4">
+              <CardSkeleton className="h-48" />
+              <CardSkeleton className="h-64" />
             </div>
-          </React.Suspense>
-        )
+          }
+        >
+          <div className="animate-fade-in w-full">
+            <SessionLogger
+              session={activeSessionData}
+              planDay={currentPlanDay}
+              sets={activeSessionData.sets}
+              lastSetsByExercise={activeSessionData.lastSetsByExercise ?? {}}
+              onAddSet={(exerciseSlug) => {
+                const exerciseSets = activeSessionData.sets.filter(
+                  (s) => s.exercise === exerciseSlug,
+                );
+                const lastSet = exerciseSets[exerciseSets.length - 1];
+                const progression = qc.getQueryData<ProgressionSuggestion>([
+                  'progression',
+                  exerciseSlug,
+                ]);
+                const priorWorkingSet = activeSessionData.lastSetsByExercise?.[
+                  exerciseSlug
+                ]?.sets?.find((s: ISetLog) => !s.isWarmup);
+                const defaultLoad =
+                  lastSet?.load ?? progression?.suggestedLoad ?? priorWorkingSet?.load ?? 10;
+                const defaultReps =
+                  lastSet?.reps ?? progression?.suggestedRepsMin ?? priorWorkingSet?.reps ?? 12;
+                addSetMutation.mutate({
+                  exerciseSlug,
+                  load: defaultLoad,
+                  reps: defaultReps,
+                  setIndex: exerciseSets.length + 1,
+                });
+              }}
+              onAddParsedSets={(parsedSets) => {
+                parsedSets.forEach((ps, idx) => {
+                  const exerciseSets = (activeSessionData.sets ?? []).filter(
+                    (s) => s.exercise === ps.exerciseSlug,
+                  );
+                  addSetMutation.mutate({
+                    exerciseSlug: ps.exerciseSlug,
+                    load: ps.load,
+                    reps: ps.reps,
+                    rir: ps.rir,
+                    loadUnit: ps.loadUnit,
+                    isWarmup: ps.isWarmup ?? false,
+                    setIndex: exerciseSets.length + 1 + idx,
+                  });
+                });
+              }}
+              onUpdateSet={(clientId, updated) => {
+                const target = activeSessionData.sets.find((s) => s.clientId === clientId);
+                if (target && activeSessionId) {
+                  updateSetMutation.mutate({
+                    sessionId: activeSessionId,
+                    setId: target._id ?? clientId,
+                    data: updated,
+                  });
+                }
+              }}
+              onDeleteSet={(clientId) => {
+                const target = activeSessionData.sets.find((s) => s.clientId === clientId);
+                if (target && activeSessionId) {
+                  deleteSetMutation.mutate({
+                    sessionId: activeSessionId,
+                    setId: target._id ?? clientId,
+                  });
+                }
+              }}
+              onFinishSession={(fatigue, notes) => finishSessionMutation.mutate({ fatigue, notes })}
+              onBackToToday={() => setView('today')}
+              onTriggerTimer={(sec) => {
+                const timer = startRestTimer(sec);
+                setRest((previous) => ({ ...timer, run: (previous?.run ?? 0) + 1 }));
+              }}
+              onSkipRestOfSession={(data) => skipSessionMutation.mutate(data)}
+              onSkipExercise={(exerciseSlug, data) => {
+                if (activeSessionId) {
+                  skipExerciseMutation.mutate({ sessionId: activeSessionId, exerciseSlug, data });
+                }
+              }}
+              onUnskipExercise={(exerciseSlug) => {
+                if (activeSessionId) {
+                  unskipExerciseMutation.mutate({ sessionId: activeSessionId, exerciseSlug });
+                }
+              }}
+              onSkipSet={(clientId, data) => {
+                const s = activeSessionData.sets.find((x) => x.clientId === clientId);
+                if (s?._id) {
+                  skipSetMutation.mutate({ setId: s._id, data });
+                }
+              }}
+              onUnskipSet={(clientId) => {
+                const s = activeSessionData.sets.find((x) => x.clientId === clientId);
+                if (s?._id) {
+                  unskipSetMutation.mutate(s._id);
+                }
+              }}
+              allExercises={CATALOG_EXERCISES}
+            />
+          </div>
+        </React.Suspense>
       )}
 
       {/* Docked Floating Rest Timer */}
-      {restSeconds !== null && (
-        <RestTimer seconds={restSeconds} onDismiss={() => setRestSeconds(null)} />
+      {rest !== null && (
+        <RestTimer key={rest.run} seconds={rest.seconds} onDismiss={() => setRest(null)} />
       )}
 
       {/* Undo Snackbar for Skip Actions */}
@@ -1440,7 +1482,11 @@ function MainApp() {
             setView('today');
             setMainTab('training');
           } else if (tab === 'training') {
-            if (activeSessionId) {
+            const workoutId = activeSessionId ?? ongoingTodaySession?._id;
+            if (workoutId) {
+              setActiveSessionId(workoutId);
+              if (!activeSessionId && ongoingTodaySession?.planDayKey)
+                setSelectedKey(ongoingTodaySession.planDayKey as PlanDayKey);
               setView('session');
               setMainTab('training');
             } else {
@@ -1464,7 +1510,9 @@ function MainApp() {
             setMainTab('volume');
           }
         }}
-        hasActiveSession={Boolean(activeSessionId && !activeSessionData?.finishedAt)}
+        hasActiveSession={Boolean(
+          ongoingTodaySession || (activeSessionId && !activeSessionData?.finishedAt),
+        )}
       />
     </main>
   );

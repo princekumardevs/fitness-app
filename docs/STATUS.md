@@ -1,6 +1,15 @@
 # FitTrack status
 
-Phase 4 is complete locally on `improvement/fittrack-v2` from Phase 3 checkpoint `b3d0cd3`. Phase 1E rollback checkpoint `0ff1a0e`. Phase 1E.4 is deferred.
+Phase 5 is complete locally on `improvement/fittrack-v2` from Phase 4 checkpoint `ac95f59`. Phase 1E rollback checkpoint `0ff1a0e`. Phase 1E.4 is deferred.
+
+## Phase 5 — Performance and workout UX (approved and complete locally)
+
+- On disposable MongoDB 7.0.24, Mongoose read calls for six exercises with prior sets and an active workout fell from 41 to 10 on `/today`. A seven-session History page fell from 21 to 3. Prior sets retain insertion ordering and progression retains completed working history by date. Recycle bin counts now use one grouped read for nonempty lists.
+- In the Pixel 7 Today-to-first-set check, unused deload and measurement requests fell from three to zero and the stepper width increased from 37 to 44 px. In a two-card logger test, opening Finish rerendered zero cards instead of two. Editing one exercise rerendered one instead of two. Elapsed time was not benchmarked.
+- Workout navigation can reopen today's ongoing session after reload. Today distinguishes loading, unavailable and missing plans. History and workout load failures have retry actions. Rest pauses preserve remaining milliseconds through backgrounding and reload. A new rating starts a fresh interval even for the same duration.
+- New sets and historical prefills leave RIR unknown unless supplied. The historical prefill assertion was updated with approval. Clearing load, reps or RIR uses existing nullable sync fields to remove values, preserving explicit zero load and RIR. No schema, index or dependency changes.
+- 753/753 Vitest tests in 89 files (API 298, web 236, shared 219), up from 747. Node 24.24.0. Lint, changed-file formatting, workspace and E2E typechecks and production build passed. Coverage in statements / branches / functions / lines order was 96.39 / 87.43 / 97.43 / 97.34% shared and 70.49 / 65.36 / 61.84 / 72.14% web.
+- Isolated Playwright passed 44/44 standard and 4/4 production PWA checks across Pixel 7 Chromium and iPhone 13 WebKit. New checks cover unused requests, stepper width, initial RIR, timer reset and offline field clearing through reconnect. Physical devices remain unverified.
 
 ## Phase 4 — AI coach and progression reliability
 

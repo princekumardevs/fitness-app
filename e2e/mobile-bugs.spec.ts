@@ -1,3 +1,4 @@
+import { drained, offline, session, queue } from './workout.js';
 import { test, expect, openToday, startWorkout, type Page } from './fixtures.js';
 async function navigateToActiveWorkout(page: Page) {
   await openToday(page);
@@ -128,4 +129,51 @@ test.describe('Bug 3: Rest timer fails in background', () => {
     expect(endsAt).toBeTruthy();
     expect(Number(endsAt)).toBeGreaterThan(Date.now());
   });
+});
+
+test('Today defers unused insights and new sets start unrated', async ({ page }) => {
+  const unused: string[] = [];
+  page.on('request', (req) => {
+    const path = new URL(req.url()).pathname;
+    if (/\/(measurements|deload)$/.test(path)) unused.push(path);
+  });
+  await navigateToActiveWorkout(page);
+  const row = page.locator('[data-testid^="set-row-"]').first();
+  const step = row.getByRole('button', { name: '+2.5', exact: true });
+  expect({
+    unused,
+    width: Math.round((await step.boundingBox())!.width),
+    selected: await row.locator('[aria-pressed=true]').count(),
+  }).toEqual({ unused: [], width: 44, selected: 0 });
+});
+
+test('another rating resets a paused rest and offline clears survive sync', async ({ page }) => {
+  await navigateToActiveWorkout(page);
+  const row = page.getByTestId(/^set-row-/).first();
+  const rate = row.getByRole('button', { name: '1', exact: true });
+  await rate.click();
+  await expect(rate).toHaveAttribute('aria-pressed', 'true');
+  await page.getByLabel('Pause rest timer').click();
+  await expect(page.getByLabel('Resume rest timer')).toBeVisible();
+  const zero = row.getByRole('button', { name: '0', exact: true });
+  await zero.click();
+  await expect(page.getByLabel('Pause rest timer')).toBeVisible();
+  await expect(zero).toHaveAttribute('aria-pressed', 'true');
+  await drained(page);
+  const [workout] = await (await page.request.get('/api/v1/sessions')).json();
+  expect((await session(page, workout._id)).sets[0]?.rir).toBe(0);
+  await offline(page);
+  await zero.click();
+  for (const input of await row.getByRole('spinbutton').all()) {
+    await input.fill('');
+    await input.blur();
+  }
+  await expect
+    .poll(async () => Object.keys((await queue(page))[0]?.payload ?? {}))
+    .toEqual(expect.arrayContaining(['load', 'reps', 'rir']));
+  await page.context().setOffline(false);
+  await drained(page);
+  const saved = (await session(page, workout._id)).sets[0]!;
+  expect(saved).toBeDefined();
+  for (const key of ['load', 'reps', 'rir']) expect(saved).not.toHaveProperty(key);
 });

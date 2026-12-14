@@ -354,16 +354,17 @@ it('creates a historical session and two prefill children once and navigates usi
     startedAt: first.updatedAt,
   });
   expect(new Set(sent.map((op) => op.clientId)).size).toBe(3);
-  for (const [i, op] of sent.slice(1).entries())
+  for (const [i, op] of sent.slice(1).entries()) {
+    expect(op.payload).not.toHaveProperty('rir');
     expect(op.payload).toMatchObject({
       sessionId: first.clientId,
       exercise: 'fly',
       setIndex: i + 1,
       load: 0,
       reps: 8,
-      rir: 2,
       isWarmup: false,
     });
+  }
 });
 
 it('uses the same client identity for a pending active set and its immediate edit', async () => {

@@ -34,7 +34,6 @@ export function newSet(sessionId: string, data: Partial<ISetLog>) {
   return {
     ...operation('set', clientId, {
       loadUnit: 'perHand',
-      rir: 2,
       isWarmup: false,
       ...data,
       sessionId,

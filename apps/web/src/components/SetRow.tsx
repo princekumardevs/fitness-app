@@ -29,7 +29,7 @@ const setValueStyle: React.CSSProperties = {
   outline: 'none',
 };
 
-/** Stepper button (minus/plus) used inside SetRow — responsive 34-48px width, 56px height */
+/** Stepper button (minus/plus) used inside SetRow — 44px width, 56px height */
 const StepBtn: React.FC<{
   label: string;
   onClick: () => void;
@@ -41,8 +41,8 @@ const StepBtn: React.FC<{
     onClick={onClick}
     className="flex items-center justify-center hover:opacity-80 active:scale-90 select-none transition-all duration-150 shrink-0 px-0.5 sm:px-1.5"
     style={{
-      width: 'clamp(34px, 9vw, 48px)',
-      minWidth: 'clamp(34px, 9vw, 48px)',
+      width: 'var(--tap-min)',
+      minWidth: 'var(--tap-min)',
       height: 'var(--stepper-button)',
       background: 'var(--color-surface-raised)',
       color: 'var(--color-text)',
@@ -65,7 +65,7 @@ const SetRowComponent: React.FC<SetRowProps> = ({
   onSkip,
   onUnskip,
 }) => {
-  const isCompleted = set.rir !== undefined;
+  const isCompleted = set.rir != null;
   const isSkipped = set.status === 'skipped';
   const reasonConfig = set.skipReason ? REASON_CONFIG[set.skipReason] : null;
 
@@ -106,58 +106,46 @@ const SetRowComponent: React.FC<SetRowProps> = ({
     }, 350);
   };
 
-  const handleLoadFocus = () => {
-    isEditingLoadRef.current = true;
+  const parseLoad = (raw: string) => {
+    const value = parseFloat(raw);
+    return Number.isFinite(value) ? Math.max(0, Math.round(value * 10) / 10) : undefined;
+  };
+  const parseReps = (raw: string) => {
+    const value = parseInt(raw, 10);
+    return Number.isFinite(value) && value > 0 ? value : undefined;
   };
 
-  const handleLoadInput = (valStr: string) => {
-    setLocalLoad(valStr);
-    const parsed = parseFloat(valStr);
-    if (!isNaN(parsed)) triggerDebouncedUpdate({ load: Math.max(0, Math.round(parsed * 10) / 10) });
+  const handleLoadInput = (raw: string) => {
+    setLocalLoad(raw);
+    triggerDebouncedUpdate({ load: parseLoad(raw) });
   };
-
+  const handleRepsInput = (raw: string) => {
+    setLocalReps(raw);
+    triggerDebouncedUpdate({ reps: parseReps(raw) });
+  };
   const handleLoadBlur = () => {
     isEditingLoadRef.current = false;
     if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-    const parsed = parseFloat(localLoad);
-    const finalVal = isNaN(parsed) ? 0 : Math.max(0, Math.round(parsed * 10) / 10);
-    setLocalLoad(String(finalVal));
-    if (finalVal !== set.load) onUpdate({ load: finalVal });
+    const load = parseLoad(localLoad);
+    setLocalLoad(String(load ?? ''));
+    if (load !== set.load) onUpdate({ load });
   };
-
-  const handleStepLoad = (delta: number) => {
-    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-    const base = set.load ?? 0;
-    const next = Math.max(0, Math.round((base + delta) * 10) / 10);
-    setLocalLoad(String(next));
-    onUpdate({ load: next });
-  };
-
-  const handleRepsFocus = () => {
-    isEditingRepsRef.current = true;
-  };
-
-  const handleRepsInput = (valStr: string) => {
-    setLocalReps(valStr);
-    const parsed = parseInt(valStr, 10);
-    if (!isNaN(parsed)) triggerDebouncedUpdate({ reps: Math.max(0, Math.floor(parsed)) });
-  };
-
   const handleRepsBlur = () => {
     isEditingRepsRef.current = false;
     if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-    const parsed = parseInt(localReps, 10);
-    const finalVal = isNaN(parsed) ? 0 : Math.max(0, Math.floor(parsed));
-    setLocalReps(String(finalVal));
-    if (finalVal !== set.reps) onUpdate({ reps: finalVal });
+    const reps = parseReps(localReps);
+    setLocalReps(String(reps ?? ''));
+    if (reps !== set.reps) onUpdate({ reps });
   };
-
+  const handleStepLoad = (delta: number) => {
+    const load = parseLoad(String((set.load ?? 0) + delta));
+    setLocalLoad(String(load));
+    if (load !== set.load) onUpdate({ load });
+  };
   const handleStepReps = (delta: number) => {
-    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-    const base = set.reps ?? 0;
-    const next = Math.max(0, Math.floor(base + delta));
-    setLocalReps(String(next));
-    onUpdate({ reps: next });
+    const reps = Math.max(1, (set.reps ?? 0) + delta);
+    setLocalReps(String(reps));
+    if (reps !== set.reps) onUpdate({ reps });
   };
 
   const handleRirSelect = (rir: number) => {
@@ -248,7 +236,7 @@ const SetRowComponent: React.FC<SetRowProps> = ({
   return (
     <div
       data-testid={`set-row-${set.clientId ?? set.setIndex}`}
-      className="flex flex-col gap-2 sm:gap-2.5 p-2 sm:p-3 transition-all duration-150"
+      className="set-row flex flex-col gap-2 sm:gap-2.5 p-2 sm:p-3 transition-all duration-150"
       style={{
         background: rowBg,
         border: rowBorder,
@@ -326,7 +314,7 @@ const SetRowComponent: React.FC<SetRowProps> = ({
               type="button"
               onClick={onSkip}
               aria-label="Skip set"
-              className="text-sm font-semibold px-2 hover:opacity-70 active:opacity-50 transition-opacity"
+              className="min-w-[44px] text-sm font-semibold px-2 hover:opacity-70 active:opacity-50 transition-opacity"
               style={{
                 minHeight: 'var(--tap-min)',
                 color: 'var(--color-muted)',
@@ -354,7 +342,7 @@ const SetRowComponent: React.FC<SetRowProps> = ({
       </div>
 
       {/* Load & Reps steppers row */}
-      <div className="grid grid-cols-2 gap-2 sm:gap-3">
+      <div className="set-steppers grid grid-cols-2 gap-2 sm:gap-3">
         {/* Load (kg) */}
         <div className="flex flex-col gap-1">
           <label
@@ -380,13 +368,16 @@ const SetRowComponent: React.FC<SetRowProps> = ({
               step="0.5"
               inputMode="decimal"
               value={localLoad}
-              onFocus={handleLoadFocus}
+              aria-label="Load (kg)"
+              onFocus={() => {
+                isEditingLoadRef.current = true;
+              }}
               onChange={(e) => handleLoadInput(e.target.value)}
               onBlur={handleLoadBlur}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') handleLoadBlur();
+                if (e.key === 'Enter') e.currentTarget.blur();
               }}
-              placeholder="0"
+              placeholder="—"
               style={setValueStyle}
             />
             <StepBtn label="+2.5" onClick={() => handleStepLoad(2.5)}>
@@ -419,13 +410,16 @@ const SetRowComponent: React.FC<SetRowProps> = ({
               type="number"
               inputMode="numeric"
               value={localReps}
-              onFocus={handleRepsFocus}
+              aria-label="Reps"
+              onFocus={() => {
+                isEditingRepsRef.current = true;
+              }}
               onChange={(e) => handleRepsInput(e.target.value)}
               onBlur={handleRepsBlur}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') handleRepsBlur();
+                if (e.key === 'Enter') e.currentTarget.blur();
               }}
-              placeholder="0"
+              placeholder="—"
               style={setValueStyle}
             />
             <StepBtn label="+1" onClick={() => handleStepReps(1)}>

@@ -23,13 +23,20 @@ export function reKeyPullUpSlug(payload: Record<string, unknown>): Record<string
 }
 
 export function wireOperation(item: SyncQueueItem): WireOperation {
+  // JSON omits undefined. Only explicit clears use the existing nullable wire fields.
+  const payload = { ...item.payload };
+  if (item.entity === 'set' && item.action === 'upsert') {
+    for (const field of ['load', 'reps', 'rir']) {
+      if (field in payload && payload[field] === undefined) payload[field] = null;
+    }
+  }
   return {
     id: item.opId,
     entity: item.entity,
     action: item.action,
     clientId: item.clientId,
     updatedAt: item.updatedAt,
-    payload: item.entity === 'set' ? reKeyPullUpSlug(item.payload) : item.payload,
+    payload: item.entity === 'set' ? reKeyPullUpSlug(payload) : item.payload,
   };
 }
 

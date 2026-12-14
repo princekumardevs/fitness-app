@@ -13,6 +13,32 @@ describe('RestTimer', () => {
     localStorage.clear();
   });
 
+  it('freezes across focus and remount, adjusts while paused and resumes from the remainder', () => {
+    const timer = render(<RestTimer seconds={60} onDismiss={vi.fn()} />);
+    act(() => {
+      vi.advanceTimersByTime(5250);
+    });
+    fireEvent.click(screen.getByLabelText('Pause rest timer'));
+    act(() => {
+      vi.advanceTimersByTime(70000);
+      window.dispatchEvent(new Event('pageshow'));
+    });
+    expect(screen.getByText('00:55')).toBeTruthy();
+    timer.unmount();
+    render(<RestTimer seconds={60} onDismiss={vi.fn()} />);
+    fireEvent.click(screen.getByLabelText('+15s'));
+    fireEvent.click(screen.getByLabelText('Resume rest timer'));
+    act(() => {
+      vi.advanceTimersByTime(70000);
+    });
+    expect(screen.getByText('Rest complete')).toBeTruthy();
+    act(() => {
+      vi.advanceTimersByTime(30000);
+    });
+    fireEvent.click(screen.getByLabelText('+15s'));
+    expect(screen.getByText('00:15')).toBeTruthy();
+  });
+
   it('renders initial formatted time and counts down', () => {
     render(<RestTimer seconds={90} onDismiss={vi.fn()} />);
 
