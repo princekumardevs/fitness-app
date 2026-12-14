@@ -29,8 +29,20 @@ All comparisons must agree on increase, maintain or decrease. Use the smallest a
 
 Use the latest mean kg. Round protein (2 g/kg) and fat (0.8 g/kg) to whole grams first. Both rates are configurable. Round remaining kcal divided by four to whole carbohydrate grams. Flag below 3 g/kg before rounding. Block negative budgets. The v2 weekly maintenance estimate is approximate and informational, available only on successful calibration. Waist, strength, sleep and activity remain contextual.
 
-### Future integration
+## 7C — Read-only Daily preview
+
+Open **Lean bulk preview** below the maintenance section on Daily. Enter the current target, minimum and maximum kcal/day. Review the weekly percentage aim and band, protein and fat rates, and optional last adjustment date. Calculate preview uses the current IST day regardless of the date selected for editing. The aim describes the desired rate. The band controls adjustments.
+
+The [preview](../apps/web/src/components/NutritionPreview.tsx) reads the existing daily range only after configuration and cooldown checks. It watches the relevant daily queue rows, blocks unresolved sync and requests fresh history when they clear. A failed read leaves the preview unavailable. It never writes to Dexie, changes v2 analytics or sends a decision.
+
+Expand each coverage row to confirm individual full days. Existing logs have no completeness metadata. Every day starts unchecked, including days with protein and calories. The preview offers only positive valid calorie entries and excludes explicitly partial records. A user must distinguish an unmarked partial day from a full day. A recorded zero remains unconfirmed in this preview. The engine can handle an explicitly complete zero separately.
+
+Confirmations reset on changed evidence, editing settings, closing, leaving Daily or IST rollover. Settings live only in the open component. Trend weight is the last qualifying block mean. Maintenance appears only on successful three-week calibration. A dash indicates an unavailable estimate or target. No acceptance or dismissal is available.
+
+## Later persistence and acceptance
 
 Block pending or failed sync. Re-evaluate on review with the original snapshot and current inputs. Expire on IST date or revision change. The caller must advance revision on changes to evidence, settings or accepted targets. Require explicit acceptance and atomic revalidation before recording a decision. Preserve append-only history and existing offline queues. AI may explain a result only.
 
-Only the lean-bulk strategy exists. Future strategies can reuse evidence checks with separate decision rules. A future backend must own recommendation revisions and recheck them online at explicit acceptance. No schema or API work is included here.
+The backend must issue an authoritative revision bound to the algorithm version, IST window, confirmed evidence, settings, bounds and latest accepted decision. The temporary preview identifier has no authority. Accept only online after relevant edits sync. Recompute on the server, reject stale or mismatched proposals and request a fresh review. Atomically append the accepted decision once per revision and start cooldown from server acceptance time. Never enqueue acceptance offline or convert temporary checks into saved confirmations.
+
+Only the lean-bulk strategy exists. Future strategies can reuse evidence checks with separate decision rules. Durable completeness tracking and decision storage require a separate approved design.

@@ -1,5 +1,11 @@
 # FitTrack status
 
+## Phase 7C — Read-only Daily preview (2026-12-14)
+
+Phase 7B is committed locally at `66e3550` on `feature/adaptive-lean-bulk`. The [Phase 7C preview](PHASE_7.md#7c--read-only-daily-preview) remains uncommitted. Daily uses temporary settings and manual full-day confirmations. No API mutations, saved targets or queue changes. Backend revisions and online acceptance are deferred.
+
+Node 24.24.0 passed 19 targeted web tests, web lint and web typecheck. Tests used synthetic history and fake IndexedDB. Browser suites and coverage were skipped. Production remains v2.0.0.
+
 ## Phase 7B — Local calculation engine (2026-12-14)
 
 [Phase 7 design](PHASE_7.md) covers the shared lean-bulk calculator and synthetic tests. No client or server integration. Production remains v2.0.0.

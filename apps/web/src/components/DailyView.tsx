@@ -17,6 +17,7 @@ import { MeasurementsSection } from './MeasurementsSection.tsx';
 import { ExportSection } from './ExportSection.tsx';
 import { WeeklyStatsTable } from './WeeklyStatsTable.tsx';
 import { MaintenanceCard } from './MaintenanceCard.tsx';
+import { NutritionPreview } from './NutritionPreview.tsx';
 import { WeeklyReviewCard } from './WeeklyReviewCard.tsx';
 
 interface DailyViewProps {
@@ -209,6 +210,7 @@ export const DailyView: React.FC<DailyViewProps> = ({
 
       {/* Adaptive Maintenance Card */}
       <MaintenanceCard maintenance={maintenance} weeksAvailable={qualifyingWeeks} />
+      <NutritionPreview />
 
       {/* Body Measurements */}
       <MeasurementsSection
