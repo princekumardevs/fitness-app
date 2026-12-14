@@ -1,9 +1,22 @@
 # FitTrack status
 
+## v2.0.0 released (2026-12-14)
+
+[FitTrack v2](https://fitness-app-qhgk.onrender.com) is live. The owner confirmed the production functional checks, health and readiness responses, installed mobile PWA updates and retained fallback checks all passed. Pending and failed sync counts were both zero at verification.
+
+| Role              | Tag               | Verified source                                                                                                                              |
+| ----------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Production        | `v2.0.0`          | [`aea5c0d51e81a2a3f96a49fd18db7894ecd0e8b6`](https://github.com/princekumardevs/fitness-app/commit/aea5c0d51e81a2a3f96a49fd18db7894ecd0e8b6) |
+| Retained fallback | `v2.0.0-fallback` | [`74ff6c0c74c0b866db07889b41711801d0c05f28`](https://github.com/princekumardevs/fitness-app/commit/74ff6c0c74c0b866db07889b41711801d0c05f28) |
+
+Keep Render Auto-Deploy disabled and preserve `release/r6-fallback`. The [release runbook](RELEASE.md) identifies the rollback target. Earlier holds and deployment reports below describe prior checkpoints.
+
+Historical adherence uses the current plan. Starting a new live workout still requires connectivity. Keep legacy clients closed because a late acknowledgment can remove a newer queued edit. See the [release notes](RELEASE_NOTES_v2.0.0.md) and [deferred work](ROADMAP.md#deferred).
+
 ## R6 release qualification (2026-12-14)
 
-- Candidate `improvement/fittrack-v2` at `aea5c0d51e81a2a3f96a49fd18db7894ecd0e8b6` on [draft PR #1](https://github.com/princekumardevs/fitness-app/pull/1), [candidate CI](https://github.com/princekumardevs/fitness-app/actions/runs/49275277867).
-- Fallback `release/r6-fallback` at `74ff6c0c74c0b866db07889b41711801d0c05f28` on [draft PR #2](https://github.com/princekumardevs/fitness-app/pull/2), [fallback CI](https://github.com/princekumardevs/fitness-app/actions/runs/49275309059).
+- Candidate `improvement/fittrack-v2` at `aea5c0d51e81a2a3f96a49fd18db7894ecd0e8b6` on [PR #1](https://github.com/princekumardevs/fitness-app/pull/1), [candidate CI](https://github.com/princekumardevs/fitness-app/actions/runs/49275277867).
+- Fallback `release/r6-fallback` at `74ff6c0c74c0b866db07889b41711801d0c05f28` on [PR #2](https://github.com/princekumardevs/fitness-app/pull/2), [fallback CI](https://github.com/princekumardevs/fitness-app/actions/runs/49275309059).
 
 Hosted CI passed both jobs on each exact code pin against main `38a477f48a6364a7955542d4343dd7cbb8e6ee4d`. Linux ran 758 candidate and 755 fallback unit and integration tests. Each passed lint, typechecks, build, 44 standard browser checks and 4 production PWA checks. This documentation follow-up leaves the code pins unchanged.
 
@@ -11,7 +24,7 @@ The fallback is a direct child of `7a6f3e63edba67039e582ea4e123706e9523b7c5`. It
 
 After a synthetic rehearsal, separate Git exports used independent loopback restores of the verified cutover archive with Node 24.24.0 and MongoDB 8.0.40. Both startup and authenticated analytics passes per revision preserved 622 documents, 10 collections, 29 indexes, raw BSON and relationships. Each pass recovered 31 selector options, 26 exercises with history, 19 positive estimated 1RMs and 110 chart points. The original checksum matched and temporary data was removed. The controlled harness excluded purge and external AI.
 
-Keep rollout on hold. The old `7a6f3e6` and `1e7d3854` are unsuitable for normal rollback. Follow the [R6 release gates](RELEASE.md#r6-source-pins-2026-12-14) before any separately approved switch.
+The old `7a6f3e6` and `1e7d3854` remain unsuitable for rollback. Use the [R6 source pins](RELEASE.md#r6-source-pins-2026-12-14).
 
 ## Historical session compatibility (2026-12-14, pre-commit validation)
 
@@ -118,7 +131,7 @@ All five identified driver advisories resolved. No known direct Mongoose finding
 - Full npm audit reported eight moderate development findings in the ESLint and Workbox dependency trees. Affected packages were `eslint`, `file-entry-cache`, `flat-cache`, `glob`, `minimatch`, `rimraf`, `vite-plugin-pwa` and `workbox-build`. No high or critical findings. Production audit remains clean.
 - [Vitest](https://github.com/vitest-dev/vitest/security/advisories/GHSA-5xrq-8626-4rwp) and coverage-v8 moved from 2.1.9 to 4.1.12, removing [Tinypool](https://github.com/tinylibs/tinypool/security/advisories/GHSA-5gmw-xhrv-c9v3) 1.1.1. [Happy DOM](https://github.com/advisories/GHSA-834v-8h66-3h79) 15.11.7 to 21.0.4. [Vite](https://github.com/vitejs/vite/security/advisories/GHSA-p4f5-76q4-ffq7) 5.4.21 to 7.3.8, React plugin 4.7.0 to 5.2.0 and PWA plugin 0.21.2 to 2.0.0.
 
-## Release blocked
+## Historical pre-release blockers
 
 Verify deployed Node and Atlas versions, authentication options, recoverable backup and Linux CI before deployment. Package engines target Node 24. Verify every Render runtime and build override against the CI pin in [`.node-version`](../.node-version). Confirm optional Linux LZMA handling and Memory Server's default mongod 8.3.16. Neither was exercised locally.
 
