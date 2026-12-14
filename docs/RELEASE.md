@@ -65,7 +65,29 @@ Require zero exits and both success messages. Remove disposable exports afterwar
 
 On 2026-12-14 both `2db7aca0` and `7a6f3e6` passed with local Node 22.14.0. Each restored 13 documents, 10 app collections plus one empty collection and 30 indexes including the extra collection's ID index. Edited exercise, custom-first day, linked records and recent tombstones survived. Each passed 16 API and 60 fake-storage tests. The v5 test verifies pending replay once, failed retention and cached data across reopen. Queue and sync implementations match across revisions. Replay uses mocked transport with separate API tests.
 
-This establishes source-level behavior only. Still require immutable artifact startup, mixed-version clients on the same origin, real deployment runtime confirmation and a protected restore using the actual backup method. Local file copies apply only to the stopped synthetic standalone. Never use this script for Atlas.
+This establishes source-level behavior only. Still require immutable artifact startup, mixed-version clients on the same origin and real deployment runtime confirmation. Local file copies apply only to the stopped synthetic standalone. Never use this script for Atlas.
+
+## R3C isolated restore (2026-12-14)
+
+**Passed for the supplied backup.** A synthetic rehearsal preceded two independent restores with Database Tools 100.20.1, MongoDB 8.0.40 and Node 24.24.0. The 26,215-byte archive matched SHA-256 before restoration and remained unchanged afterward.
+
+- Each copy matched all expected collection counts, including three empty collections. All 621 documents across 10 collections passed full MongoDB validation and raw BSON hash comparison. All 29 index definitions matched the archive, including ordered keys and functional options. The comparison ignores legacy background and namespace metadata.
+- All 414 set references resolved among 38 sessions. Plan items referenced existing exercises. IDs, timestamps, customized exercises and ordered plan contents survived both startups of each revision without any document changes.
+- Separate Git exports of `f493948` and `7a6f3e6` used installed dependencies. Each boot started the Express app on loopback, connected to the restored database, initialized models and ran `initializePlan()`. Health passed on both revisions and readiness passed on the candidate. The harness excludes dotenv, AI, keepalive and purge. Immutable deployment artifacts, Atlas authentication and FCV remain unverified.
+
+The owner accepted unverified disk encryption and a connected host for this drill. Windows denied access to encryption status. Each standalone used a private temporary directory outside the repository. The worker checked loopback destinations, process identity, port and storage location before restore. No production connection was made. Temporary instances stopped and directory removal was verified. Ordinary deletion does not guarantee secure erasure.
+
+The four successful startups establish preservation for this archive only. The drill cannot establish whether writes continued during backup or whether devices hold unsynced changes. Verify device queues and obtain a consistent recovery point before cutover.
+
+### Offline rerun on the prepared Windows host
+
+Keep the pinned Git objects, installed dependencies, built shared package, cached runtimes and Database Tools in place. From the repository root in PowerShell, run the synthetic check first. No network connection is needed. For optional physical isolation, unplug Ethernet, turn off Wi-Fi and disconnect tethering before starting. Reconnect only after the process exits and reports verified cleanup.
+
+```powershell
+powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\apps\api\scripts\r3c.ps1
+```
+
+Only with authorization for a personal-data rerun, append `-RestoreBackup` to that command. Require exit code zero, two preservation passes per revision, confirmation of the unchanged original and verified cleanup. Stop on any failure. The [launcher](../apps/api/scripts/r3c.ps1) and [worker](../apps/api/scripts/r3c.mjs) are specific to this archive inventory and local tool versions.
 
 ## Backup and isolated restore
 

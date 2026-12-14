@@ -1,5 +1,13 @@
 # FitTrack status
 
+## R3C — Isolated restore passed (2026-12-14, rollout blocked)
+
+The [backup drill](RELEASE.md#r3c-isolated-restore-2026-12-14) verified SHA-256 and two separate loopback restores on MongoDB 8.0.40 with Node 24.24.0. All 621 documents, 10 collections, 29 indexes, BSON and relationship checks passed. Candidate `f493948` and fallback `7a6f3e6` each preserved every document through two controlled API startups. The original remained unchanged and temporary data was removed. The owner accepted unverified disk encryption and a connected host. No Atlas access.
+
+All 414 set references resolved across 38 sessions. Both revisions passed health checks and the candidate passed readiness. The rehearsal excluded automatic purges and external AI.
+
+Still verify immutable artifacts, platform fallback behavior, mixed clients and device queues, Render runtime, Atlas FCV and access configuration, JWT provenance and a consistent cutover backup. Never automatically revert to `38a477f`.
+
 ## R3A — Local recovery rehearsal (2026-12-14, rollout blocked)
 
 Checkpoint `2db7aca0` on `improvement/fittrack-v2`. PR #1 remains draft with green hosted Linux CI at that checkpoint. [Recovery instructions and manual gates](RELEASE.md) cover the approved R3A rehearsal. MongoDB Database Tools were unavailable. The local cold copy leaves the production backup method unverified.
