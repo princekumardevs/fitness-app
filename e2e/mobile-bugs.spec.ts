@@ -95,6 +95,18 @@ test.describe('Bug 2: Dialogs and bottom sheets on mobile', () => {
 
     expect(isPortal).toBe(true);
     expect(bodyOverflow).toBe('hidden');
+
+    const saved = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'PATCH' && /\/sessions\/[^/]+$/.test(response.url()),
+    );
+    await finishDialog.getByRole('button', { name: 'Save & Finish' }).click();
+    const response = await saved;
+    expect(response.ok()).toBe(true);
+    expect(await response.json()).toMatchObject({
+      status: 'completed',
+      finishedAt: expect.any(String),
+    });
   });
 });
 

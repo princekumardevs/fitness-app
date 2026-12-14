@@ -29,12 +29,7 @@ todayRouter.get('/today', requireAuth, async (req, res) => {
       Session.find({ date: dateQuery, deletedAt: { $exists: false } })
         .sort({ startedAt: -1 })
         .lean(),
-      Session.findOne({
-        finishedAt: { $exists: true, $ne: null },
-        deletedAt: { $exists: false },
-      })
-        .sort({ date: -1, finishedAt: -1 })
-        .lean(),
+      Session.findOne(completedFilter).sort({ date: -1, finishedAt: -1 }).lean(),
     ]);
 
     // Active session details

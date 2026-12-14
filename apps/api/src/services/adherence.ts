@@ -6,6 +6,7 @@ import {
   shiftDateIST,
   type AdherenceSessionInput,
 } from '@fitness-app/shared';
+import { analyticsStatus } from './workoutHistory.js';
 import { PlanDay } from '../models/PlanDay.js';
 import { Session } from '../models/Session.js';
 
@@ -14,10 +15,12 @@ export async function loadAdherence(weeks: number) {
   const from = shiftDateIST(today, 1 - 7 * weeks);
   const [plan, sessions] = await Promise.all([
     PlanDay.find().select('key kind'),
-    Session.find({ date: { $gte: from, $lte: today }, deletedAt: { $exists: false } }).sort({
-      date: 1,
-      startedAt: 1,
-    }),
+    Session.find({ date: { $gte: from, $lte: today }, deletedAt: { $exists: false } })
+      .sort({
+        date: 1,
+        startedAt: 1,
+      })
+      .lean(),
   ]);
   const training = new Set<string>(
     plan.filter((day) => day.kind === 'training').map((day) => day.key),
@@ -33,7 +36,8 @@ export async function loadAdherence(weeks: number) {
   }
   const logged: AdherenceSessionInput[] = [];
   for (const session of sessions) {
-    const { date, planDayKey, status, skipReason } = session;
+    const { date, planDayKey, skipReason } = session;
+    const status = analyticsStatus(session);
     if (!status) continue;
     if (!plan.length) {
       // Without a schedule only recorded outcomes are known.

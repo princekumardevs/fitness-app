@@ -1,5 +1,6 @@
 import {
   completedFilter,
+  liveSessionFilter,
   workingSetFilter,
   loadDeloadSessions,
 } from '../services/workoutHistory.js';
@@ -125,9 +126,8 @@ insightsRouter.get('/insights/progression', requireAuth, async (req, res) => {
       ...workingSetFilter,
     });
     const latestSession = await Session.findOne({
-      status: 'completed',
+      ...completedFilter,
       _id: { $in: candidateSessionIds },
-      deletedAt: { $exists: false },
     }).sort({ date: -1, startedAt: -1 });
 
     if (latestSession) {
@@ -175,11 +175,9 @@ insightsRouter.get('/insights/volume', requireAuth, async (req, res) => {
     const { weekStart, weekEnd } = calculateWeeklyVolume([], {}, undefined, weekParam);
 
     // Find only active (completed or in_progress) sessions in this Monday–Sunday week
-    // Also include sessions with no status set (backward compatibility with existing data)
     const sessions = await Session.find({
       date: { $gte: weekStart, $lte: weekEnd },
-      deletedAt: { $exists: false },
-      status: { $nin: ['planned', 'skipped'] },
+      ...liveSessionFilter,
     });
 
     const sessionIds = sessions.map((s) => s._id);
@@ -288,7 +286,7 @@ insightsRouter.get('/insights/lifts', requireAuth, async (req, res) => {
     const matchingSlugs = [exerciseSlug];
 
     // Find all sets for this exercise (support weighted sets as well as bodyweight load >= 0)
-    // Only include sets from non-deleted, non-skipped sessions
+    // Only completed workouts contribute to historical lift records.
     const activeSessions = await Session.find(completedFilter)
       .sort({ date: 1, startedAt: 1 })
       .select('_id date');
@@ -497,8 +495,7 @@ insightsRouter.get('/insights/effort-balance', requireAuth, async (req, res) => 
     // Find all active sessions in this 4-week window
     const sessions = await Session.find({
       date: { $gte: windowStart, $lte: windowEnd },
-      deletedAt: { $exists: false },
-      status: { $nin: ['planned', 'skipped'] },
+      ...liveSessionFilter,
     });
 
     const sessionIds = sessions.map((s) => s._id);
@@ -739,8 +736,7 @@ insightsRouter.get('/insights/skip-reasons', requireAuth, async (req, res) => {
 
     // Set-level skips within the week's sessions
     const allWeekSessions = await Session.find({
-      deletedAt: { $exists: false },
-      status: { $in: ['completed', 'in_progress'] },
+      ...liveSessionFilter,
       date: { $gte: weekStart, $lte: weekEnd },
     });
     const weekSessionIds = allWeekSessions.map((s) => s._id);
@@ -781,8 +777,7 @@ insightsRouter.get('/insights/skip-reasons', requireAuth, async (req, res) => {
 insightsRouter.get('/insights/most-skipped-exercises', requireAuth, async (_req, res) => {
   try {
     const activeSessions = await Session.find({
-      deletedAt: { $exists: false },
-      status: { $in: ['completed', 'in_progress'] },
+      ...liveSessionFilter,
     }).select('_id');
     const activeIds = activeSessions.map((s) => s._id);
     const skippedSets = await SetLog.find({

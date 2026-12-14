@@ -19,6 +19,7 @@ import { Session } from '../models/Session.js';
 import { SetLog, type ISetLog } from '../models/SetLog.js';
 import { Exercise } from '../models/Exercise.js';
 import { PlanDay } from '../models/PlanDay.js';
+import { get_exercise_history, get_volume } from '../services/coachTools.js';
 
 let mongod: MongoMemoryServer;
 let token: string;
@@ -86,6 +87,72 @@ async function seedSet(sessionId: ISetLog['sessionId'], overrides: Record<string
 }
 
 // ─── GET /api/v1/insights/skip-reasons ───────────────────────────────────────
+
+describe('historical completion', () => {
+  const insights = (path: string) =>
+    request(app)
+      .get('/api/v1/insights/' + path)
+      .set('Authorization', 'Bearer ' + token)
+      .expect(200);
+
+  it('counts finished legacy workouts while live volume also includes ongoing work', async () => {
+    await seedExercise('squat', 'Squat', 'quads');
+    const finishedAt = new Date();
+    // Bypass the model default so status is genuinely absent in BSON.
+    const rows = [
+      { finishedAt },
+      { status: 'in_progress', finishedAt },
+      { status: 'completed' },
+      { status: 'in_progress' },
+      { status: 'skipped', finishedAt },
+      { status: 'planned', finishedAt },
+      { status: 'completed', deletedAt: finishedAt },
+      { finishedAt, deletedAt: finishedAt },
+      {},
+      { finishedAt: null },
+      { finishedAt: 'invalid' },
+    ];
+    for (const [i, row] of rows.entries()) {
+      const { insertedId } = await Session.collection.insertOne({
+        date: today,
+        planDayKey: 'D1',
+        ...row,
+      });
+      await seedSet(insertedId, { load: 10 + i, rir: 1 });
+    }
+    const lifts = await insights('lifts?exercise=squat');
+    expect(lifts.body.history).toHaveLength(3);
+    expect(lifts.body.maxLoad).toBe(12);
+    expect((await insights('adherence')).body.completedSessions).toBe(3);
+    expect((await insights('volume')).body.totalHardSets).toBe(4);
+    expect(await get_volume()).toMatchObject({ totalHardSets: 4 });
+    expect(await get_exercise_history({ exerciseSlug: 'squat' })).toMatchObject({
+      bestSet: { load: 12 },
+    });
+  });
+
+  it('includes a newly finished workout immediately and excludes it again on resume', async () => {
+    const workout = await seedSession({ status: 'in_progress' });
+    await seedSet(workout._id);
+    const patch = (data: object) =>
+      request(app)
+        .patch('/api/v1/sessions/' + workout.id)
+        .set('Authorization', 'Bearer ' + token)
+        .send(data)
+        .expect(200);
+    const history = async () => (await insights('lifts?exercise=squat')).body.history;
+    expect(await history()).toHaveLength(0);
+    const finishedAt = new Date().toISOString();
+    expect((await patch({ status: 'completed', finishedAt })).body).toMatchObject({
+      status: 'completed',
+      finishedAt,
+    });
+    expect(await history()).toHaveLength(1);
+    await patch({ status: 'skipped' });
+    await patch({ status: 'in_progress', finishedAt: null });
+    expect(await history()).toHaveLength(0);
+  });
+});
 
 describe('GET /api/v1/insights/skip-reasons', () => {
   it('returns empty breakdown when no skips this week', async () => {
