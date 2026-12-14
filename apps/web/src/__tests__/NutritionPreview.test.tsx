@@ -2,14 +2,24 @@ import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, cleanup } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { shiftDateIST } from '@fitness-app/shared';
+import { evaluateNutrition, type NutritionGoal, shiftDateIST } from '@fitness-app/shared';
 import { db } from '../db/index.ts';
 import { apiClient } from '../api/client.ts';
 import { NutritionPreview } from '../components/NutritionPreview.tsx';
 
 vi.mock('../api/client.ts', () => ({
-  apiClient: { getDailyLogs: vi.fn(), getNutritionGoal: vi.fn(), saveNutritionGoal: vi.fn() },
+  apiClient: {
+    getNutritionReview: vi.fn(),
+    decideNutrition: vi.fn(),
+    getNutritionDecisions: vi.fn(),
+    getDailyLogs: vi.fn(),
+    getNutritionGoal: vi.fn(),
+    saveNutritionGoal: vi.fn(),
+  },
 }));
+const decide = vi.mocked(apiClient.decideNutrition);
+const getReview = vi.mocked(apiClient.getNutritionReview);
+let goal: NutritionGoal;
 const getGoal = vi.mocked(apiClient.getNutritionGoal);
 const saveGoal = vi.mocked(apiClient.saveNutritionGoal);
 const read = vi.mocked(apiClient.getDailyLogs);
@@ -28,18 +38,41 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2027-01-11T05:00:00Z'));
   getGoal.mockResolvedValue({ enabled: false, revision: 0, version: 1, config: null });
-  saveGoal.mockImplementation(async ({ version, revision, enabled, config }) => ({
-    version,
-    revision: revision + 1,
-    enabled,
-    config,
-  }));
+  saveGoal.mockImplementation(
+    async ({ version, revision, enabled, config }) =>
+      (goal = {
+        version,
+        revision: revision + 1,
+        enabled,
+        config,
+      }),
+  );
+  getReview.mockImplementation(async () => {
+    const from = '2026-12-21',
+      to = '2027-01-10';
+    const days = (await read(from, to)).map((d) => ({
+      ...d,
+      caloriesComplete:
+        d.calories != null && d.caloriesComplete === true && d.confirmedCalories === d.calories,
+    }));
+    const result = evaluateNutrition({
+      ...goal.config!,
+      days,
+      now: new Date(),
+      sync: 'clear',
+      revision: 'server-revision',
+    });
+    return { result, days, goalRevision: goal.revision, from, to, dismissed: false };
+  });
+  vi.mocked(apiClient.getNutritionDecisions).mockResolvedValue([]);
   read.mockResolvedValue(history());
 });
 afterEach(async () => {
   cleanup();
   vi.useRealTimers();
   read.mockReset();
+  decide.mockReset();
+  getReview.mockReset();
   getGoal.mockReset();
   saveGoal.mockReset();
   await db.syncQueue.clear();
@@ -55,7 +88,7 @@ async function open(client = new QueryClient()) {
     </QueryClientProvider>,
   );
   expect(read).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByText('Lean bulk preview'));
+  fireEvent.click(screen.getByText('Lean bulk'));
   await screen.findByLabelText('Current kcal/day');
   edit('Current kcal/day', '2500');
   edit('Minimum kcal', '1900');
@@ -101,10 +134,12 @@ describe('saved Daily preview', () => {
     expect(screen.getByText('≈ 2500 kcal')).toBeTruthy();
     expect(screen.getByText('2600 kcal')).toBeTruthy();
     expect(screen.getByText(/Protein 108 g · Fat 48 g/)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Accept|Dismiss/ })).toBeNull();
+    expect(screen.queryByText('Confirm target change')).toBeNull();
+    expect(screen.getByText('Dismiss')).toBeTruthy();
+    expect(decide).not.toHaveBeenCalled();
     getGoal.mockResolvedValue(await saveGoal.mock.results[0]!.value);
-    fireEvent.click(screen.getByText('Lean bulk preview'));
-    fireEvent.click(screen.getByText('Lean bulk preview'));
+    fireEvent.click(screen.getByText('Lean bulk'));
+    fireEvent.click(screen.getByText('Lean bulk'));
     expect(await screen.findByText('+100 kcal/day')).toBeTruthy();
     fireEvent.click(screen.getByText('Edit goal'));
     expect((screen.getByLabelText('Current kcal/day') as HTMLInputElement).value).toBe('2500');
@@ -184,6 +219,83 @@ describe('saved Daily preview', () => {
     );
     expect(screen.queryByText('Weekly coverage · IST')).toBeNull();
     expect(await db.syncQueue.count()).toBe(0);
+  });
+  it('requires explicit online confirmation and retries the identical server revision', async () => {
+    const client = new QueryClient();
+    await open(client);
+    calculate();
+    await screen.findByText(/Insufficient data. Confirm/);
+    await confirm(client);
+    fireEvent.click(screen.getByText('Review change'));
+    expect(decide).not.toHaveBeenCalled();
+    decide.mockRejectedValue(new Error('lost response'));
+    fireEvent.click(screen.getByText('Confirm target change'));
+    fireEvent.click(await screen.findByText('Retry same decision'));
+    await screen.findByText('Retry same decision');
+    const expected = {
+      revision: 'server-revision',
+      proposedKcal: 2600,
+      confirmed: true,
+      outcome: 'accepted',
+    };
+    expect(decide.mock.calls).toEqual([[expected], [expected]]);
+    expect(await db.syncQueue.count()).toBe(0);
+  });
+
+  it('rechecks the queue when an edit arrives during confirmation', async () => {
+    const client = new QueryClient();
+    await open(client);
+    calculate();
+    await screen.findByText(/Insufficient data. Confirm/);
+    await confirm(client);
+    fireEvent.click(screen.getByText('Review change'));
+    const button = screen.getByText('Confirm target change');
+    const pending = db.syncQueue.add({
+      opId: 'late',
+      entity: 'daily',
+      clientId: 'daily-2027-01-01',
+      action: 'upsert',
+      status: 'pending',
+      updatedAt: '2027-01-01T00:00Z',
+      createdAt: 1,
+      payload: {},
+    });
+    fireEvent.click(button);
+    await pending;
+    await screen.findByText(/Resolve pending/);
+    expect(decide).not.toHaveBeenCalled();
+  });
+  it('shows the recorded dismissal in history and suppresses the same recommendation', async () => {
+    const client = new QueryClient();
+    await open(client);
+    calculate();
+    await screen.findByText(/Insufficient data. Confirm/);
+    await confirm(client);
+    const receipt = {
+      version: 1,
+      revision: 'server-revision',
+      previousKcal: 2500,
+      proposedKcal: 2600,
+      outcome: 'dismissed',
+      decidedAt: new Date().toISOString(),
+      algorithm: 'lean-bulk-v1',
+      reason: 'below_range',
+    } as const;
+    decide.mockResolvedValueOnce(receipt);
+    getGoal.mockResolvedValue(goal);
+    getReview.mockResolvedValue({ ...(await getReview()), dismissed: true });
+    vi.mocked(apiClient.getNutritionDecisions).mockResolvedValue([receipt]);
+    fireEvent.click(screen.getByText('Dismiss'));
+    await screen.findByText(/Dismissed for this evidence/);
+    expect(screen.queryByText('Review change')).toBeNull();
+    fireEvent.click(screen.getByText('Decision history'));
+    expect(await screen.findByText(/Dismissed proposal/)).toBeTruthy();
+    expect(decide).toHaveBeenCalledWith({
+      outcome: 'dismissed',
+      revision: 'server-revision',
+      proposedKcal: 2600,
+      confirmed: true,
+    });
   });
   it('never queues a failed online change', async () => {
     await open();

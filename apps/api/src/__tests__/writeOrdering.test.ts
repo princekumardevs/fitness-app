@@ -390,3 +390,13 @@ it('requires confirmed valid goals and serializes concurrent opt-in and edits', 
   expect((await get()).enabled).toBe(false);
   expect((await Settings.findById(settings._id).lean().orFail()).targets).toEqual(settings.targets);
 });
+
+it('fails closed for decisions on standalone MongoDB', async () => {
+  await request(app).get('/api/v1/nutrition/recommendation').set('Cookie', cookie).expect(503);
+  await post('nutrition/decisions', {
+    outcome: 'accepted',
+    confirmed: true,
+    revision: 'a'.repeat(64),
+    proposedKcal: 2600,
+  }).expect(503);
+});

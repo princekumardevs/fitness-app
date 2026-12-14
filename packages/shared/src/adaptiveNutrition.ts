@@ -264,4 +264,31 @@ export interface NutritionGoal {
   config: LeanBulkConfig | null;
   // After reconfiguration only full calibration weeks following this IST day qualify.
   resetDate?: string;
+  lastAdjustmentAt?: string;
+}
+
+export type NutritionResult = ReturnType<typeof evaluateNutrition>;
+export interface NutritionReview {
+  goalRevision: number;
+  result: NutritionResult;
+  days: NutritionInput['days'];
+  dismissed: boolean;
+  from: string;
+  to: string;
+}
+export interface NutritionChoice {
+  revision: string;
+  proposedKcal: number;
+  outcome: 'accepted' | 'dismissed';
+  confirmed: true;
+}
+export interface NutritionDecision extends Pick<
+  NutritionChoice,
+  'revision' | 'proposedKcal' | 'outcome'
+> {
+  version: 1;
+  algorithm: string;
+  previousKcal: number;
+  decidedAt: string;
+  reason: NutritionResult['reason'];
 }

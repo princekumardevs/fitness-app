@@ -69,6 +69,7 @@ it('keeps every collection, nested schema path and ordered index definition', as
     const additions: Record<string, Record<string, string>> = {
       Settings: { nutrition: 'Mixed' },
       DailyLog: {
+        weightRevision: 'String',
         calorieRevision: 'String',
         caloriesComplete: 'Boolean',
         confirmedCalories: 'Number',

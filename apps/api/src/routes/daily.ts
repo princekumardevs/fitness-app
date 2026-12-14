@@ -1,3 +1,4 @@
+import { withDailyWrite } from '../services/nutritionTransaction.js';
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -39,8 +40,8 @@ dailyRouter.get('/daily', requireAuth, async (req, res) => {
 
     const logs = await DailyLog.find(filter).sort({ date: 1 });
     res.status(200).json(logs);
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+  } catch {
+    res.status(500).json({ error: 'Daily log unavailable' });
   }
 });
 
@@ -64,23 +65,26 @@ dailyRouter.put('/daily/:date', requireAuth, async (req, res) => {
   }
 
   try {
-    const updated = await DailyLog.findOneAndUpdate(
-      { date },
-      {
-        $set: {
-          ...parsed.data,
-          date,
-          ...('calories' in parsed.data ? { calorieRevision: randomUUID() } : {}),
+    const updated = await withDailyWrite(async (session) =>
+      DailyLog.findOneAndUpdate(
+        { date },
+        {
+          $set: {
+            ...parsed.data,
+            ...('weightKg' in parsed.data ? { weightRevision: randomUUID() } : {}),
+            date,
+            ...('calories' in parsed.data ? { calorieRevision: randomUUID() } : {}),
+          },
+          ...('calories' in parsed.data
+            ? { $unset: { caloriesComplete: 1, confirmedCalories: 1, confirmationAt: 1 } }
+            : {}),
         },
-        ...('calories' in parsed.data
-          ? { $unset: { caloriesComplete: 1, confirmedCalories: 1, confirmationAt: 1 } }
-          : {}),
-      },
-      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
+        { session, upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
+      ),
     );
 
     res.status(200).json(updated);
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+  } catch {
+    res.status(500).json({ error: 'Daily log unavailable' });
   }
 });

@@ -3,6 +3,7 @@ import { Schema, model } from 'mongoose';
 export interface IDailyLog {
   date: string; // YYYY-MM-DD, unique
   weightKg?: number;
+  weightRevision?: string;
   steps?: number;
   sleepHours?: number;
   calories?: number | null;
@@ -20,6 +21,7 @@ const DailyLogSchema = new Schema<IDailyLog>(
   {
     date: { type: String, required: true, unique: true },
     weightKg: { type: Number },
+    weightRevision: String,
     steps: { type: Number },
     sleepHours: { type: Number },
     calories: { type: Number },

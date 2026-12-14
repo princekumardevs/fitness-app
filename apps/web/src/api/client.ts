@@ -4,6 +4,9 @@ import type {
   ISetLog,
   IDailyLog,
   NutritionGoal,
+  NutritionChoice,
+  NutritionReview,
+  NutritionDecision,
   WeightTrendPoint,
   ProgressionSuggestion,
   VolumeSummary,
@@ -285,6 +288,16 @@ export const api = {
   },
 
   // Daily logs
+  getNutritionReview: () =>
+    request<NutritionReview>('/nutrition/recommendation', { cache: 'no-store' }),
+  getNutritionDecisions: () =>
+    request<NutritionDecision[]>('/nutrition/decisions', { cache: 'no-store' }),
+  decideNutrition: (choice: NutritionChoice) =>
+    request<NutritionDecision>('/nutrition/decisions', {
+      method: 'POST',
+      body: JSON.stringify(choice),
+      signal: AbortSignal.timeout(30000),
+    }),
   getNutritionGoal: () => request<NutritionGoal>('/settings/nutrition', { cache: 'no-store' }),
   saveNutritionGoal: (
     change: Pick<NutritionGoal, 'version' | 'revision' | 'enabled' | 'config'> & {

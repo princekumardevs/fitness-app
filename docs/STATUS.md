@@ -1,8 +1,16 @@
 # FitTrack status
 
+## Phase 7E — Authoritative nutrition decisions (2026-12-14)
+
+Phase 7D is committed locally at `5959dd8` on `feature/adaptive-lean-bulk`. Review reproduced a stale offline A→B→A confirmation with a fast device clock. The commit adds a calorie revision check and regression coverage.
+
+[Phase 7E](PHASE_7.md#7e--online-review-and-decision-history) remains uncommitted. Daily → Lean bulk uses server recommendations, explicit online confirmation, dismissal and decision history. Settings owns the active target. Acceptance, cooldown and history commit together. Review [database requirements](PHASE_7.md#atomicity-and-deployment) before release. Standalone MongoDB keeps ordinary logging available and rejects decisions.
+
+Node 24.24.0 passed 170 targeted tests (68 API, 52 web, 50 shared), workspace typecheck, lint and build. Tests used disposable MongoDB including a single-node replica set, mocked requests and fake IndexedDB. No browser suites, coverage, production access, push or deployment.
+
 ## Phase 7D — Persistent goals and daily completeness (2026-12-14)
 
-Phase 7C is committed locally at `f2c2251` on `feature/adaptive-lean-bulk`. [Phase 7D](PHASE_7.md#7d--saved-goals-and-daily-completeness) is uncommitted. Goals default off and require online confirmation. Daily confirmations use the existing queue, including offline. Optional Settings and DailyLog fields need no migration, index or Dexie version change. Recommendation acceptance and adjustment history remain deferred.
+Phase 7C is committed locally at `f2c2251` on `feature/adaptive-lean-bulk`. [Phase 7D](PHASE_7.md#7d--saved-goals-and-daily-completeness) was validated before commit. Goals default off and require online confirmation. Daily confirmations use the existing queue, including offline. Optional Settings and DailyLog fields need no migration, index or Dexie version change. Recommendation acceptance and adjustment history remain deferred.
 
 Node 24.24.0 passed 130 targeted tests (31 API, 49 web, 50 shared), workspace typecheck, lint and build. Data tests used disposable MongoDB and fake IndexedDB. No browser suites, coverage, production access, push or deployment.
 

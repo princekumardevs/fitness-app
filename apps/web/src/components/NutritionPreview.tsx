@@ -3,7 +3,9 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { liveQuery } from 'dexie';
 import {
   defaultLeanBulk,
-  evaluateNutrition,
+  type NutritionResult,
+  type NutritionReview,
+  type NutritionChoice,
   getTodayDateIST,
   getWeekRange,
   shiftDateIST,
@@ -15,8 +17,8 @@ import { apiClient } from '../api/client.ts';
 import { db } from '../db/index.ts';
 import { Button, Card } from './ui/index.ts';
 
-type Result = ReturnType<typeof evaluateNutrition>;
-type Settings = LeanBulkConfig & { revision: number };
+type Result = NutritionResult;
+type Settings = LeanBulkConfig & Pick<NutritionGoal, 'revision' | 'lastAdjustmentAt'>;
 
 const reasons: Record<Result['reason'], string> = {
   insufficient_weights: 'Insufficient data. Log at least four valid weights per week.',
@@ -26,8 +28,8 @@ const reasons: Record<Result['reason'], string> = {
   outlier:
     'Review flagged weights. They differ from the reference by more than 3% and remain included.',
   cooldown: 'Cooldown. Wait for 14 full IST days after the adjustment day.',
-  stale: 'The evidence changed. Start a fresh preview.',
-  sync_unresolved: 'Resolve pending or failed daily sync before previewing.',
+  stale: 'The evidence changed. Refresh the recommendation.',
+  sync_unresolved: 'Resolve pending or failed daily sync before reviewing.',
   duplicate_date: 'Duplicate daily records need review.',
   invalid_date: 'A daily record has an invalid date.',
   invalid_bounds: 'Enter positive whole calorie limits with the minimum below the maximum.',
@@ -200,25 +202,15 @@ function Report({ result }: { result: Result }) {
   );
 }
 
-function Evidence({
-  logs,
-  settings,
-  now,
-}: {
-  logs: NutritionInput['days'];
-  settings: Settings;
-  now: Date;
-}) {
-  const result = evaluateNutrition({
-    ...settings,
-    now,
-    days: logs,
-    sync: 'clear',
-    revision: JSON.stringify([settings.revision, getTodayDateIST(now), logs]),
-  });
+function Evidence({ review }: { review: NutritionReview }) {
+  const { days: logs, result } = review;
   return (
     <>
       <Report result={result} />
+      {result.deltaKcal !== 0 && (
+        <DecisionControls key={result.evidence.snapshot.revision} review={review} />
+      )}
+
       {result.evidence.weeks.length > 0 && (
         <div>
           <h4 className="font-semibold">Weekly coverage · IST</h4>
@@ -251,21 +243,26 @@ function Evidence({
   );
 }
 
-function History({ settings, now }: { settings: Settings; now: Date }) {
+function relevantDailyRows(from: string, to: string) {
+  return db.syncQueue
+    .where('entity')
+    .equals('daily')
+    .filter((row) => {
+      const date = String(row.payload.date ?? row.clientId.replace(/^daily-/, ''));
+      return date >= from && date <= to;
+    })
+    .toArray();
+}
+
+function Recommendation({ settings, now }: { settings: Settings; now: Date }) {
   const today = getTodayDateIST(now);
-  const end = getWeekRange(today).weekStart;
-  const from = shiftDateIST(end, -21);
+  const end = settings.lastAdjustmentAt ? today : getWeekRange(today).weekStart;
+  const from = shiftDateIST(end, settings.lastAdjustmentAt ? -14 : -21);
   const to = shiftDateIST(end, -1);
   const [sync, setSync] = useState<NutritionInput['sync']>();
   useEffect(() => {
-    const subscription = liveQuery(() =>
-      db.syncQueue.where('entity').equals('daily').toArray(),
-    ).subscribe({
-      next: (rows) => {
-        const relevant = rows.filter((row) => {
-          const date = String(row.payload.date ?? row.clientId.replace(/^daily-/, ''));
-          return date >= from && date <= to;
-        });
+    const subscription = liveQuery(() => relevantDailyRows(from, to)).subscribe({
+      next: (relevant) => {
         setSync(
           relevant.some((r) => r.status === 'failed')
             ? 'failed'
@@ -280,16 +277,7 @@ function History({ settings, now }: { settings: Settings; now: Date }) {
   }, [from, to]);
   const history = useQuery({
     queryKey: ['insights', 'nutrition-preview', settings.revision, from, to],
-    queryFn: async () => {
-      const logs = await apiClient.getDailyLogs(from, to);
-      return logs.map(({ date, weightKg, calories, caloriesComplete, confirmedCalories }) => ({
-        date,
-        weightKg,
-        calories,
-        caloriesComplete:
-          calories != null && caloriesComplete === true && confirmedCalories === calories,
-      }));
-    },
+    queryFn: () => apiClient.getNutritionReview(),
     enabled: sync === 'clear',
     retry: false,
     refetchOnWindowFocus: true,
@@ -299,10 +287,133 @@ function History({ settings, now }: { settings: Settings; now: Date }) {
   if (!sync) return <p>Checking sync…</p>;
   if (sync !== 'clear') return <p>{reasons.sync_unresolved}</p>;
   if (history.isPaused || history.isError)
-    return <p>Daily history unavailable. Reconnect and try again.</p>;
+    return <p>Recommendation unavailable. Reconnect and reopen Lean bulk.</p>;
   if (!history.data) return <p>Checking daily history…</p>;
   if (history.isFetching) return <p>Checking daily history…</p>;
-  return <Evidence logs={history.data} settings={settings} now={now} />;
+  const review = history.data;
+  if (
+    review.goalRevision !== settings.revision ||
+    review.from !== from ||
+    review.to !== to ||
+    review.result.evidence.snapshot.dateIST !== today
+  )
+    return <p>Goal or date changed. Reopen to refresh.</p>;
+  if (review.dismissed)
+    return <p>Dismissed for this evidence. Current target {settings.acceptedKcal} kcal/day.</p>;
+  return <Evidence review={review} />;
+}
+
+const decisionsKey = ['nutrition-decisions'];
+function DecisionHistory() {
+  const [open, setOpen] = useState(false);
+  const query = useQuery({
+    queryKey: decisionsKey,
+    queryFn: () => apiClient.getNutritionDecisions(),
+    enabled: open,
+    retry: false,
+    staleTime: 0,
+  });
+  return (
+    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary className="cursor-pointer py-2 font-semibold">Decision history</summary>
+      {open &&
+        (query.isError || query.isPaused ? (
+          <p>History unavailable.</p>
+        ) : query.isFetching ? (
+          <p>Checking history…</p>
+        ) : query.data?.length ? (
+          <ol className="max-h-60 overflow-y-auto">
+            {query.data.map((row) => (
+              <li key={row.revision} className="border-t border-border py-2">
+                {getTodayDateIST(new Date(row.decidedAt))} ·{' '}
+                {row.outcome === 'accepted' ? 'Accepted' : 'Dismissed proposal'} ·{' '}
+                {row.previousKcal} → {row.proposedKcal} kcal
+                <p className="text-muted">{reasons[row.reason]}</p>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p>No decisions yet.</p>
+        ))}
+    </details>
+  );
+}
+
+function DecisionControls({ review }: { review: NutritionReview }) {
+  const client = useQueryClient();
+  const [confirm, setConfirm] = useState(false);
+  const { result, from, to } = review;
+  const request = useMutation({
+    retry: false,
+    networkMode: 'always',
+    mutationFn: async (choice: NutritionChoice) => {
+      if ((await relevantDailyRows(from, to)).length) throw new Error('sync');
+      if (!navigator.onLine || getTodayDateIST() !== result.evidence.snapshot.dateIST)
+        throw new Error('refresh');
+      return apiClient.decideNutrition(choice);
+    },
+    onSuccess: async () => {
+      await Promise.all(
+        [goalKey, decisionsKey, ['insights', 'nutrition-preview']].map((queryKey) =>
+          client.invalidateQueries({ queryKey }),
+        ),
+      );
+    },
+    onError: () => {
+      void client.invalidateQueries({ queryKey: decisionsKey });
+    },
+  });
+  const send = (outcome: NutritionChoice['outcome']) =>
+    request.mutate({
+      outcome,
+      revision: result.evidence.snapshot.revision,
+      proposedKcal: result.proposedKcal!,
+      confirmed: true,
+    });
+  if (request.isPending || request.isSuccess) return <p role="status">Updating decision…</p>;
+  if (request.isError && 'status' in request.error && request.error.status === 409)
+    return (
+      <div role="alert">
+        This recommendation is out of date.
+        <Button size="sm" onClick={() => void client.invalidateQueries({ queryKey: goalKey })}>
+          Refresh recommendation
+        </Button>
+      </div>
+    );
+  if (request.isError)
+    return (
+      <div role="alert">
+        Decision unconfirmed. Check history or reopen for a fresh review.
+        <Button size="sm" onClick={() => request.variables && request.mutate(request.variables)}>
+          Retry same decision
+        </Button>
+      </div>
+    );
+  return confirm ? (
+    <div className="space-y-2">
+      <p>
+        Change {result.evidence.acceptedKcal} to {result.proposedKcal} kcal/day and start a 14-day
+        cooldown?
+      </p>
+      <div className="flex gap-2">
+        <Button size="sm" onClick={() => send('accepted')}>
+          Confirm target change
+        </Button>
+        <Button size="sm" onClick={() => setConfirm(false)}>
+          Cancel
+        </Button>
+      </div>
+    </div>
+  ) : (
+    <div className="flex gap-2">
+      <Button size="sm" onClick={() => setConfirm(true)}>
+        Review change
+      </Button>
+      <Button size="sm" onClick={() => send('dismissed')}>
+        Dismiss
+      </Button>
+    </div>
+  );
 }
 
 const goalKey = ['settings', 'nutrition'];
@@ -344,7 +455,7 @@ function PreviewSession() {
   }, [today]);
   const goal = query.data;
   if (query.isError || query.isPaused)
-    return <p>Settings unavailable. Reconnect and reopen the preview.</p>;
+    return <p>Settings unavailable. Reconnect and reopen Lean bulk.</p>;
   if (!goal || (query.isFetching && goal.enabled && !editing)) return <p>Checking settings…</p>;
   const change = (config: LeanBulkConfig, enabled: boolean) =>
     save.mutate({ version: 1, revision: goal.revision, enabled, config, confirmTarget: true });
@@ -352,6 +463,7 @@ function PreviewSession() {
     goal.resetDate && shiftDateIST(getWeekRange(today).weekStart, -21) <= goal.resetDate;
   return (
     <>
+      <DecisionHistory />
       <p role="status">
         {save.isPending
           ? 'Saving online…'
@@ -400,9 +512,13 @@ function PreviewSession() {
                 {goal.config.acceptedKcal} kcal/day.
               </p>
             ) : (
-              <History
+              <Recommendation
                 key={today + goal.revision}
-                settings={{ ...goal.config, revision: goal.revision }}
+                settings={{
+                  ...goal.config,
+                  revision: goal.revision,
+                  lastAdjustmentAt: goal.lastAdjustmentAt,
+                }}
                 now={now}
               />
             ))}
@@ -422,7 +538,7 @@ export function NutritionPreview() {
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
-        Lean bulk preview <span aria-hidden="true">{open ? '−' : '+'}</span>
+        Lean bulk <span aria-hidden="true">{open ? '−' : '+'}</span>
       </button>
       {open && <PreviewSession />}
     </Card>

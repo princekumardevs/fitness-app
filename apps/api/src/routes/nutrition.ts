@@ -1,3 +1,11 @@
+import { supportsDecisions } from '../services/nutritionTransaction.js';
+import {
+  decideNutrition,
+  listDecisions,
+  reviewNutrition,
+  StaleReview,
+} from '../services/nutritionDecisions.js';
+import type { Response } from 'express';
 import { isDeepStrictEqual } from 'node:util';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -98,4 +106,44 @@ nutritionRouter.put(path, requireAuth, async (req, res) => {
     }
     res.status(500).json({ error: 'Could not save nutrition settings' });
   }
+});
+
+const choice = z.strictObject({
+  revision: z.string().regex(/^[a-f0-9]{64}$/),
+  proposedKcal: kcal,
+  outcome: z.enum(['accepted', 'dismissed']),
+  confirmed: z.literal(true),
+});
+
+async function respond(res: Response, run: () => Promise<unknown>) {
+  res.set('Cache-Control', 'no-store');
+  try {
+    if (!(await supportsDecisions())) {
+      res.status(503).json({ error: 'Nutrition decisions require MongoDB transactions' });
+      return;
+    }
+    res.json(await run());
+  } catch (error) {
+    if (error instanceof StaleReview) {
+      res.status(409).json({ error: 'Recommendation changed. Review again.' });
+      return;
+    }
+    res
+      .status(503)
+      .json({ error: 'Nutrition decision unavailable. Check history before retrying.' });
+  }
+}
+nutritionRouter.get('/nutrition/recommendation', requireAuth, async (_req, res) =>
+  respond(res, reviewNutrition),
+);
+nutritionRouter.get('/nutrition/decisions', requireAuth, async (_req, res) =>
+  respond(res, listDecisions),
+);
+nutritionRouter.post('/nutrition/decisions', requireAuth, async (req, res) => {
+  const input = choice.safeParse(req.body, apiValidation);
+  if (!input.success) {
+    res.status(400).json({ error: 'Confirm a valid nutrition decision' });
+    return;
+  }
+  await respond(res, () => decideNutrition(input.data));
 });
