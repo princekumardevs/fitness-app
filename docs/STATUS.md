@@ -1,5 +1,21 @@
 # FitTrack status
 
+## Historical session compatibility (2026-12-14, local only)
+
+The owner reports Render running fallback `7a6f3e6`. This supersedes the R5 suspension report. Both that build and candidate `1e7d3854` returned empty strength history for every selector option. The stricter completion query missed 14 finished workouts marked in progress and six with no stored status. All seven explicitly completed sessions were deleted. A hardcoded generic pull-up added a 32nd option.
+
+The working tree recognizes valid historical finishes without rewriting records. Live volume still includes ongoing work. Finish sends both fields together and resuming a skipped workout clears the finish timestamp. Queue behavior is unchanged. Only the two supported pull-up variants are offered by default.
+
+After a synthetic rehearsal, a temporary adaptation of R3C checked the working API on Node 24.24.0 and MongoDB 8.0.40. Both controlled startups and authenticated read passes preserved all 622 documents, 10 collections, 29 indexes and relationships. The archive checksum matched before and after verification. Temporary database cleanup passed. Both passes recovered 31 options, 26 exercises with history, 19 positive estimated 1RMs and 110 chart points, matching legacy strength totals. No purge or external AI ran.
+
+The historical regression test reproduced one eligible session instead of three before the fix. Afterward 58 targeted checks and 758 full tests passed (302 API, 237 web, 219 shared). Lint, workspace and E2E typechecks and production build passed. All 44 standard and 4 production PWA checks passed once across Pixel 7 Chromium and iPhone 13 WebKit, including the Finish response check in the standard suite. Physical devices and deployed artifacts remain unverified.
+
+[Requalify both builds](RELEASE.md#historical-analytics-release-gate-2026-12-14) before any separately authorized release. No migration is required.
+
+## R5 — Cutover backup verified (2026-12-14)
+
+The owner reported Render suspended, queues drained and legacy clients closed. The cutover archive matched the supplied SHA-256 before and after verification. Separate loopback restores for R4 candidate `1e7d385` and fallback `7a6f3e6` preserved 622 documents across 10 collections (127 daily logs) and 29 indexes through two controlled API startups each. BSON, relationships, health and candidate readiness passed. Temporary databases were removed. The original R3C scripts remain pinned to the earlier backup. Keep the service suspended pending separate release authorization.
+
 ## R4 — Final release preparation (2026-12-14)
 
 R3C was already committed and pushed at b2002ac. [R4 release instructions](RELEASE.md) supersede earlier holds and configuration notes. Use the full candidate SHA and hosted run from the R4 handoff. Fallback is 7a6f3e63edba67039e582ea4e123706e9523b7c5. Production remains on the unsafe startup lineage. No deployment authorized.

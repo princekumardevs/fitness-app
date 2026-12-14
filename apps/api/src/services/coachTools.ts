@@ -1,4 +1,10 @@
-﻿import { loadDeloadSessions, workingSetFilter } from './workoutHistory.js';
+﻿import {
+  analyticsStatus,
+  completedFilter,
+  liveSessionFilter,
+  loadDeloadSessions,
+  workingSetFilter,
+} from './workoutHistory.js';
 import { loadAdherence } from './adherence.js';
 import { Settings } from '../models/Settings.js';
 import type { ToolDefinition } from './llm/types.js';
@@ -177,8 +183,7 @@ export async function get_exercise_history(args: { exerciseSlug: string }) {
     sessionIds.length > 0
       ? await Session.find({
           _id: { $in: sessionIds },
-          status: 'completed',
-          deletedAt: { $exists: false },
+          ...completedFilter,
         }).sort({ date: 1, startedAt: 1 })
       : [];
   const exerciseSessions: ExerciseSessionInput[] = sessions.map((s) => ({
@@ -219,8 +224,7 @@ export async function get_volume(args: { week?: string } = {}) {
 
   const sessions = await Session.find({
     date: { $gte: weekStart, $lte: weekEnd },
-    deletedAt: { $exists: false },
-    status: { $in: ['completed', 'in_progress'] },
+    ...liveSessionFilter,
   });
 
   const sessionIds = sessions.map((s) => s._id);
@@ -273,8 +277,7 @@ export async function get_effort_balance(args: { week?: string } = {}) {
 
   const sessions = await Session.find({
     date: { $gte: windowStart, $lte: windowEnd },
-    status: { $in: ['completed', 'in_progress'] },
-    deletedAt: { $exists: false },
+    ...liveSessionFilter,
   });
 
   const sessionIds = sessions.map((s) => s._id);
@@ -326,10 +329,7 @@ export async function get_readiness() {
       ? Math.round((sleeps.reduce((a, b) => a + b, 0) / sleeps.length) * 10) / 10
       : null;
 
-  const lastSession = await Session.findOne({
-    status: 'completed',
-    deletedAt: { $exists: false },
-  }).sort({
+  const lastSession = await Session.findOne(completedFilter).sort({
     date: -1,
     startedAt: -1,
   });
@@ -362,7 +362,8 @@ export async function get_recent_sessions(args: { limit?: number } = {}) {
 
   const sessions = await Session.find({ deletedAt: { $exists: false } })
     .sort({ date: -1, startedAt: -1 })
-    .limit(limit);
+    .limit(limit)
+    .lean();
 
   if (sessions.length === 0) {
     return { sessions: [], message: 'No workout sessions logged yet.' };
@@ -425,7 +426,7 @@ export async function get_recent_sessions(args: { limit?: number } = {}) {
     return {
       date: s.date,
       planDayKey: s.planDayKey,
-      status: s.status,
+      status: analyticsStatus(s),
       fatigue: s.fatigue,
       exercises: exercisesSummary,
       userNotes: sanitizeUserNote(s.notes),
@@ -453,7 +454,7 @@ export async function get_skips(args: { weeks?: number } = {}) {
   const skippedSets = await SetLog.find({
     sessionId: {
       $in: sessions
-        .filter((s) => s.status === 'completed' || s.status === 'in_progress')
+        .filter((s) => analyticsStatus(s) === 'completed' || s.status === 'in_progress')
         .map((s) => s._id),
     },
     status: 'skipped',

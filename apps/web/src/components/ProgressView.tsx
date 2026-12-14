@@ -42,7 +42,8 @@ interface ProgressViewProps {
 
 const DEFAULT_EXERCISES: Array<{ slug: string; label: string }> = [
   { slug: 'incline-db-press', label: 'Incline DB Press' },
-  { slug: 'pull-up', label: 'Pull-up' },
+  { slug: 'pull-up-bw', label: 'Pull-Up (BW)' },
+  { slug: 'weighted-pull-up', label: 'Weighted Pull-Up' },
   { slug: 'bulgarian-split-squat', label: 'Bulgarian Split Squat' },
   { slug: 'lateral-raise', label: 'Lateral Raise' },
   { slug: 'seated-db-shoulder-press', label: 'Seated DB Press' },

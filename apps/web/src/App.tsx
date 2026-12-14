@@ -397,7 +397,6 @@ function MainApp() {
     const map = new Map<string, string>();
     map.set('incline-db-press', 'Incline DB Press');
     map.set('weighted-pull-up', 'Weighted Pull-Up');
-    map.set('pull-up', 'Pull-up');
     map.set('pull-up-bw', 'Pull-Up (BW)');
     map.set('bulgarian-split-squat', 'Bulgarian Split Squat');
     map.set('lateral-raise', 'Lateral Raise');
@@ -618,7 +617,7 @@ function MainApp() {
         message: 'Workout rest marked as skipped',
         onUndo: async () => {
           if (skippedId) {
-            await api.updateSession(skippedId, { status: 'in_progress' });
+            await api.updateSession(skippedId, { status: 'in_progress', finishedAt: null });
             setActiveSessionId(skippedId);
             setView('session');
             qc.invalidateQueries({ queryKey: ['sessions'] });
@@ -833,6 +832,7 @@ function MainApp() {
     mutationFn: ({ fatigue, notes }: { fatigue?: number; notes?: string }) => {
       if (!activeSessionId) throw new Error('No active session');
       return api.updateSession(activeSessionId, {
+        status: 'completed',
         finishedAt: new Date().toISOString(),
         fatigue,
         notes,
