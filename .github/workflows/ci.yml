@@ -18,7 +18,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version-file: '.node-version'
           cache: 'npm'
 
       - name: Install dependencies
@@ -38,3 +38,26 @@ jobs:
 
       - name: Build packages & applications
         run: npm run build
+
+  e2e:
+    name: Isolated Chromium and WebKit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.node-version'
+          cache: 'npm'
+      - run: npm ci
+        env:
+          MONGOMS_VERSION: '7.0.24'
+      - run: npm run build:shared
+      - run: npx tsc -p e2e
+      - run: npx playwright install --with-deps chromium webkit
+      - run: npm run test:e2e
+      - run: npm run test:e2e:pwa

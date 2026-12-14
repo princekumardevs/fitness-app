@@ -1,0 +1,129 @@
+import type { ISetLog } from '@fitness-app/shared';
+import { apiClient, type SessionDetailResponse } from '../api/client.js';
+import { db, type SyncQueueItem } from './index.js';
+
+// A GET can start before an edit and finish after its acknowledgement.
+// Keep applied patches only for the lifetime of reads that could miss them.
+const activeReads = new Set<SyncQueueItem[]>();
+
+export function recordAppliedEdit(item: SyncQueueItem) {
+  for (const edits of activeReads) edits.push(item);
+}
+
+async function readWithEdits<T, R>(
+  read: () => Promise<T>,
+  reconcile: (data: T, edits: SyncQueueItem[]) => Promise<R>,
+) {
+  const applied: SyncQueueItem[] = [];
+  activeReads.add(applied);
+  try {
+    const data = await read();
+    return await db.transaction(
+      'rw',
+      db.syncQueue,
+      db.cachedSessions,
+      db.cachedDailyLogs,
+      async () => {
+        const pending = await db.syncQueue.filter((item) => item.status !== 'failed').toArray();
+        return reconcile(data, [...applied, ...pending]);
+      },
+    );
+  } finally {
+    activeReads.delete(applied);
+  }
+}
+
+export function fetchDailyLog(date: string) {
+  return readWithEdits(
+    () => apiClient.getDailyLogs(date, date),
+    async (logs, edits) => {
+      let log = logs[0];
+      for (const edit of edits) {
+        if (
+          edit.entity !== 'daily' ||
+          (edit.payload.date ?? edit.clientId.replace(/^daily-/, '')) !== date
+        )
+          continue;
+        log = edit.action === 'delete' ? undefined : { ...log, ...edit.payload, date };
+      }
+      if (!log) return [];
+      await db.cachedDailyLogs.put({ ...log, updatedAt: new Date().toISOString() });
+      return [log];
+    },
+  );
+}
+
+export function applySetEdit(
+  session: Pick<SessionDetailResponse, 'sets' | '_id' | 'clientId'>,
+  edit: Omit<SyncQueueItem, 'createdAt'>,
+) {
+  const index = session.sets.findIndex(
+    (set) => set.clientId === edit.clientId || set._id === edit.clientId,
+  );
+  const set = session.sets[index];
+  if (edit.action === 'delete') {
+    if (set) session.sets.splice(index, 1);
+  } else if (set) {
+    session.sets[index] = {
+      ...set,
+      ...edit.payload,
+      sessionId: set.sessionId,
+      updatedAt: edit.updatedAt,
+    };
+  } else if (
+    session._id &&
+    edit.payload.exercise &&
+    (edit.payload.sessionId === session._id ||
+      (session.clientId && edit.payload.sessionId === session.clientId))
+  ) {
+    session.sets.push({
+      loadUnit: 'perHand',
+      isWarmup: false,
+      ...edit.payload,
+      sessionId: session._id,
+      clientId: edit.clientId,
+      updatedAt: edit.updatedAt,
+    } as ISetLog);
+  }
+}
+
+export function fetchSession(id: string) {
+  return readWithEdits(
+    async () => {
+      if (navigator.onLine) {
+        try {
+          return await apiClient.getSession(id);
+        } catch (error) {
+          // Never substitute stale data for an explicit server rejection.
+          if (!(error instanceof TypeError)) throw error;
+        }
+      }
+      const cached = await db.cachedSessions.get(id);
+      if (!cached?.sets) throw new Error('No cached session');
+      return cached as SessionDetailResponse;
+    },
+    async (data, edits) => {
+      const session = { ...data, sets: [...data.sets] };
+      let deleted = Boolean(data.deletedAt);
+      for (const edit of edits) {
+        if (
+          edit.entity === 'session' &&
+          (edit.clientId === id || edit.clientId === data.clientId)
+        ) {
+          deleted = edit.action === 'delete';
+          if (!deleted) Object.assign(session, edit.payload, { updatedAt: edit.updatedAt });
+        } else if (edit.entity === 'set') {
+          applySetEdit(session, edit);
+        }
+      }
+      if (deleted) return null;
+      await db.cachedSessions.put({
+        ...session,
+        id,
+        clientId: id,
+        updatedAt: new Date().toISOString(),
+      });
+      return session;
+    },
+  );
+}

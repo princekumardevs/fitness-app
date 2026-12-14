@@ -32,13 +32,8 @@ export interface ProgressionSuggestion {
   reason: string;
 }
 
-function getNextDumbbellLoad(currentLoad: number, fallbackIncrement: number): number {
-  for (const rung of DUMBBELL_LOAD_LADDER) {
-    if (rung > currentLoad + 0.001) {
-      return rung;
-    }
-  }
-  return Math.round((currentLoad + fallbackIncrement) * 100) / 100;
+export function usesTotalLoad(slug: string): boolean {
+  return TOTAL_LOAD_SLUGS.has(slug);
 }
 
 export function suggestNext(input: ProgressionInput): ProgressionSuggestion {
@@ -90,8 +85,16 @@ export function suggestNext(input: ProgressionInput): ProgressionSuggestion {
     const effortNote = hadRir3Plus ? 'RIR 3+ (too light)' : 'RIR ≤ 2';
 
     if (exercise.type === 'load') {
-      const currentLoad = workingSets[0]?.load ?? 0;
-      const isTotalLoad = TOTAL_LOAD_SLUGS.has(exercise.slug);
+      const currentLoad = workingSets[0]?.load;
+      if (currentLoad == null || workingSets.some((set) => !Number.isFinite(set.load))) {
+        return {
+          action: 'beat_reps',
+          suggestedRepsMin: targetRepMin,
+          suggestedRepsMax: targetRepMax,
+          reason: 'Working load missing. Record the load before increasing weight.',
+        };
+      }
+      const isTotalLoad = usesTotalLoad(exercise.slug);
 
       // Dumbbell cap at 15kg (not applied to weighted pull-up / backpack total-load lifts)
       if (!isTotalLoad && currentLoad >= 15) {
@@ -104,10 +107,19 @@ export function suggestNext(input: ProgressionInput): ProgressionSuggestion {
         };
       }
 
-      const increment = exercise.increment || 2.5;
+      const increment = exercise.increment;
+      if (increment === 0) {
+        return {
+          action: 'beat_reps',
+          suggestedLoad: currentLoad,
+          suggestedRepsMin: targetRepMin,
+          suggestedRepsMax: targetRepMax,
+          reason: 'No load increment configured. Keep the current load and aim to beat total reps.',
+        };
+      }
       const nextLoad = isTotalLoad
         ? Math.round((currentLoad + increment) * 100) / 100
-        : getNextDumbbellLoad(currentLoad, increment);
+        : (DUMBBELL_LOAD_LADDER.find((rung) => rung > currentLoad) ?? 15);
 
       return {
         suggestedLoad: nextLoad,

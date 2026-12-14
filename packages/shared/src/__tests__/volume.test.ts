@@ -1,3 +1,4 @@
+import { calculateFourWeekVolume } from '../effortBalance.js';
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import {
@@ -194,5 +195,28 @@ describe('Weekly Volume – calculateWeeklyVolume', () => {
     expect(chest.targetMin).toBe(4);
     expect(chest.targetMax).toBe(8);
     expect(chest.status).toBe('optimal');
+  });
+});
+
+it('counts untargeted primary muscles without inventing a target', () => {
+  const sets = [{ date: '2026-11-08', exercise: 'shrug', reps: 10, rir: 2 }];
+  const map = { shrug: 'traps' };
+  const week = calculateWeeklyVolume(sets, map, undefined, '2026-11-02');
+  const month = calculateFourWeekVolume(sets, map, '2026-11-02');
+  expect(week.totalHardSets).toBe(1);
+  expect(week.muscles).toContainEqual({
+    muscle: 'traps',
+    hardSets: 1,
+    status: 'unrated',
+    targetMin: null,
+    targetMax: null,
+  });
+  expect(month.muscles).toContainEqual({
+    muscle: 'traps',
+    fourWeekTotal: 1,
+    weeklyAverage: 0.3,
+    status: 'unrated',
+    targetWeeklyMin: null,
+    targetWeeklyMax: null,
   });
 });

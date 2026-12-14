@@ -1,0 +1,80 @@
+# FitTrack testing
+
+Run from the repository root with Node 24 LTS. CI uses [`.node-version`](../.node-version). Verify Render against the same pin before release. Use the [validated environment](STATUS.md) as a reference.
+
+## Isolation first
+
+Use a clean process without production environment values, credentials or live provider keys. Never print them. Use only synthetic fixtures and loopback MongoDB Memory Server URIs from `getUri()`. Verify secondary connections too. Import the Express app for Supertest, never the production entry point. Seed and migration helpers belong exclusively in disposable tests.
+
+Use fake IndexedDB and mocked fetch/AI. Keep real browser profiles and queues untouched. Use only the isolated Playwright harness below with approval.
+
+For the previously tested Windows setup, set these process-local values in a disposable PowerShell session with the cached binary available. The following copies the cached binary outside `node_modules` before a clean install. Run it before `npm ci` and keep the same shell for tests.
+
+```powershell
+$env:MONGODB_URI = 'mongodb://127.0.0.1:1/disabled'
+$env:MONGOMS_VERSION = '7.0.24'
+$binary = (Resolve-Path 'node_modules/.cache/mongodb-memory-server/mongod-x64-win32-7.0.24.exe' -ErrorAction Stop).Path
+$env:MONGOMS_SYSTEM_BINARY = Join-Path $env:TEMP ('mongod-' + [guid]::NewGuid() + '.exe')
+Copy-Item -LiteralPath $binary -Destination $env:MONGOMS_SYSTEM_BINARY
+$env:MONGOMS_DISABLE_POSTINSTALL = 'true'
+$env:MONGOMS_RUNTIME_DOWNLOAD = 'false'
+```
+
+## Isolated Playwright (Phase 2B)
+
+Use Node 24 and the locked workspace dependencies. Run from the repository root. No development servers, application credentials, manual login or seed commands are needed.
+
+```sh
+npm run build:shared
+npx playwright install chromium webkit
+npx tsc -p e2e
+npm run test:e2e
+npm run test:e2e:pwa
+# Example targeted run
+npm run test:e2e -- workout-sync --project="iPhone 13"
+```
+
+The first run needs the matching browser binaries and Memory Server's mongod 7.0.24 in `node_modules/.cache/mongodb-memory-server` or network access to download them. Linux CI installs browser system dependencies in a separate job.
+
+- Import `test` from `e2e/fixtures.ts`. The default suite blocks service workers and excludes `*.pwa.spec.ts`. Each worker owns a loopback Vite frontend and Express API on OS-assigned ports. Vite skips the development config and env files. The API imports the app directly. Never use absolute service URLs. Use relative paths with `page.request` because browser routing does not intercept APIRequestContext traffic.
+- Workers inherit an allowlist of environment variables. Each creates fresh signing material, a random passcode and a disposable local database. Each test clears the synthetic collections, initializes the default plan and authenticates through the login endpoint in a fresh browser context. Worker teardown closes servers, disconnects Mongoose and stops mongod.
+- Pixel 7 runs Chromium and iPhone 13 runs WebKit. Browser requests outside the frontend origin and WebSockets are blocked. The test API stubs coach chat and log parsing.
+- Screenshots are attached under ignored `test-results/`. Treat any debug traces as sensitive because they may include temporary cookies.
+
+### Offline and reconnect checks
+
+- `workout-sync.spec.ts` starts a live workout online and logs and edits sets offline. It checks committed IndexedDB rows, sync requests and disposable API reads. A held response tests edits during upload. A rejected operation survives reload until manual retry.
+- Offline past-workout creation exercises parent and child writes. The API commits the parent before a simulated 503. Automatic retry must preserve identity and precede the prefilled sets. Separate checks cover independent set deletion, session deletion and recycle bin restore.
+- The two-tab test holds the shared Web Lock until both tabs contend for it, then verifies a single upload. It skips when Web Locks are unavailable. Both tested engines supported this check.
+- `playwright.pwa.config.ts` runs only `*.pwa.spec.ts`. It builds the production Vite config with env files disabled into `test-results/pwa/site`. The loopback origin serves those assets and the same isolated API. A same-origin content security policy also restricts worker traffic that can bypass Playwright routes. Run the suites sequentially because Playwright clears its output directory.
+- Both engines check service worker control, Cache Storage, offline reload, startup in a new page, a previously unopened lazy view and workout recovery after reconnect with and without queued edits. Chromium also checks `fromServiceWorker()` on the navigation. WebKit relies on the observable cache and offline behavior. These are fresh emulated contexts. Physical devices, installed home-screen launches, storage eviction and background sync remain unverified.
+
+## Choose checks by risk
+
+- Documentation only — check links, Prettier on changed files and `git diff --check`. Skip the full suite.
+- Local code — build shared first if needed. Filter Vitest by affected files. Use controlled promises for races and restore test clocks. Repeat only for concurrency or suspected flakes.
+- Database changes — verify fixture reads, IDs, raw BSON, index order, timestamps and rollback. Never regenerate the Mongoose 8 fixture or API snapshots just to pass.
+- Dependencies — with approval, run `npm ci --legacy-peer-deps=false --strict-peer-deps` and `npm ls --all --legacy-peer-deps=false`. The repository defaults to legacy resolution. Check `npm audit --json` and `npm audit --omit=dev --json`. Distinguish advisory findings from registry failures.
+
+Vitest 4 can discover compiled tests. Keep `dist` excluded in every workspace and check the source test counts against [status](STATUS.md). Shared and web coverage explicitly includes unimported TypeScript source. Vitest 4 uses AST-based V8 remapping, so percentages differ from Vitest 2. Shared retains 80% thresholds for all four metrics. Web has no threshold and API has no coverage script.
+
+### Targeted examples
+
+```sh
+npm run build:shared
+npm run test -w apps/api -- mongooseMigration startupPlan recordIdentity writeOrdering sync.test
+npm run test -w apps/web -- syncManager syncCache syncRaces syncRecovery writeOrdering
+```
+
+### Release, dependency or cross-workspace checkpoints
+
+```sh
+npm run lint
+npm run typecheck
+npm test
+npm run test:coverage -w packages/shared -w apps/web
+npm run build
+git diff --check
+```
+
+Check changed files with local Prettier. Report counts, failures and material warnings concisely. Existing React act warnings, chart sizing, refused localhost requests and mocked AI errors warrant comparison with the baseline.

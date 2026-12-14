@@ -503,3 +503,7 @@ describe('Exercise Detail Pure Functions', () => {
     });
   });
 });
+
+it('does not estimate weighted pull-up 1RM beyond ten reps', () => {
+  expect(calculateWeightedPullUp1RM(70, 5, 11)).toBeNull();
+});

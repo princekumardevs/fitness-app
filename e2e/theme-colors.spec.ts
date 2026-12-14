@@ -14,12 +14,7 @@
  *                   any grey (R≈G≈B with ≤8 tolerance), danger red
  */
 
-import { test, expect, type Page } from '@playwright/test';
-import jwt from 'jsonwebtoken';
-
-const JWT_SECRET = 'dc6a35e9194d5e8b9f8bc65da9bf49e755711d816d58cceba91973f534a35bb0';
-const AUTH_TOKEN = jwt.sign({ sub: 'single-user' }, JWT_SECRET, { expiresIn: '30d' });
-
+import { test, expect, type Page, openToday, startWorkout } from './fixtures.js';
 /**
  * Scans all visible elements on the page and returns any forbidden blue
  * computed color properties found.
@@ -46,7 +41,12 @@ async function findForbiddenBlues(page: Page): Promise<string[]> {
       if (!str || str === 'transparent' || str === 'rgba(0, 0, 0, 0)') return null;
       const m = str.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)/);
       if (!m) return null;
-      return { r: +m[1], g: +m[2], b: +m[3], a: m[4] !== undefined ? +m[4] : 1 };
+      return {
+        r: Number(m[1]),
+        g: Number(m[2]),
+        b: Number(m[3]),
+        a: m[4] !== undefined ? Number(m[4]) : 1,
+      };
     }
 
     function isBlueForbidden(c: { r: number; g: number; b: number; a: number }) {
@@ -91,32 +91,6 @@ async function findForbiddenBlues(page: Page): Promise<string[]> {
   });
 }
 
-// ─── Test setup ──────────────────────────────────────────────────────────────
-
-test.beforeEach(async ({ context }) => {
-  await context.addCookies([
-    {
-      name: 'token',
-      value: AUTH_TOKEN,
-      domain: 'localhost',
-      path: '/',
-      httpOnly: true,
-      sameSite: 'Lax',
-    },
-  ]);
-});
-
-async function waitForApp(page: Page) {
-  await page.goto('/');
-  await page.waitForLoadState('domcontentloaded');
-  // Wait for tab bar or main nav as app-ready signal
-  await page
-    .locator('nav[aria-label="Main navigation"]')
-    .or(page.locator('[role="tablist"]'))
-    .first()
-    .waitFor({ state: 'visible', timeout: 15000 });
-}
-
 function setTheme(page: Page, theme: 'light' | 'dark') {
   return page.evaluate((t) => {
     document.documentElement.setAttribute('data-theme', t);
@@ -130,16 +104,12 @@ function setTheme(page: Page, theme: 'light' | 'dark') {
 for (const mode of ['light', 'dark'] as const) {
   test.describe(`Monochrome theme — ${mode} mode`, () => {
     test(`Today screen: no forbidden blue colours (${mode})`, async ({ page }, testInfo) => {
-      await waitForApp(page);
+      await openToday(page);
       await setTheme(page, mode);
       await page.waitForTimeout(300); // allow CSS transitions to settle
 
       // Screenshot for visual reference
-      await page.screenshot({
-        path: `test-results/theme-${mode}-today.png`,
-        fullPage: false,
-      });
-      testInfo.attach(`today-${mode}`, {
+      await testInfo.attach(`today-${mode}`, {
         body: await page.screenshot(),
         contentType: 'image/png',
       });
@@ -152,35 +122,13 @@ for (const mode of ['light', 'dark'] as const) {
     });
 
     test(`Session logger: no forbidden blue colours (${mode})`, async ({ page }, testInfo) => {
-      await waitForApp(page);
+      await openToday(page);
       await setTheme(page, mode);
 
-      // Navigate to session logger — click Start/Resume or Training tab
-      const startBtn = page
-        .locator('button:has-text("Start Workout")')
-        .or(page.locator('button:has-text("Resume Workout")'))
-        .or(page.locator('button:has-text("Train Anyway")'))
-        .first();
-
-      const hasStart = await startBtn.isVisible({ timeout: 3000 }).catch(() => false);
-      if (hasStart) {
-        await startBtn.click();
-        // Wait for session logger to appear (Quick Log button is a good signal)
-        await page
-          .locator('text=Quick Log with AI')
-          .or(page.locator('[data-testid^="exercise-card-"]'))
-          .first()
-          .waitFor({ state: 'visible', timeout: 15000 })
-          .catch(() => null);
-      }
-
+      await startWorkout(page);
       await page.waitForTimeout(300);
 
-      await page.screenshot({
-        path: `test-results/theme-${mode}-session.png`,
-        fullPage: false,
-      });
-      testInfo.attach(`session-${mode}`, {
+      await testInfo.attach(`session-${mode}`, {
         body: await page.screenshot(),
         contentType: 'image/png',
       });
@@ -193,7 +141,7 @@ for (const mode of ['light', 'dark'] as const) {
     });
 
     test(`More tab: no forbidden blue colours (${mode})`, async ({ page }, testInfo) => {
-      await waitForApp(page);
+      await openToday(page);
       await setTheme(page, mode);
 
       // Navigate to "More" tab (volume view)
@@ -201,17 +149,10 @@ for (const mode of ['light', 'dark'] as const) {
         .locator('nav[aria-label="Main navigation"] button')
         .filter({ hasText: /more/i })
         .first();
-      const hasMore = await moreTab.isVisible({ timeout: 3000 }).catch(() => false);
-      if (hasMore) {
-        await moreTab.click();
-        await page.waitForTimeout(500);
-      }
+      await moreTab.click();
+      await page.waitForTimeout(500);
 
-      await page.screenshot({
-        path: `test-results/theme-${mode}-more.png`,
-        fullPage: false,
-      });
-      testInfo.attach(`more-${mode}`, {
+      await testInfo.attach(`more-${mode}`, {
         body: await page.screenshot(),
         contentType: 'image/png',
       });

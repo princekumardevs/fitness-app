@@ -23,6 +23,28 @@ describe('TodayView', () => {
     },
   ];
 
+  it('keeps selection available without offering a false start while loading, missing or failed', () => {
+    const props = {
+      dateStr: '2026-11-02',
+      planDays: mockPlanDays,
+      selectedKey: 'D1' as const,
+      onSelectKey: vi.fn(),
+      onStartSession: vi.fn(),
+      onRetry: vi.fn(),
+    };
+    const { rerender } = render(<TodayView {...props} loading />);
+    expect(screen.getByText(/Checking today/)).toBeTruthy();
+    expect(screen.queryByText('Start Workout')).toBeNull();
+    rerender(<TodayView {...props} unavailable />);
+    fireEvent.click(screen.getByText('Retry'));
+    expect(props.onRetry).toHaveBeenCalledOnce();
+    rerender(<TodayView {...props} planDays={[]} />);
+    expect(screen.getByText(/No plan available/)).toBeTruthy();
+    expect(screen.queryByText('Start Workout')).toBeNull();
+    fireEvent.click(screen.getByText('D7'));
+    expect(props.onSelectKey).toHaveBeenCalledWith('D7');
+  });
+
   it('renders today workout information and exercises', () => {
     render(
       <TodayView

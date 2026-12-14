@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { MongoMemoryServer } from 'mongodb-memory-server';
@@ -153,5 +154,72 @@ describe('Today API (GET /api/v1/today)', () => {
     expect(res.body.activeSession.sets).toHaveLength(1);
     expect(res.body.lastFinishedSession.date).toBe('2026-10-26');
     expect(res.body.suggestions['incline-db-press'].suggestedLoad).toBe(12.5);
+  });
+
+  it('bounds reads across exercises and sessions', async () => {
+    const items = Array.from({ length: 6 }, (_, i) => ({
+      exercise: 'press-' + i,
+      sets: 3,
+      repMin: 8,
+      repMax: 12,
+      restSec: 90,
+    }));
+    await PlanDay.create({ key: 'D2', name: 'Push B', kind: 'training', items });
+    for (const [i, item] of items.entries()) {
+      await Exercise.create({
+        slug: item.exercise,
+        name: item.exercise,
+        primaryMuscle: 'chest',
+        type: 'load',
+        increment: 2.5,
+      });
+      const session = await Session.create({
+        date: '2026-10-27',
+        planDayKey: 'D2',
+        status: 'completed',
+        startedAt: new Date(),
+        finishedAt: new Date(),
+      });
+      await SetLog.create({
+        sessionId: session._id,
+        exercise: item.exercise,
+        setIndex: 1,
+        load: 10,
+        reps: 10,
+        rir: 1,
+        isWarmup: false,
+        clientId: 'sample-' + i,
+        updatedAt: new Date(),
+      });
+    }
+    await Session.create({
+      date: '2026-11-03',
+      planDayKey: 'D2',
+      status: 'in_progress',
+      startedAt: new Date(),
+    });
+    let reads = 0;
+    const previous = mongoose.get('debug');
+    mongoose.set('debug', (_collection: string, method: string) => {
+      if (['find', 'findOne', 'distinct', 'aggregate', 'countDocuments'].includes(method)) reads++;
+    });
+    try {
+      const today = await request(app)
+        .get('/api/v1/today?date=2026-11-03')
+        .set('Cookie', `token=${authToken}`)
+        .expect(200);
+      const todayReads = reads;
+      reads = 0;
+      const history = await request(app)
+        .get('/api/v1/sessions/history?limit=7')
+        .set('Cookie', `token=${authToken}`)
+        .expect(200);
+      expect(Object.keys(today.body.suggestions)).toHaveLength(6);
+      expect(Object.keys(today.body.activeSession.lastSetsByExercise)).toHaveLength(6);
+      expect(history.body.sessions).toHaveLength(7);
+      expect({ todayReads, historyReads: reads }).toEqual({ todayReads: 10, historyReads: 3 });
+    } finally {
+      mongoose.set('debug', previous);
+    }
   });
 });

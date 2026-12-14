@@ -1,5 +1,5 @@
 import { Exercise } from '../models/Exercise.js';
-import { PlanDay } from '../models/PlanDay.js';
+import { PlanDay, type IPlanDay } from '../models/PlanDay.js';
 
 // ─── Exercises ────────────────────────────────────────────────────────────────
 
@@ -263,7 +263,7 @@ const EXERCISES = [
 
 // ─── Plan days ────────────────────────────────────────────────────────────────
 
-const PLAN_DAYS = [
+const PLAN_DAYS: IPlanDay[] = [
   {
     key: 'D1',
     name: 'Push A',
@@ -353,6 +353,7 @@ const PLAN_DAYS = [
 
 // ─── Seed function ─────────────────────────────────────────────────────────────
 
+/** Explicit administrative reseed. Overwrites matching exercises and plan days. */
 export async function seedPlan(): Promise<void> {
   // Upsert all exercises
   for (const ex of EXERCISES) {
@@ -367,13 +368,23 @@ export async function seedPlan(): Promise<void> {
   console.log('[seed] Plan and exercises seeded.');
 }
 
-/**
- * Seed only if the DB is empty (first boot). Safe to call on every startup.
- */
-export async function seedIfEmpty(): Promise<void> {
-  const count = await PlanDay.countDocuments();
-  if (count === 0) {
-    console.log('[seed] Empty DB detected — running initial seed...');
-    await seedPlan();
+/** Startup fills missing records only. An existing day owns its entire item list. */
+export async function initializePlan(): Promise<void> {
+  // Wait for unique indexes before concurrent first-boot upserts.
+  await Promise.all([Exercise.init(), PlanDay.init()]);
+  const [slugs, keys] = await Promise.all([Exercise.distinct('slug'), PlanDay.distinct('key')]);
+
+  // The reads avoid unnecessary writes. A concurrent insert must also leave updatedAt
+  // untouched, so supply both timestamps only on insert instead of using Mongoose's $set.
+  const now = new Date();
+  const timestamps = { createdAt: now, updatedAt: now };
+  const options = { upsert: true, timestamps: false };
+  for (const { slug, ...exercise } of EXERCISES) {
+    if (slugs.includes(slug)) continue;
+    await Exercise.updateOne({ slug }, { $setOnInsert: { ...exercise, ...timestamps } }, options);
+  }
+  for (const { key, ...day } of PLAN_DAYS) {
+    if (keys.includes(key)) continue;
+    await PlanDay.updateOne({ key }, { $setOnInsert: { ...day, ...timestamps } }, options);
   }
 }

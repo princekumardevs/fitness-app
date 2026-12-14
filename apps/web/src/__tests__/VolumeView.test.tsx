@@ -111,3 +111,24 @@ describe('VolumeView Component', () => {
     expect(handleCurrent).toHaveBeenCalledTimes(1);
   });
 });
+
+it('shows untargeted hard sets without a below-target warning', () => {
+  render(
+    <VolumeView
+      summary={{
+        ...mockSummary,
+        totalHardSets: 2,
+        muscles: [
+          { muscle: 'traps', hardSets: 2, targetMin: null, targetMax: null, status: 'unrated' },
+        ],
+      }}
+      selectedWeek="2026-11-02"
+      onPrevWeek={vi.fn()}
+      onNextWeek={vi.fn()}
+      onCurrentWeek={vi.fn()}
+    />,
+  );
+  expect(screen.getByText('traps')).toBeDefined();
+  expect(screen.getByText('No target')).toBeDefined();
+  expect(screen.queryByText('Below')).toBeNull();
+});

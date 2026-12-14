@@ -1,8 +1,9 @@
+import { completedFilter, workingSetFilter } from '../services/workoutHistory.js';
 import { Router } from 'express';
 import { requireAuth } from '../middleware/auth.js';
 import { PlanDay } from '../models/PlanDay.js';
 import { Session } from '../models/Session.js';
-import { SetLog } from '../models/SetLog.js';
+import { SetLog, type ISetLog } from '../models/SetLog.js';
 import { Exercise } from '../models/Exercise.js';
 import {
   suggestNext,
@@ -28,12 +29,7 @@ todayRouter.get('/today', requireAuth, async (req, res) => {
       Session.find({ date: dateQuery, deletedAt: { $exists: false } })
         .sort({ startedAt: -1 })
         .lean(),
-      Session.findOne({
-        finishedAt: { $exists: true, $ne: null },
-        deletedAt: { $exists: false },
-      })
-        .sort({ date: -1, finishedAt: -1 })
-        .lean(),
+      Session.findOne(completedFilter).sort({ date: -1, finishedAt: -1 }).lean(),
     ]);
 
     // Active session details
@@ -70,76 +66,64 @@ todayRouter.get('/today', requireAuth, async (req, res) => {
       const exercises = await Exercise.find({ slug: { $in: exerciseSlugs } }).lean();
       const exerciseMap = new Map(exercises.map((e) => [e.slug, e]));
 
-      await Promise.all(
-        exerciseItems.map(async (item) => {
-          const exDoc = exerciseMap.get(item.exercise);
-          if (!exDoc) return;
-
-          const candidateSessionIds = await SetLog.distinct('sessionId', {
-            exercise: item.exercise,
+      // Select the latest completed session with working evidence per exercise,
+      // then include its other sets for skip and progression rules.
+      const latest = await SetLog.aggregate<{ _id: string; sessionId: ISetLog['sessionId'] }>([
+        { $match: { exercise: { $in: exercises.map((e) => e.slug) }, ...workingSetFilter } },
+        { $group: { _id: { exercise: '$exercise', sessionId: '$sessionId' } } },
+        {
+          $lookup: {
+            from: Session.collection.name,
+            localField: '_id.sessionId',
+            foreignField: '_id',
+            as: 'session',
+          },
+        },
+        { $unwind: '$session' },
+        {
+          $replaceRoot: { newRoot: { $mergeObjects: ['$session', { exercise: '$_id.exercise' }] } },
+        },
+        { $match: completedFilter },
+        { $sort: { date: -1, startedAt: -1 } },
+        { $group: { _id: '$exercise', sessionId: { $first: '$_id' } } },
+      ]);
+      const sets = latest.length
+        ? await SetLog.find({
+            $or: latest.map((row) => ({ exercise: row._id, sessionId: row.sessionId })),
             deletedAt: { $exists: false },
-            isWarmup: false,
-            status: { $ne: 'skipped' },
-          });
+          })
+            .sort({ setIndex: 1 })
+            .lean()
+        : [];
+      for (const item of exerciseItems) {
+        const exDoc = exerciseMap.get(item.exercise);
+        if (!exDoc) continue;
+        const lastSessionSets = sets
+          .filter((s) => s.exercise === item.exercise)
+          .map((s) => ({
+            load: s.load,
+            reps: s.reps,
+            rir: s.rir,
+            isWarmup: s.isWarmup,
+            status: s.status as SetStatus | undefined,
+          }));
+        const sessionHadSkips = lastSessionSets.some((s) => s.status === 'skipped');
+        const suggestion = suggestNext({
+          exercise: {
+            slug: exDoc.slug,
+            name: exDoc.name,
+            type: exDoc.type,
+            increment: exDoc.increment ?? 2.5,
+          },
+          targetSets: item.sets,
+          targetRepMin: item.repMin,
+          targetRepMax: item.repMax,
+          lastSessionSets,
+          sessionHadSkips,
+        });
 
-          const sessionQuery: Record<string, unknown> = {
-            _id: {
-              $in: candidateSessionIds,
-              ...(ongoingSession ? { $ne: ongoingSession._id } : {}),
-            },
-            deletedAt: { $exists: false },
-            status: { $ne: 'skipped' },
-          };
-
-          const latestSession = await Session.findOne(sessionQuery)
-            .sort({ date: -1, startedAt: -1 })
-            .lean();
-
-          let lastSessionSets: Array<{
-            load?: number;
-            reps?: number;
-            rir?: number;
-            isWarmup?: boolean;
-            status?: SetStatus;
-          }> = [];
-          let sessionHadSkips = false;
-
-          if (latestSession) {
-            const allSets = await SetLog.find({
-              sessionId: latestSession._id,
-              exercise: item.exercise,
-              deletedAt: { $exists: false },
-            })
-              .sort({ setIndex: 1 })
-              .lean();
-
-            lastSessionSets = allSets.map((s) => ({
-              load: s.load,
-              reps: s.reps,
-              rir: s.rir,
-              isWarmup: s.isWarmup,
-              status: s.status as SetStatus | undefined,
-            }));
-            sessionHadSkips = allSets.some((s) => s.status === 'skipped');
-          }
-
-          const suggestion = suggestNext({
-            exercise: {
-              slug: exDoc.slug,
-              name: exDoc.name,
-              type: exDoc.type,
-              increment: exDoc.increment || 2.5,
-            },
-            targetSets: item.sets,
-            targetRepMin: item.repMin,
-            targetRepMax: item.repMax,
-            lastSessionSets,
-            sessionHadSkips,
-          });
-
-          suggestions[item.exercise] = suggestion;
-        }),
-      );
+        suggestions[item.exercise] = suggestion;
+      }
     }
 
     res.status(200).json({

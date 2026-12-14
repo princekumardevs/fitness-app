@@ -26,17 +26,21 @@ export interface ExerciseSummary {
 /**
  * Normalizes and validates raw parsed sets from Gemini output.
  * Inherits previous set's load if not specified on subsequent sets,
- * clamps RIR between 0 and 3 (or defaults to 2),
+ * clamps RIR between 0 and 3 when supplied,
  * and discards sets without valid positive reps.
  */
 export function normalizeParsedSets(
-  rawSets: Partial<ParsedSetItem>[],
+  rawSets: (Omit<Partial<ParsedSetItem>, 'load'> & { load?: number | null })[],
   defaultExerciseSlug: string = '',
 ): ParsedSetItem[] {
   const result: ParsedSetItem[] = [];
   let lastLoad: number | undefined = undefined;
 
+  let previousSlug: string | undefined;
   for (const set of rawSets) {
+    const slug = set.exerciseSlug || defaultExerciseSlug;
+    if (slug !== previousSlug || set.load === null) lastLoad = undefined;
+    previousSlug = slug;
     const reps = typeof set.reps === 'number' && !Number.isNaN(set.reps) ? Math.floor(set.reps) : 0;
     if (reps <= 0) {
       continue;
@@ -48,12 +52,13 @@ export function normalizeParsedSets(
       lastLoad = load;
     }
 
-    let rir = typeof set.rir === 'number' && !Number.isNaN(set.rir) ? Math.floor(set.rir) : 2;
-    if (rir < 0) rir = 0;
-    if (rir > 3) rir = 3;
+    const rir =
+      typeof set.rir === 'number' && Number.isFinite(set.rir)
+        ? Math.max(0, Math.min(3, Math.floor(set.rir)))
+        : undefined;
 
     result.push({
-      exerciseSlug: set.exerciseSlug || defaultExerciseSlug,
+      exerciseSlug: slug,
       exerciseName: set.exerciseName,
       load,
       loadUnit: set.loadUnit || 'perHand',
@@ -112,6 +117,7 @@ ${catalogList}
 User input text:
 "${text}"
 
+Omit unknown RIR. Do not invent sets, loads or reps.
 Parse this into a valid JSON object matching this schema:
 {
   "matchedExercise": {

@@ -60,7 +60,8 @@ export const PRTimelineCard: React.FC<PRTimelineCardProps> = ({ events }) => {
                     </span>
                   </div>
                   <span className="text-xs text-muted font-mono">
-                    {ev.load} kg × {ev.reps} reps (est. 1RM {ev.estimated1RM} kg)
+                    {ev.load} kg × {ev.reps} reps
+                    {ev.estimated1RM !== undefined && <> (est. 1RM {ev.estimated1RM} kg)</>}
                   </span>
                 </div>
 

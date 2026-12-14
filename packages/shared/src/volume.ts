@@ -11,9 +11,9 @@ export interface VolumeBand {
 export interface MuscleVolume {
   muscle: string;
   hardSets: number;
-  targetMin: number;
-  targetMax: number;
-  status: 'below' | 'optimal' | 'above';
+  targetMin: number | null;
+  targetMax: number | null;
+  status: 'below' | 'optimal' | 'above' | 'unrated';
 }
 
 export interface VolumeSummary {
@@ -67,19 +67,20 @@ export function calculateWeeklyVolume(
   for (const set of sets) {
     if (isHardSet(set)) {
       const primaryMuscle = exerciseMuscleMap[set.exercise];
-      if (primaryMuscle && counts[primaryMuscle] !== undefined) {
-        counts[primaryMuscle] += 1;
+      if (typeof primaryMuscle === 'string' && primaryMuscle) {
+        counts[primaryMuscle] = (counts[primaryMuscle] ?? 0) + 1;
         totalHardSets += 1;
       }
     }
   }
 
-  const muscles: MuscleVolume[] = Object.keys(customBands).map((muscle) => {
-    const band = customBands[muscle] ?? { min: 0, max: 0 };
+  const muscles: MuscleVolume[] = Object.keys(counts).map((muscle) => {
+    const band = customBands[muscle];
     const hardSets = counts[muscle] ?? 0;
-    let status: 'below' | 'optimal' | 'above' = 'below';
+    let status: 'below' | 'optimal' | 'above' | 'unrated' = 'below';
 
-    if (hardSets >= band.min && hardSets <= band.max) {
+    if (!band) status = 'unrated';
+    else if (hardSets >= band.min && hardSets <= band.max) {
       status = 'optimal';
     } else if (hardSets > band.max) {
       status = 'above';
@@ -88,8 +89,8 @@ export function calculateWeeklyVolume(
     return {
       muscle,
       hardSets,
-      targetMin: band.min,
-      targetMax: band.max,
+      targetMin: band?.min ?? null,
+      targetMax: band?.max ?? null,
       status,
     };
   });

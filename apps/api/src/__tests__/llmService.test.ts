@@ -33,19 +33,14 @@ vi.mock('../services/llmUsage.js', () => ({
 
 // ─── Mock provider factory ────────────────────────────────────────────────────
 
-function makeMockProvider(name: string): LlmProvider & {
-  chat: ReturnType<typeof vi.fn>;
-  toolCall: ReturnType<typeof vi.fn>;
-  jsonOutput: ReturnType<typeof vi.fn>;
-  stream: ReturnType<typeof vi.fn>;
-} {
+function makeMockProvider(name: string) {
   return {
     name,
-    chat: vi.fn(),
-    toolCall: vi.fn(),
-    jsonOutput: vi.fn(),
-    stream: vi.fn(),
-  };
+    chat: vi.fn<LlmProvider['chat']>(),
+    toolCall: vi.fn<LlmProvider['toolCall']>(),
+    jsonOutput: vi.fn<LlmProvider['jsonOutput']>(),
+    stream: vi.fn<LlmProvider['stream']>(),
+  } satisfies LlmProvider;
 }
 
 // ─── Shared params ────────────────────────────────────────────────────────────
@@ -192,6 +187,27 @@ describe('LlmService', () => {
 
   // ── Scenario 3: 413 trim and retry ───────────────────────────────────────
 
+  it('does not replay a stream after output has started', async () => {
+    primary.stream.mockImplementationOnce(async (_, delta) => {
+      delta('partial');
+      throw new Error('broken');
+    });
+    await expect(svc.stream(chatParams, vi.fn())).rejects.toThrow(/unavailable/);
+    expect(fallback.stream).not.toHaveBeenCalled();
+  });
+  it('does not resend an oversized log unchanged to the primary or cut the log', async () => {
+    primary.jsonOutput.mockRejectedValueOnce(new LlmContextTooLargeError('groq'));
+    fallback.jsonOutput.mockResolvedValueOnce('{}');
+    expect(await svc.jsonOutput(jsonParams)).toBe('{}');
+    expect(primary.jsonOutput).toHaveBeenCalledOnce();
+    expect(fallback.jsonOutput).toHaveBeenCalledWith(jsonParams);
+  });
+  it('falls back without waiting through a long provider cooldown', async () => {
+    primary.chat.mockRejectedValueOnce(new LlmRateLimitError('groq', { retryAfterMs: 3600000 }));
+    fallback.chat.mockResolvedValueOnce({ text: 'ok' });
+    await expect(svc.chat(chatParams)).resolves.toMatchObject({ text: 'ok' });
+    expect(primary.chat).toHaveBeenCalledOnce();
+  });
   describe('3. 413 trim context, retry once', () => {
     it('falls back to Gemini after primary 413 and trimmed retry also fails', async () => {
       primary.chat
@@ -210,6 +226,12 @@ describe('LlmService', () => {
       });
 
       expect(result.text).toBe('Fallback response');
+      const recent = [
+        { role: 'user', content: 'msg2' },
+        { role: 'assistant', content: 'rep2' },
+      ];
+      expect(primary.chat.mock.calls[1]?.[0].messages).toEqual(recent);
+      expect(fallback.chat.mock.calls[0]?.[0].messages).toEqual(recent);
       expect(fallback.chat).toHaveBeenCalledOnce();
     });
 
@@ -394,6 +416,18 @@ describe('LlmService', () => {
   // ── Singleton helpers ─────────────────────────────────────────────────────
 
   describe('Singleton getLlmService()', () => {
+    it('uses the configured backup directly when primary credentials are missing', () => {
+      vi.stubEnv('LLM_PROVIDER_PRIMARY', 'gemini');
+      vi.stubEnv('LLM_PROVIDER_FALLBACK', 'groq');
+      vi.stubEnv('GEMINI_API_KEY', '');
+      vi.stubEnv('GROQ_API_KEY', 'test');
+      try {
+        expect(getLlmService().primaryName).toBe('groq');
+        expect(getLlmService().fallbackName).toBeNull();
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
     it('returns the same instance on repeated calls', () => {
       setLlmService(svc);
       expect(getLlmService()).toBe(svc);

@@ -1,3 +1,4 @@
+import { usesTotalLoad } from './progression.js';
 import { calculate1RM, MAX_REPS_FOR_1RM_ESTIMATE } from './prs.js';
 import { isValidWorkingSet, type SetStatus } from './types.js';
 
@@ -91,6 +92,7 @@ export interface ExerciseDetailCompositeInput {
   exerciseType: 'load' | 'bodyweight' | 'timed';
   prescribedRestSec: number;
   sessions: ExerciseSessionInput[];
+  increment?: number;
   userBodyweightKg?: number | null;
 }
 
@@ -273,7 +275,7 @@ export function calculateWeightedPullUp1RM(
   reps: number,
 ): WeightedPullUp1RMResult | null {
   if (bodyweightKg <= 0 || isNaN(bodyweightKg)) return null;
-  if (reps <= 0 || isNaN(reps)) return null;
+  if (reps <= 0 || reps > MAX_REPS_FOR_1RM_ESTIMATE || isNaN(reps)) return null;
 
   const addedLoad = Math.max(
     0,
@@ -323,6 +325,8 @@ export function detectExerciseStall(
   options: {
     type: 'load' | 'bodyweight' | 'timed';
     currentLoad?: number;
+    slug?: string;
+    increment?: number;
   },
 ): StallDetectionResult {
   const validSessions = [...sessions]
@@ -372,7 +376,10 @@ export function detectExerciseStall(
   }
 
   // Stalled! Formulate recommendations based on equipment cap and exercise type
-  const isDBCap = options.type === 'load' && (options.currentLoad ?? s3.topLoad) >= 15;
+  const isDBCap =
+    options.type === 'load' &&
+    !usesTotalLoad(options.slug ?? '') &&
+    (options.currentLoad ?? s3.topLoad) >= 15;
   const isBodyweight = options.type === 'bodyweight';
 
   const suggestions: string[] = [];
@@ -385,13 +392,17 @@ export function detectExerciseStall(
     );
   } else if (isBodyweight) {
     suggestions.push(
-      'Add external load: wear a weighted backpack or dip belt with +2.5kg.',
+      ...(options.increment === 0 && !s3.topLoad
+        ? []
+        : ['Add external load: wear a weighted backpack or dip belt with +2.5kg.']),
       'Introduce pause reps or slow 3-second eccentric cadence.',
       'Add 1 extra working set to accumulate additional volume.',
     );
   } else {
     suggestions.push(
-      `Micro-load with smaller jumps (+1.25kg or +1kg) if available.`,
+      ...(options.increment === 0 || options.type === 'timed'
+        ? []
+        : ['Micro-load with smaller jumps (+1.25kg or +1kg) if available.']),
       `Add 1 working set to break through the volume threshold.`,
       `Consider a 1-week deload on this exercise (reduce sets by ~40%) to shed accumulated fatigue.`,
     );
@@ -534,10 +545,11 @@ export function calculateExerciseDetail(input: ExerciseDetailCompositeInput): Ex
   const restAdherence = calculateRestAdherence(allIntervals, prescribedRestSec);
 
   // Stall detection
-  const currentLoad = bestSet?.load ?? 0;
+
   const stallInfo = detectExerciseStall(sessions, {
     type: exerciseType,
-    currentLoad,
+    slug: exerciseSlug,
+    increment: input.increment,
   });
 
   // Pull-up 1RM (computed if this is any pull-up variant and bodyweight is known)

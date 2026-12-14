@@ -489,7 +489,7 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
       onUpdateSession(session._id, {
         date: data.date,
         planDayKey: data.planDayKey,
-        notes: data.notes || undefined,
+        notes: data.notes,
         fatigue: data.fatigue,
       });
     }
@@ -1086,11 +1086,11 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
                         <SetRow
                           set={s}
                           onUpdate={(updated) => {
-                            const id = s._id;
+                            const id = s._id ?? s.clientId;
                             if (id && onUpdateSet) onUpdateSet(id, updated);
                           }}
                           onDelete={() => {
-                            const id = s._id;
+                            const id = s._id ?? s.clientId;
                             if (id && onDeleteSet) onDeleteSet(id);
                           }}
                           onSkip={

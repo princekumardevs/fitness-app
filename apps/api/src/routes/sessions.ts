@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { apiValidation, integer, timestamp } from '../validation.js';
 import { Types } from 'mongoose';
 import {
   getWeekRange,
@@ -12,7 +13,8 @@ import { requireAuth } from '../middleware/auth.js';
 import { Session } from '../models/Session.js';
 import { SetLog } from '../models/SetLog.js';
 import { PlanDay } from '../models/PlanDay.js';
-import { computeLastSetsByExercise, computeSessionSummary } from '../services/sessionHelper.js';
+import { IdentityError, insertSession, resolveSession } from '../services/recordIdentity.js';
+import { computeLastSetsByExercise, withSessionSummaries } from '../services/sessionHelper.js';
 import { purgeSoftDeletedRecords } from '../services/purgeService.js';
 
 export const sessionsRouter = Router();
@@ -85,21 +87,21 @@ export const sessionExerciseEntrySchema = z.object({
   skipReason: skipReasonEnum.optional().nullable(),
   skipNote: z.string().optional().nullable(),
   bodyArea: z.string().optional().nullable(),
-  severity: z.number().int().min(1).max(5).optional().nullable(),
+  severity: integer.min(1).max(5).optional().nullable(),
 });
 
 export const createSessionSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD'),
   planDayKey: z.string().min(1),
   status: z.enum(['planned', 'in_progress', 'completed', 'skipped']).optional(),
-  startedAt: z.string().datetime().or(z.date()).optional().nullable(),
-  finishedAt: z.string().datetime().or(z.date()).optional().nullable(),
+  startedAt: timestamp.optional().nullable(),
+  finishedAt: timestamp.optional().nullable(),
   notes: z.string().optional(),
   clientId: z.string().optional(),
   skipReason: skipReasonEnum.optional(),
   skipNote: z.string().optional(),
   bodyArea: z.string().optional(),
-  severity: z.number().int().min(1).max(5).optional(),
+  severity: integer.min(1).max(5).optional(),
   multiDayEnd: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -116,13 +118,13 @@ export const updateSessionSchema = z.object({
   notes: z.string().optional(),
   fatigue: z.number().min(1).max(5).optional(),
   status: z.enum(['planned', 'in_progress', 'completed', 'skipped']).optional(),
-  startedAt: z.string().datetime().or(z.date()).optional().nullable(),
-  finishedAt: z.string().datetime().or(z.date()).optional().nullable(),
+  startedAt: timestamp.optional().nullable(),
+  finishedAt: timestamp.optional().nullable(),
   planDayKey: z.string().optional(),
   skipReason: skipReasonEnum.optional().nullable(),
   skipNote: z.string().optional().nullable(),
   bodyArea: z.string().optional().nullable(),
-  severity: z.number().int().min(1).max(5).optional().nullable(),
+  severity: integer.min(1).max(5).optional().nullable(),
   multiDayEnd: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -138,7 +140,7 @@ export const historyQuerySchema = z.object({
   from: z.string().optional(),
   to: z.string().optional(),
   cursor: z.string().optional(),
-  limit: z.coerce.number().int().min(1).max(50).default(20),
+  limit: z.coerce.number<number>().pipe(integer.min(1).max(50)).default(20),
   includeDeleted: z.string().optional(),
 });
 
@@ -173,9 +175,9 @@ sessionsRouter.get('/sessions', requireAuth, async (req, res) => {
 
 sessionsRouter.get('/sessions/history', requireAuth, async (req, res) => {
   try {
-    const parsed = historyQuerySchema.safeParse(req.query);
+    const parsed = historyQuerySchema.safeParse(req.query, apiValidation);
     if (!parsed.success) {
-      res.status(400).json({ error: parsed.error.errors[0]?.message ?? 'Invalid query' });
+      res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid query' });
       return;
     }
 
@@ -222,12 +224,7 @@ sessionsRouter.get('/sessions/history', requireAuth, async (req, res) => {
     const hasMore = sessions.length > limit;
     const page = hasMore ? sessions.slice(0, limit) : sessions;
 
-    const enriched = await Promise.all(
-      page.map(async (s) => {
-        const summary = await computeSessionSummary(s._id);
-        return { ...s, ...summary };
-      }),
-    );
+    const enriched = await withSessionSummaries(page);
 
     const nextCursor = hasMore
       ? Buffer.from(String(page[page.length - 1]!._id)).toString('base64')
@@ -253,12 +250,14 @@ sessionsRouter.get('/sessions/recycle-bin', requireAuth, async (req, res) => {
       .sort({ deletedAt: -1 })
       .lean();
 
-    const enriched = await Promise.all(
-      sessions.map(async (s) => {
-        const setCount = await SetLog.countDocuments({ sessionId: s._id });
-        return { ...s, setCount };
-      }),
-    );
+    const counts = sessions.length
+      ? await SetLog.aggregate<{ _id: Types.ObjectId; count: number }>([
+          { $match: { sessionId: { $in: sessions.map((s) => s._id) } } },
+          { $group: { _id: '$sessionId', count: { $sum: 1 } } },
+        ])
+      : [];
+    const bySession = new Map(counts.map((row) => [String(row._id), row.count]));
+    const enriched = sessions.map((s) => ({ ...s, setCount: bySession.get(String(s._id)) ?? 0 }));
 
     res.status(200).json(enriched);
   } catch (err) {
@@ -269,16 +268,19 @@ sessionsRouter.get('/sessions/recycle-bin', requireAuth, async (req, res) => {
 // ─── POST /sessions — create a workout session ──────────────────────────────
 
 sessionsRouter.post('/sessions', requireAuth, async (req, res) => {
-  const parsed = createSessionSchema.safeParse(req.body);
+  const parsed = createSessionSchema.safeParse(req.body, apiValidation);
   if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.errors[0]?.message ?? 'Invalid input' });
+    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid input' });
     return;
   }
 
   try {
     // clientId deduplication — idempotent create
-    if (parsed.data.clientId) {
-      const existing = await Session.findOne({ clientId: parsed.data.clientId }).lean();
+    const { clientId } = parsed.data;
+    if (clientId !== undefined) {
+      const existing = await resolveSession(clientId);
+      if (existing && existing.clientId !== clientId)
+        throw new IdentityError('Conflicting session ID');
       if (existing) {
         res.status(200).json(existing);
         return;
@@ -312,7 +314,18 @@ sessionsRouter.post('/sessions', requireAuth, async (req, res) => {
       finishedAt: parsed.data.finishedAt ? new Date(parsed.data.finishedAt) : undefined,
     };
 
-    const session = await Session.create(sessionPayload);
+    const session = new Session(sessionPayload);
+    if (clientId) {
+      session.createdAt = session.updatedAt = new Date();
+      if (!(await insertSession(session))) {
+        const winner = await resolveSession(clientId);
+        if (winner?.clientId !== clientId) throw new IdentityError('Conflicting session ID');
+        res.status(200).json(winner);
+        return;
+      }
+    } else {
+      await session.save();
+    }
 
     // If whole-day skip with shift requested
     if (parsed.data.status === 'skipped' && parsed.data.shiftRestOfWeek) {
@@ -347,13 +360,14 @@ sessionsRouter.post('/sessions', requireAuth, async (req, res) => {
               multiDayEnd: parsed.data.multiDayEnd,
             },
           },
-          { upsert: true, new: true, setDefaultsOnInsert: true },
+          { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
         );
         curr.setUTCDate(curr.getUTCDate() + 1);
       }
     }
 
-    const planDay = await PlanDay.findOne({ key: session.planDayKey }).lean();
+    const key = ALL_PLAN_KEYS.find((day) => day === session.planDayKey);
+    const planDay = key ? await PlanDay.findOne({ key }).lean() : null;
     const planSlugs = planDay?.items.map((i) => i.exercise) ?? [];
     const lastSetsByExercise = await computeLastSetsByExercise(session._id, planSlugs);
 
@@ -369,7 +383,7 @@ sessionsRouter.post('/sessions', requireAuth, async (req, res) => {
 
     res.status(201).json(responseBody);
   } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+    res.status(err instanceof IdentityError ? 400 : 500).json({ error: (err as Error).message });
   }
 });
 
@@ -399,7 +413,8 @@ sessionsRouter.get('/sessions/:id', requireAuth, async (req, res) => {
       .sort({ exercise: 1, setIndex: 1 })
       .lean();
 
-    const planDay = await PlanDay.findOne({ key: session.planDayKey }).lean();
+    const key = ALL_PLAN_KEYS.find((day) => day === session.planDayKey);
+    const planDay = key ? await PlanDay.findOne({ key }).lean() : null;
     const planSlugs = planDay?.items.map((i) => i.exercise) ?? [];
     const setSlugs = sets.map((s) => s.exercise);
     const targetSlugs = Array.from(new Set([...planSlugs, ...setSlugs]));
@@ -445,9 +460,9 @@ sessionsRouter.patch('/sessions/:id', requireAuth, async (req, res) => {
     return;
   }
 
-  const parsed = updateSessionSchema.safeParse(req.body);
+  const parsed = updateSessionSchema.safeParse(req.body, apiValidation);
   if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.errors[0]?.message ?? 'Invalid update payload' });
+    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid update payload' });
     return;
   }
 
@@ -462,7 +477,11 @@ sessionsRouter.patch('/sessions/:id', requireAuth, async (req, res) => {
       updateData['finishedAt'] = new Date();
     }
 
-    const updated = await Session.findByIdAndUpdate(id, { $set: updateData }, { new: true });
+    const updated = await Session.findByIdAndUpdate(
+      id,
+      { $set: updateData },
+      { returnDocument: 'after' },
+    );
 
     if (!updated) {
       res.status(404).json({ error: 'Session not found' });
@@ -500,7 +519,7 @@ sessionsRouter.patch('/sessions/:id', requireAuth, async (req, res) => {
               multiDayEnd: parsed.data.multiDayEnd,
             },
           },
-          { upsert: true, new: true, setDefaultsOnInsert: true },
+          { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
         );
         curr.setUTCDate(curr.getUTCDate() + 1);
       }
@@ -519,7 +538,7 @@ const updateExerciseStatusSchema = z.object({
   skipReason: skipReasonEnum.optional().nullable(),
   skipNote: z.string().optional().nullable(),
   bodyArea: z.string().optional().nullable(),
-  severity: z.number().int().min(1).max(5).optional().nullable(),
+  severity: integer.min(1).max(5).optional().nullable(),
 });
 
 sessionsRouter.patch('/sessions/:id/exercises/:slug', requireAuth, async (req, res) => {
@@ -530,9 +549,9 @@ sessionsRouter.patch('/sessions/:id/exercises/:slug', requireAuth, async (req, r
     return;
   }
 
-  const parsed = updateExerciseStatusSchema.safeParse(req.body);
+  const parsed = updateExerciseStatusSchema.safeParse(req.body, apiValidation);
   if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.errors[0]?.message ?? 'Invalid payload' });
+    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid payload' });
     return;
   }
 

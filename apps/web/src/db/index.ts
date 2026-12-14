@@ -10,6 +10,8 @@ import type {
 export interface SyncQueueItem {
   id?: number;
   opId: string;
+  // Local only. Older queue entries start at version zero, without a migration.
+  revision?: number;
   entity: 'session' | 'set' | 'daily';
   action: 'upsert' | 'delete';
   clientId: string;

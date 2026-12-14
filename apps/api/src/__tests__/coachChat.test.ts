@@ -42,6 +42,43 @@ describe('Coach Chat API (POST /api/v1/coach/chat)', () => {
     await connectDb(mongod.getUri());
   });
 
+  it('returns the newest 50 and sends the latest six in order including the current question', async () => {
+    const conv = await Conversation.create({ userId: 'single-user', title: 'Long chat' });
+    await Message.insertMany(
+      Array.from({ length: 54 }, (_, i) => ({
+        conversationId: conv._id,
+        createdAt: new Date(1),
+        role: i % 2 ? 'assistant' : 'user',
+        content: String(i),
+      })),
+    );
+    const cookie = ['token=' + authToken];
+    const res = await request(app).get('/api/v1/coach/conversation').set('Cookie', cookie);
+    expect(res.body.messages.map((m: { content: string }) => m.content)).toEqual(
+      Array.from({ length: 50 }, (_, i) => String(i + 4)),
+    );
+    toolCallMock.mockResolvedValueOnce({ text: 'answer' });
+    await request(app).post('/api/v1/coach/chat').set('Cookie', cookie).send({ message: 'latest' });
+    expect(
+      toolCallMock.mock.calls[0]?.[0].messages.map((m: { content: string }) => m.content),
+    ).toEqual(['49', '50', '51', '52', '53', 'latest']);
+  });
+
+  it('does not save empty replies or disclose provider errors', async () => {
+    toolCallMock
+      .mockResolvedValueOnce({ text: '   ' })
+      .mockRejectedValueOnce(new Error('private details'));
+    for (const message of ['one', 'two']) {
+      const res = await request(app)
+        .post('/api/v1/coach/chat')
+        .set('Cookie', ['token=' + authToken])
+        .send({ message });
+      expect(res.text).toContain('event: error');
+      expect(res.text).not.toContain('private details');
+    }
+    expect(await Message.countDocuments({ role: 'assistant' })).toBe(0);
+  });
+
   afterAll(async () => {
     await disconnectDb();
     if (mongod) await mongod.stop();
@@ -50,6 +87,7 @@ describe('Coach Chat API (POST /api/v1/coach/chat)', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    toolCallMock.mockReset();
     await Conversation.deleteMany({});
     await Message.deleteMany({});
     await DailyLog.deleteMany({});

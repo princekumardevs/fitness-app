@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
+import { apiValidation } from '../validation.js';
 import { isFutureDateIST } from '@fitness-app/shared';
 import { requireAuth } from '../middleware/auth.js';
 import { Measurement } from '../models/Measurement.js';
@@ -30,10 +31,10 @@ measurementsRouter.put(
       res.status(400).json({ error: 'Measurement date cannot be in the future' });
       return;
     }
-    const parsed = measurementInputSchema.safeParse(req.body);
+    const parsed = measurementInputSchema.safeParse(req.body, apiValidation);
 
     if (!parsed.success) {
-      res.status(400).json({ error: parsed.error.errors[0]?.message || 'Invalid input' });
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid input' });
       return;
     }
 
@@ -42,7 +43,7 @@ measurementsRouter.put(
       const updated = await Measurement.findOneAndUpdate(
         { date },
         { ...parsed.data, date, updatedAt },
-        { upsert: true, new: true, setDefaultsOnInsert: true },
+        { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
       );
 
       res.status(200).json(updated);

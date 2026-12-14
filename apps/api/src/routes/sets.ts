@@ -1,9 +1,11 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { apiValidation, integer, timestamp } from '../validation.js';
 import { Types } from 'mongoose';
 import { requireAuth } from '../middleware/auth.js';
 import { SetLog } from '../models/SetLog.js';
 import { Session } from '../models/Session.js';
+import { IdentityError, insertIfAbsent, resolveSet } from '../services/recordIdentity.js';
 
 export const setsRouter = Router();
 
@@ -22,34 +24,34 @@ const skipReasonEnum = z.enum([
 
 export const createSetSchema = z.object({
   exercise: z.string().min(1, 'Exercise slug is required'),
-  setIndex: z.number().int().min(1),
+  setIndex: integer.min(1),
   load: z.number().min(0).max(200).optional(),
   loadUnit: z.enum(['perHand', 'total']).default('perHand'),
-  reps: z.number().int().min(1).max(100).optional(),
+  reps: integer.min(1).max(100).optional(),
   rir: z.number().min(0).max(5).optional(),
   isWarmup: z.boolean().default(false),
   clientId: z.string().min(1, 'clientId is required for idempotency'),
-  updatedAt: z.string().datetime().or(z.date()).optional(),
+  updatedAt: timestamp.optional(),
   status: z.enum(['done', 'skipped']).default('done'),
   skipReason: skipReasonEnum.optional(),
   skipNote: z.string().optional(),
   bodyArea: z.string().optional(),
-  severity: z.number().int().min(1).max(5).optional(),
+  severity: integer.min(1).max(5).optional(),
 });
 
 export const updateSetSchema = z.object({
   exercise: z.string().optional(),
-  setIndex: z.number().int().min(1).optional(),
+  setIndex: integer.min(1).optional(),
   load: z.number().min(0).max(200).optional(),
   loadUnit: z.enum(['perHand', 'total']).optional(),
-  reps: z.number().int().min(1).max(100).optional(),
+  reps: integer.min(1).max(100).optional(),
   rir: z.number().min(0).max(5).optional(),
   isWarmup: z.boolean().optional(),
   status: z.enum(['done', 'skipped']).optional(),
   skipReason: skipReasonEnum.optional().nullable(),
   skipNote: z.string().optional().nullable(),
   bodyArea: z.string().optional().nullable(),
-  severity: z.number().int().min(1).max(5).optional().nullable(),
+  severity: integer.min(1).max(5).optional().nullable(),
 });
 
 export const reorderSchema = z.object({
@@ -70,47 +72,52 @@ setsRouter.post('/sessions/:id/sets', requireAuth, async (req, res) => {
     return;
   }
 
-  const parsed = createSetSchema.safeParse(req.body);
+  const parsed = createSetSchema.safeParse(req.body, apiValidation);
   if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.errors[0]?.message ?? 'Invalid input' });
+    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid input' });
     return;
   }
 
   try {
-    const existing = await SetLog.findOne({ clientId: parsed.data.clientId });
-    const isNew = !existing;
-
-    const updatedAt = parsed.data.updatedAt ? new Date(parsed.data.updatedAt) : new Date();
-
-    // Compute order = max existing order + 1 for this session+exercise combo
-    let order = 0;
-    const maxOrderDoc = await SetLog.findOne({
-      sessionId: new Types.ObjectId(sessionId),
-      exercise: parsed.data.exercise,
-      deletedAt: { $exists: false },
-    })
-      .sort({ order: -1 })
-      .lean();
-    if (maxOrderDoc?.order != null) {
-      order = maxOrderDoc.order + 1;
+    const { clientId } = parsed.data;
+    const parent = new Types.ObjectId(sessionId);
+    if (!(await Session.exists({ _id: parent, deletedAt: { $exists: false } }))) {
+      throw new IdentityError('Unknown parent session');
     }
-
-    const setLog = await SetLog.findOneAndUpdate(
-      { clientId: parsed.data.clientId },
-      {
-        $set: {
-          ...parsed.data,
-          sessionId: new Types.ObjectId(sessionId),
-          updatedAt,
-          ...(isNew ? { order } : {}),
-        },
-      },
-      { upsert: true, new: true, setDefaultsOnInsert: true },
+    const updatedAt = parsed.data.updatedAt ? new Date(parsed.data.updatedAt) : new Date();
+    let existing = await resolveSet(clientId);
+    if (!existing) {
+      const last = await SetLog.findOne({
+        sessionId: parent,
+        exercise: parsed.data.exercise,
+        deletedAt: { $exists: false },
+      })
+        .sort({ order: -1 })
+        .lean();
+      const candidate = new SetLog({
+        ...parsed.data,
+        sessionId: parent,
+        updatedAt,
+        order: (last?.order ?? -1) + 1,
+      });
+      if (await insertIfAbsent(SetLog, { clientId }, candidate)) {
+        res.status(201).json(candidate);
+        return;
+      }
+      existing = await resolveSet(clientId);
+    }
+    if (!existing || existing.clientId !== clientId || !existing.sessionId.equals(parent)) {
+      throw new IdentityError('Set identity or parent mismatch');
+    }
+    // Preserve the existing POST-as-upsert behavior for the same parent.
+    const updated = await SetLog.findOneAndUpdate(
+      { _id: existing._id, sessionId: parent, updatedAt: { $lte: updatedAt } },
+      { $set: { ...parsed.data, updatedAt } },
+      { returnDocument: 'after' },
     );
-
-    res.status(isNew ? 201 : 200).json(setLog);
+    res.status(200).json(updated ?? (await SetLog.findById(existing._id)));
   } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+    res.status(err instanceof IdentityError ? 400 : 500).json({ error: (err as Error).message });
   }
 });
 
@@ -123,9 +130,9 @@ setsRouter.patch('/sessions/:id/reorder', requireAuth, async (req, res) => {
     return;
   }
 
-  const parsed = reorderSchema.safeParse(req.body);
+  const parsed = reorderSchema.safeParse(req.body, apiValidation);
   if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.errors[0]?.message ?? 'Invalid input' });
+    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid input' });
     return;
   }
 
@@ -137,7 +144,7 @@ setsRouter.patch('/sessions/:id/reorder', requireAuth, async (req, res) => {
       order.map((setId, index) => {
         if (!Types.ObjectId.isValid(setId)) return Promise.resolve();
         return SetLog.updateOne(
-          { _id: new Types.ObjectId(setId) },
+          { _id: new Types.ObjectId(setId), sessionId, exercise: parsed.data.exercise },
           { $set: { order: index, updatedAt: now } },
         );
       }),
@@ -158,9 +165,9 @@ setsRouter.patch('/sets/:id', requireAuth, async (req, res) => {
     return;
   }
 
-  const parsed = updateSetSchema.safeParse(req.body);
+  const parsed = updateSetSchema.safeParse(req.body, apiValidation);
   if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.errors[0]?.message ?? 'Invalid input' });
+    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid input' });
     return;
   }
 
@@ -173,7 +180,7 @@ setsRouter.patch('/sets/:id', requireAuth, async (req, res) => {
           updatedAt: new Date(),
         },
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
 
     if (!updated) {
@@ -193,7 +200,7 @@ const skipSetSchema = z.object({
   skipReason: skipReasonEnum,
   skipNote: z.string().optional().nullable(),
   bodyArea: z.string().optional().nullable(),
-  severity: z.number().int().min(1).max(5).optional().nullable(),
+  severity: integer.min(1).max(5).optional().nullable(),
 });
 
 setsRouter.patch('/sets/:id/skip', requireAuth, async (req, res) => {
@@ -203,9 +210,9 @@ setsRouter.patch('/sets/:id/skip', requireAuth, async (req, res) => {
     return;
   }
 
-  const parsed = skipSetSchema.safeParse(req.body);
+  const parsed = skipSetSchema.safeParse(req.body, apiValidation);
   if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.errors[0]?.message ?? 'Invalid skip payload' });
+    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid skip payload' });
     return;
   }
 
@@ -222,7 +229,7 @@ setsRouter.patch('/sets/:id/skip', requireAuth, async (req, res) => {
           updatedAt: new Date(),
         },
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
 
     if (!updated) {
@@ -260,7 +267,7 @@ setsRouter.patch('/sets/:id/unskip', requireAuth, async (req, res) => {
           severity: 1,
         },
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
 
     if (!updated) {
@@ -287,7 +294,7 @@ setsRouter.delete('/sets/:id', requireAuth, async (req, res) => {
     const updated = await SetLog.findByIdAndUpdate(
       id,
       { $set: { deletedAt: new Date() } },
-      { new: true },
+      { returnDocument: 'after' },
     );
 
     if (!updated) {
@@ -313,8 +320,24 @@ setsRouter.post('/sets/:id/restore', requireAuth, async (req, res) => {
   try {
     const updated = await SetLog.findByIdAndUpdate(
       id,
-      { $unset: { deletedAt: '' } },
-      { new: true },
+      [
+        // Set undo follows an acknowledged sync delete. Advance its clock
+        // atomically, even when that delete used a client clock ahead of ours.
+        // An already restored row must be a no-op on replay.
+        {
+          $set: {
+            updatedAt: {
+              $cond: [
+                '$deletedAt',
+                { $max: ['$$NOW', { $add: ['$deletedAt', 1] }, { $add: ['$updatedAt', 1] }] },
+                '$updatedAt',
+              ],
+            },
+          },
+        },
+        { $unset: 'deletedAt' },
+      ],
+      { returnDocument: 'after', updatePipeline: true },
     );
 
     if (!updated) {

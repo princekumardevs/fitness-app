@@ -119,7 +119,26 @@ const ExerciseCardItemComponent: React.FC<ExerciseCardItemProps> = ({
   );
 };
 ExerciseCardItemComponent.displayName = 'ExerciseCardItem';
-const ExerciseCardItem = React.memo(ExerciseCardItemComponent);
+const ExerciseCardItem = React.memo(ExerciseCardItemComponent, (prev, next) => {
+  const keys = Object.keys(next) as (keyof ExerciseCardItemProps)[];
+  return (
+    keys.every((key) => key === 'exerciseSets' || prev[key] === next[key]) &&
+    prev.exerciseSets.length === next.exerciseSets.length &&
+    prev.exerciseSets.every((set, index) => set === next.exerciseSets[index])
+  );
+});
+
+// App callbacks close over the current session and canonical IDs. Keep card
+// props stable while dispatching taps to the latest committed handlers.
+function useCardAction<Args extends unknown[]>(handler: ((...args: Args) => void) | undefined) {
+  const latest = React.useRef(handler);
+  React.useLayoutEffect(() => {
+    latest.current = handler;
+  }, [handler]);
+  return useCallback((...args: Args) => latest.current?.(...args), []);
+}
+
+const noExercises: IExercise[] = [];
 
 export const SessionLogger: React.FC<SessionLoggerProps> = ({
   session,
@@ -139,7 +158,7 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
   onUnskipExercise,
   onSkipSet,
   onUnskipSet,
-  allExercises = [],
+  allExercises = noExercises,
 }) => {
   const [elapsedMinutes, setElapsedMinutes] = useState(0);
   const [showFinishModal, setShowFinishModal] = useState(false);
@@ -148,10 +167,27 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
   const [fatigueRating, setFatigueRating] = useState<number>(3);
   const [sessionNotes, setSessionNotes] = useState(session.notes ?? '');
 
+  const add = useCardAction(onAddSet);
+  const update = useCardAction(onUpdateSet);
+  const remove = useCardAction(onDeleteSet);
+  const trigger = useCardAction(onTriggerTimer);
+  const skipExercise = useCardAction(onSkipExercise);
+  const unskipExercise = useCardAction(onUnskipExercise);
+  const skipSet = useCardAction(onSkipSet);
+  const unskipSet = useCardAction(onUnskipSet);
+
+  const setsByExercise = React.useMemo(() => {
+    const groups = new Map<string, ISetLog[]>();
+    for (const item of planDay.items) groups.set(item.exercise, []);
+    for (const set of sets) groups.get(set.exercise)?.push(set);
+    return groups;
+  }, [planDay.items, sets]);
+
   const progressionQueries = useQueries({
     queries: planDay.items.map((item) => ({
       queryKey: ['progression', item.exercise],
       queryFn: () => api.getProgression(item.exercise),
+      enabled: !progressionByExercise?.[item.exercise],
       staleTime: 60 * 1000,
     })),
   });
@@ -209,8 +245,9 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
         {/* Back */}
         <button
           type="button"
+          aria-label="Back to Today"
           onClick={onBackToToday}
-          className="flex items-center gap-1 font-semibold hover:opacity-70 active:scale-95 transition-all shrink-0 px-2 sm:px-3"
+          className="flex items-center gap-1 min-w-[44px] justify-center font-semibold hover:opacity-70 active:scale-95 transition-all shrink-0 px-2 sm:px-3"
           style={{
             minHeight: 'var(--tap-min)',
             color: 'var(--color-muted)',
@@ -290,7 +327,7 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
       {/* ── Exercise cards ────────────────────────────────────────── */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {planDay.items.map((item, idx) => {
-          const exerciseSets = sets.filter((s) => s.exercise === item.exercise);
+          const exerciseSets = setsByExercise.get(item.exercise)!;
           const lastInfo = lastSetsByExercise[item.exercise] ?? null;
           const progression =
             progressionByExercise?.[item.exercise] ?? progressionQueries[idx]?.data ?? null;
@@ -305,14 +342,14 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
               progression={progression}
               exerciseEntry={exerciseEntry}
               allExercises={allExercises}
-              onAddSet={onAddSet}
-              onUpdateSet={onUpdateSet}
-              onDeleteSet={onDeleteSet}
-              onTriggerTimer={onTriggerTimer}
-              onSkipExercise={onSkipExercise}
-              onUnskipExercise={onUnskipExercise}
-              onSkipSet={onSkipSet}
-              onUnskipSet={onUnskipSet}
+              onAddSet={add}
+              onUpdateSet={update}
+              onDeleteSet={remove}
+              onTriggerTimer={trigger}
+              onSkipExercise={onSkipExercise && skipExercise}
+              onUnskipExercise={onUnskipExercise && unskipExercise}
+              onSkipSet={onSkipSet && skipSet}
+              onUnskipSet={onUnskipSet && unskipSet}
             />
           );
         })}

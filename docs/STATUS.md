@@ -1,0 +1,138 @@
+# FitTrack status
+
+## v2.0.0 released (2026-12-14)
+
+[FitTrack v2](https://fitness-app-qhgk.onrender.com) is live. The owner confirmed the production functional checks, health and readiness responses, installed mobile PWA updates and retained fallback checks all passed. Pending and failed sync counts were both zero at verification.
+
+| Role              | Tag               | Verified source                                                                                                                              |
+| ----------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Production        | `v2.0.0`          | [`aea5c0d51e81a2a3f96a49fd18db7894ecd0e8b6`](https://github.com/princekumardevs/fitness-app/commit/aea5c0d51e81a2a3f96a49fd18db7894ecd0e8b6) |
+| Retained fallback | `v2.0.0-fallback` | [`74ff6c0c74c0b866db07889b41711801d0c05f28`](https://github.com/princekumardevs/fitness-app/commit/74ff6c0c74c0b866db07889b41711801d0c05f28) |
+
+Keep Render Auto-Deploy disabled and preserve `release/r6-fallback`. The [release runbook](RELEASE.md) identifies the rollback target. Earlier holds and deployment reports below describe prior checkpoints.
+
+Historical adherence uses the current plan. Starting a new live workout still requires connectivity. Keep legacy clients closed because a late acknowledgment can remove a newer queued edit. See the [release notes](RELEASE_NOTES_v2.0.0.md) and [deferred work](ROADMAP.md#deferred).
+
+## R6 release qualification (2026-12-14)
+
+- Candidate `improvement/fittrack-v2` at `aea5c0d51e81a2a3f96a49fd18db7894ecd0e8b6` on [PR #1](https://github.com/princekumardevs/fitness-app/pull/1), [candidate CI](https://github.com/princekumardevs/fitness-app/actions/runs/49275277867).
+- Fallback `release/r6-fallback` at `74ff6c0c74c0b866db07889b41711801d0c05f28` on [PR #2](https://github.com/princekumardevs/fitness-app/pull/2), [fallback CI](https://github.com/princekumardevs/fitness-app/actions/runs/49275309059).
+
+Hosted CI passed both jobs on each exact code pin against main `38a477f48a6364a7955542d4343dd7cbb8e6ee4d`. Linux ran 758 candidate and 755 fallback unit and integration tests. Each passed lint, typechecks, build, 44 standard browser checks and 4 production PWA checks. This documentation follow-up leaves the code pins unchanged.
+
+The fallback is a direct child of `7a6f3e63edba67039e582ea4e123706e9523b7c5`. Its only changes are the 11 compatibility and regression test files, identical to the candidate. Local fallback checks passed 76 API and 63 web tests, lint, workspace and E2E typechecks and the production build. The candidate commit preserved the validated tree below.
+
+After a synthetic rehearsal, separate Git exports used independent loopback restores of the verified cutover archive with Node 24.24.0 and MongoDB 8.0.40. Both startup and authenticated analytics passes per revision preserved 622 documents, 10 collections, 29 indexes, raw BSON and relationships. Each pass recovered 31 selector options, 26 exercises with history, 19 positive estimated 1RMs and 110 chart points. The original checksum matched and temporary data was removed. The controlled harness excluded purge and external AI.
+
+The old `7a6f3e6` and `1e7d3854` remain unsuitable for rollback. Use the [R6 source pins](RELEASE.md#r6-source-pins-2026-12-14).
+
+## Historical session compatibility (2026-12-14, pre-commit validation)
+
+The owner reports Render running fallback `7a6f3e6`. This supersedes the R5 suspension report. Both that build and candidate `1e7d3854` returned empty strength history for every selector option. The stricter completion query missed 14 finished workouts marked in progress and six with no stored status. All seven explicitly completed sessions were deleted. A hardcoded generic pull-up added a 32nd option.
+
+The working tree recognizes valid historical finishes without rewriting records. Live volume still includes ongoing work. Finish sends both fields together and resuming a skipped workout clears the finish timestamp. Queue behavior is unchanged. Only the two supported pull-up variants are offered by default.
+
+After a synthetic rehearsal, a temporary adaptation of R3C checked the working API on Node 24.24.0 and MongoDB 8.0.40. Both controlled startups and authenticated read passes preserved all 622 documents, 10 collections, 29 indexes and relationships. The archive checksum matched before and after verification. Temporary database cleanup passed. Both passes recovered 31 options, 26 exercises with history, 19 positive estimated 1RMs and 110 chart points, matching legacy strength totals. No purge or external AI ran.
+
+The historical regression test reproduced one eligible session instead of three before the fix. Afterward 58 targeted checks and 758 full tests passed (302 API, 237 web, 219 shared). Lint, workspace and E2E typechecks and production build passed. All 44 standard and 4 production PWA checks passed once across Pixel 7 Chromium and iPhone 13 WebKit, including the Finish response check in the standard suite. Physical devices and deployed artifacts remain unverified.
+
+No migration is required. See R6 above for the subsequent qualification.
+
+## R5 — Cutover backup verified (2026-12-14)
+
+The owner reported Render suspended, queues drained and legacy clients closed. The cutover archive matched the supplied SHA-256 before and after verification. Separate loopback restores for R4 candidate `1e7d385` and fallback `7a6f3e6` preserved 622 documents across 10 collections (127 daily logs) and 29 indexes through two controlled API startups each. BSON, relationships, health and candidate readiness passed. Temporary databases were removed. The original R3C scripts remain pinned to the earlier backup. Keep the service suspended pending separate release authorization.
+
+## R4 — Final release preparation (2026-12-14)
+
+R3C was already committed and pushed at b2002ac. [R4 release instructions](RELEASE.md) supersede earlier holds and configuration notes. Use the full candidate SHA and hosted run from the R4 handoff. Fallback is 7a6f3e63edba67039e582ea4e123706e9523b7c5. Production remains on the unsafe startup lineage. No deployment authorized.
+
+Candidate/fallback queue handoff and delayed replies preserved newer edits. A legacy tab can delete a newer pending edit. Require drained queues and closed legacy clients, a consistent cutover backup, protection against old-instance writes and a verified safe fallback before candidate deployment. Verify the intended runtime and settings for both builds. Historical Node and JWT comparison remain unknown.
+
+## R3C — Isolated restore passed (2026-12-14, rollout blocked)
+
+The [backup drill](RELEASE.md#r3c-isolated-restore-2026-12-14) verified SHA-256 and two separate loopback restores on MongoDB 8.0.40 with Node 24.24.0. All 621 documents, 10 collections, 29 indexes, BSON and relationship checks passed. Candidate `f493948` and fallback `7a6f3e6` each preserved every document through two controlled API startups. The original remained unchanged and temporary data was removed. The owner accepted unverified disk encryption and a connected host. No Atlas access.
+
+All 414 set references resolved across 38 sessions. Both revisions passed health checks and the candidate passed readiness. The rehearsal excluded automatic purges and external AI.
+
+Still verify immutable artifacts, platform fallback behavior, mixed clients and device queues, Render runtime, Atlas FCV and access configuration, JWT provenance and a consistent cutover backup. Never automatically revert to `38a477f`.
+
+## R3A — Local recovery rehearsal (2026-12-14, rollout blocked)
+
+Checkpoint `2db7aca0` on `improvement/fittrack-v2`. PR #1 remains draft with green hosted Linux CI at that checkpoint. [Recovery instructions and manual gates](RELEASE.md) cover the approved R3A rehearsal. MongoDB Database Tools were unavailable. The local cold copy leaves the production backup method unverified.
+
+- Git exports of `2db7aca0` and fallback candidate `7a6f3e6` each passed 76 targeted tests and two consecutive local cold restores after adding an explicit pre-stop flush for intermittent Windows restore mismatches. Local Node 22.14.0 and disposable MongoDB 7.0.24. Copy through verified restore took 2.6–2.9 seconds for the tiny fixture.
+- All 11 collections including an empty extra, 30 indexes and 13 documents matched before initialization. Two startup data passes per restore preserved customization, IDs, timestamps and recent soft deletes. Only missing defaults were inserted. Legacy v5 replay, failed rows, cache retention and sync recovery passed with fake storage and separate API tests.
+- Never automatically revert to `38a477f`. Its startup overwrites customized plans. Candidate evidence covers source and startup data functions only. Verify immutable artifacts, mixed-client replay, platform fallback behavior, Render runtime, Atlas FCV/authentication, JWT provenance and an authorized production backup and isolated restore before release. No production access or deployment.
+
+## R2 — GitHub and hosted CI
+
+R1 is committed at `8b83c4b`. See the [verified Render configuration](RELEASE.md) before any release action. Only the feature push and draft PR are approved. Check hosted results on the latest PR commit against 756 unit/integration and 48 browser tests (44 standard and 4 production PWA). The production audit on 2026-12-14 found zero vulnerabilities. Rollout remains blocked.
+
+## R1 — Release safeguards (approved locally, rollout blocked)
+
+Branch `improvement/fittrack-v2` at Phase 5 checkpoint `7a6f3e6`. Baseline 753 unit/integration and 48 browser tests. Phase 1E.4 remains deferred.
+
+- [Release procedures](RELEASE.md) cover both same-origin options, deployment triggers, secrets, full database recovery and rollback. Local main `38a477f` overwrites customized plans on startup. Do not roll back to it or assume historical checkpoints are safe.
+- Three regression tests cover disconnected readiness with live health, bounded MongoDB ping success and sanitized failure, and legacy IndexedDB v5 cache retention with pending replay and failed-row persistence across reloads. The expected full Vitest suite is 756 tests, pending hosted CI verification.
+- Node 24.24.0, disposable MongoDB 7.0.24 and fake IndexedDB. Targeted health, startup, v5, sync race and recovery suites passed 73/73, including three new tests. API and web typechecks and scoped ESLint passed. Full suites and Playwright were not rerun.
+- R2 resolves the feature push and PR hold. Confirm deployed configuration, backup restoration and safe fallback before rollout.
+
+## Phase 5 — Performance and workout UX (approved and complete locally)
+
+- On disposable MongoDB 7.0.24, Mongoose read calls for six exercises with prior sets and an active workout fell from 41 to 10 on `/today`. A seven-session History page fell from 21 to 3. Prior sets retain insertion ordering and progression retains completed working history by date. Recycle bin counts now use one grouped read for nonempty lists.
+- In the Pixel 7 Today-to-first-set check, unused deload and measurement requests fell from three to zero and the stepper width increased from 37 to 44 px. In a two-card logger test, opening Finish rerendered zero cards instead of two. Editing one exercise rerendered one instead of two. Elapsed time was not benchmarked.
+- Workout navigation can reopen today's ongoing session after reload. Today distinguishes loading, unavailable and missing plans. History and workout load failures have retry actions. Rest pauses preserve remaining milliseconds through backgrounding and reload. A new rating starts a fresh interval even for the same duration.
+- New sets and historical prefills leave RIR unknown unless supplied. The historical prefill assertion was updated with approval. Clearing load, reps or RIR uses existing nullable sync fields to remove values, preserving explicit zero load and RIR. No schema, index or dependency changes.
+- 753/753 Vitest tests in 89 files (API 298, web 236, shared 219), up from 747. Node 24.24.0. Lint, changed-file formatting, workspace and E2E typechecks and production build passed. Coverage in statements / branches / functions / lines order was 96.39 / 87.43 / 97.43 / 97.34% shared and 70.49 / 65.36 / 61.84 / 72.14% web.
+- Isolated Playwright passed 44/44 standard and 4/4 production PWA checks across Pixel 7 Chromium and iPhone 13 WebKit. New checks cover unused requests, stepper width, initial RIR, timer reset and offline field clearing through reconnect. Physical devices remain unverified.
+
+## Phase 4 — AI coach and progression reliability
+
+- Coach history displays the newest 50 messages and supplies the newest six in chronological order with ID tie-breaking. Oversized tool results remain valid JSON and flag omissions. Empty or incomplete replies do not become saved answers.
+- Today uses completed working history and respects zero increments. Dumbbells step strictly up the existing ladder through 15 kg. Stall advice uses recent loads and exempts total-load exercises from the dumbbell cap. Missing working weights cannot trigger load increases. The existing RIR 3+ behavior and added-load exception for already weighted bodyweight work remain unchanged.
+- Coach tools exclude planned work from exercise history, retain live unrated volume and explain missing weight, exercise and deload evidence. Quick Log rejects malformed sets together and preserves unknown RIR, explicit bodyweight and supplied load units.
+- Oversized chat requests get one reduced retry. Oversized workout logs go intact to the configured fallback. Rate limits allow one primary retry for waits up to ten seconds. Longer waits go directly to fallback or a safe error. Streaming never restarts after output begins.
+- 747/747 Vitest tests across 89 files (API 297, web 231, shared 219), up from 725. Lint, changed-file formatting, workspace and E2E typechecks and production build passed on Node 24.24.0 with disposable MongoDB 7.0.24. AI tests used mocks only. Live provider behavior and coverage were not revalidated.
+- Isolated Playwright passed 40/40 standard and 4/4 production PWA checks on Pixel 7 Chromium and iPhone 13 WebKit. Four temporary checks passed across both engines for mocked coach replies and Quick Log submissions preserving total load and unknown RIR. One sync request was interrupted during teardown. Both Quick Log checks passed again after waiting for successful HTTP responses. No application changes were needed. Physical devices remain unverified.
+
+## Phase 3 — Fitness analytics correctness
+
+- Weekly and four-week totals include logged primary muscles without targets. Their approved API status is `unrated` with null bounds. Live volume still includes valid in-progress work. Completed history, reviews and progression exclude unfinished workouts. Deload compares the latest two completed sessions with working sets.
+- PRs respect workout and set order. Above ten reps the timeline and review omit `estimated1RM` as approved. Weighted pull-up estimates use the same cutoff. A first eligible estimate establishes a baseline. Zero-increment bodyweight exercises retain rep progression.
+- Adherence uses seven IST dates per requested week through today. Each training key counts once per calendar week, including shifted workouts. Historical calculations use the current plan. Without a plan only recorded outcomes are available. Approved fixture corrections mark completed work explicitly and verify 20/27 adherence, 20/26 excluding the excused skip.
+- Sparse trends compute both calendar windows even without a log on the prior closing date. The unchanged maintenance formula produced 2,520 kcal/day at 2,300 kcal/day intake and −0.2 kg/week in a synthetic check.
+- 725/725 Vitest tests across 88 files (API 282, web 231, shared 212). Lint, changed-file formatting, workspace and E2E typechecks and production build passed on Node 24.24.0 with disposable MongoDB 7.0.24. Coverage was not rerun.
+- Isolated Playwright passed 40/40 standard checks on rerun and 4/4 production PWA checks across Chromium and WebKit. The initial standard run passed 39/40. Pixel 7 RIR chip deselection timed out once and passed unchanged on rerun. The cause remains unconfirmed.
+- Separate temporary checks passed on both engines using synthetic DB shrugs. The PR timeline showed the eligible estimate and omitted it at 11 reps. Weekly and rolling volume showed two traps sets with no target or below-target warning.
+
+## Phase 2B — approved local checkpoint
+
+The validated baseline is 711 unit and integration tests and 44 browser checks. Hosted Linux CI remains pending.
+
+After an offline restart, both browsers lost the Resume Workout action with an empty queue. With a pending set, the upload succeeded but resuming showed a blank workout. React Query now starts with the browser's network state and refetches stale or failed plan and today's session queries on reconnect. IDs, API, database schemas, IndexedDB v5 and queue semantics are unchanged.
+
+All 44 Playwright checks passed locally with CI settings and two workers, 22 each on Chromium (Pixel 7) and WebKit (iPhone 13). The default suite passed 40/40 including the original 30. The separate production service worker suite passed 4/4. Both engines exercised two-tab Web Locks, offline editing, retry, ordering, deletion, restoration and reload recovery. See [testing](TESTING.md) for isolation and scope. Starting a new live workout still needs connectivity. The offline shell does not cache API responses.
+
+## Phase 2B baseline
+
+- 711/711 Vitest tests across 88 files. API 275, web 230, shared 206. All existing assertions, fixtures and snapshots retained.
+- Lint, changed-file formatting, workspace and E2E typechecks and production build passed. Service worker precache contained 36 entries.
+- Vitest 4 source coverage in statements / branches / functions / lines order. Shared 95.54 / 85.73 / 97.38 / 96.55%, above unchanged 80% thresholds. Web 69.14 / 64.20 / 60.86 / 71.01%. No API coverage script. See [testing](TESTING.md) for scope changes.
+- Windows, temporary Node 24.24.0, npm 10.9.2, disposable mongod 7.0.24. The Phase 1E.3 strict dependency check used npm 11.21.3, Mongoose 9.13.4, one MongoDB driver 7.9.1, BSON 7.3.4 and Memory Server 12.0.0.
+- Phase 1E.2 verified that Mongoose 8.24.10 and 9.13.4 read each other's synthetic writes. Verified 10 collections, 125 paths, 29 indexes and 12 documents. Fresh indexes omit obsolete background metadata. No data migration required by these tests.
+
+## Security snapshot
+
+The old hardcoded signing value remains in Git history. Rotate it if it was ever used outside tests.
+
+All five identified driver advisories resolved. No known direct Mongoose finding at validation. Audit results change over time.
+
+- Production audit reported zero vulnerabilities after upgrading Zod 3.25.76 to 4.6.7. [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5) lists 4.6.6 as the first patched version.
+- Full npm audit reported eight moderate development findings in the ESLint and Workbox dependency trees. Affected packages were `eslint`, `file-entry-cache`, `flat-cache`, `glob`, `minimatch`, `rimraf`, `vite-plugin-pwa` and `workbox-build`. No high or critical findings. Production audit remains clean.
+- [Vitest](https://github.com/vitest-dev/vitest/security/advisories/GHSA-5xrq-8626-4rwp) and coverage-v8 moved from 2.1.9 to 4.1.12, removing [Tinypool](https://github.com/tinylibs/tinypool/security/advisories/GHSA-5gmw-xhrv-c9v3) 1.1.1. [Happy DOM](https://github.com/advisories/GHSA-834v-8h66-3h79) 15.11.7 to 21.0.4. [Vite](https://github.com/vitejs/vite/security/advisories/GHSA-p4f5-76q4-ffq7) 5.4.21 to 7.3.8, React plugin 4.7.0 to 5.2.0 and PWA plugin 0.21.2 to 2.0.0.
+
+## Historical pre-release blockers
+
+Verify deployed Node and Atlas versions, authentication options, recoverable backup and Linux CI before deployment. Package engines target Node 24. Verify every Render runtime and build override against the CI pin in [`.node-version`](../.node-version). Confirm optional Linux LZMA handling and Memory Server's default mongod 8.3.16. Neither was exercised locally.
+
+Installed device behavior, older tabs, cross-tab coordination without Web Locks and multiple API processes remain unverified. No exactly-once guarantee. See [decisions](DECISIONS.md).

@@ -30,7 +30,8 @@ const mockLiftProgress: ExercisePRs = {
 
 const mockDeloadActive: DeloadRecommendation = {
   suggestDeload: true,
-  reason: 'Total reps dropped on 3 exercises over consecutive sessions with elevated fatigue (4/5). Suggest a 1-week deload: cut working sets by ~40% and keep RIR 2–3.',
+  reason:
+    'Total reps dropped on 3 exercises over consecutive sessions with elevated fatigue (4/5). Suggest a 1-week deload: cut working sets by ~40% and keep RIR 2–3.',
   dropCount: 3,
   fatigue: 4,
 };
@@ -54,12 +55,13 @@ describe('ProgressView Component', () => {
     );
 
     expect(screen.getByText(/incline db press/i)).toBeDefined();
-    expect(screen.getByText(/pull-up/i)).toBeDefined();
+    expect(screen.queryByText(/^pull-up$/i)).toBeNull();
+    expect(screen.getByText(/weighted pull-up/i)).toBeDefined();
     expect(screen.getByText(/bulgarian split squat/i)).toBeDefined();
 
-    const pullUpBtn = screen.getByRole('button', { name: /pull-up/i });
+    const pullUpBtn = screen.getByRole('button', { name: /pull-up \(bw\)/i });
     fireEvent.click(pullUpBtn);
-    expect(handleSelect).toHaveBeenCalledWith('pull-up');
+    expect(handleSelect).toHaveBeenCalledWith('pull-up-bw');
   });
 
   it('renders PR milestone cards with max load and best estimated 1RM', () => {
@@ -109,4 +111,3 @@ describe('ProgressView Component', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 });
-

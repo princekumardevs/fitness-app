@@ -14,6 +14,11 @@ import { SkipBottomSheet, type SkipConfirmData, REASON_CONFIG } from './SkipBott
 const ALL_PLAN_KEYS: PlanDayKey[] = ['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7'];
 
 interface TodayViewProps {
+  loading?: boolean;
+  unavailable?: boolean;
+  onRetry?: () => void;
+  starting?: boolean;
+  startFailed?: boolean;
   dateStr: string;
   planDays: IPlanDay[];
   selectedKey: PlanDayKey;
@@ -45,6 +50,11 @@ export const TodayView: React.FC<TodayViewProps> = ({
   selectedKey,
   onSelectKey,
   onStartSession,
+  loading,
+  unavailable,
+  onRetry,
+  starting,
+  startFailed,
   activeSessionId,
   onNavigateToDaily,
   readiness = null,
@@ -183,6 +193,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
               className="flex-1 min-w-0 font-semibold rounded-md transition-all duration-150 flex items-center justify-center select-none active:scale-95"
               style={{
                 minHeight: 'var(--tap-min)',
+                minWidth: 'var(--tap-min)',
                 fontSize: 'clamp(0.75rem, 2.8vw, 0.875rem)',
                 fontFamily: 'var(--font-mono)',
                 background: isSelected ? 'var(--color-primary)' : 'transparent',
@@ -197,7 +208,18 @@ export const TodayView: React.FC<TodayViewProps> = ({
       </nav>
 
       {/* Skipped State Banner */}
-      {isSkipped ? (
+      {startFailed && (
+        <p role="alert">Couldn’t start the workout. Check your connection and try again.</p>
+      )}
+      {loading ? (
+        <p role="status">Checking today’s workouts…</p>
+      ) : unavailable ? (
+        <div role="alert">
+          Couldn’t load today’s workout. <Button onClick={onRetry}>Retry</Button>
+        </div>
+      ) : !planDays.some((day) => day.key === selectedKey) ? (
+        <p role="status">No plan available for {selectedKey}.</p>
+      ) : isSkipped ? (
         <Card
           className="p-6 sm:p-7 flex flex-col items-center text-center gap-4"
           style={{
@@ -261,6 +283,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
             <Button
               variant="primary"
               size="md"
+              isLoading={starting}
               onClick={() => onStartSession(currentPlan.key)}
               className="w-full"
             >
@@ -440,6 +463,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
             <Button
               variant="primary"
               size="lg"
+              isLoading={starting}
               onClick={() => onStartSession(currentPlan.key)}
               className="w-full"
             >

@@ -46,6 +46,43 @@ describe('Progression Insights API (GET /api/v1/insights/progression)', () => {
     });
   });
 
+  it('Today respects zero increments and skips unfinished and warmup-only history', async () => {
+    const exercise = 'push-up';
+    await Exercise.create({
+      slug: exercise,
+      name: 'Push-up',
+      type: 'bodyweight',
+      primaryMuscle: 'chest',
+      increment: 0,
+    });
+    await PlanDay.create({
+      key: 'D2',
+      name: 'Push',
+      kind: 'training',
+      items: [{ exercise, sets: 1, repMin: 8, repMax: 12, restSec: 90 }],
+    });
+    for (const [index, status] of (['completed', 'in_progress', 'completed'] as const).entries()) {
+      const session = await Session.create({ date: '2026-10-2' + index, status, planDayKey: 'D2' });
+      await SetLog.create({
+        sessionId: session._id,
+        exercise,
+        setIndex: 1,
+        reps: index === 0 ? 12 : 6,
+        rir: 1,
+        isWarmup: index === 2,
+        updatedAt: new Date(),
+        clientId: 'push-' + index,
+      });
+    }
+    const res = await request(app)
+      .get('/api/v1/today?date=2026-11-03')
+      .set('Cookie', ['token=' + authToken]);
+    expect(res.body.suggestions[exercise]).toMatchObject({
+      action: 'add_reps',
+      suggestedRepsMin: 13,
+    });
+  });
+
   afterAll(async () => {
     await disconnectDb();
     if (mongod) await mongod.stop();
@@ -77,6 +114,7 @@ describe('Progression Insights API (GET /api/v1/insights/progression)', () => {
 
   it('suggests load increase when all sets in last session hit top of rep range at RIR <= 2', async () => {
     const session = await Session.create({
+      status: 'completed',
       date: '2026-11-01',
       planDayKey: 'D1',
       finishedAt: new Date(),

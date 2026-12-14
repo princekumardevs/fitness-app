@@ -1,89 +1,20 @@
-import { test, expect, type Page } from '@playwright/test';
-import jwt from 'jsonwebtoken';
-
-const JWT_SECRET = 'dc6a35e9194d5e8b9f8bc65da9bf49e755711d816d58cceba91973f534a35bb0';
-const AUTH_TOKEN = jwt.sign({ sub: 'single-user' }, JWT_SECRET, { expiresIn: '30d' });
-
-test.beforeEach(async ({ context }) => {
-  await context.addCookies([
-    {
-      name: 'token',
-      value: AUTH_TOKEN,
-      domain: 'localhost',
-      path: '/',
-      httpOnly: true,
-      sameSite: 'Lax',
-    },
-  ]);
-});
-
-/**
- * Playwright E2E: Mobile Bug Reproductions (Pixel 7 and iPhone 13)
- * Reproduces:
- * 1. Stepper +/- buttons, RIR chips, and exercise card glitching on mobile
- * 2. Dialogs and bottom sheets missing / trapped in ancestors with transforms / not in Portal
- * 3. Rest timer failing in background (not timestamp-based, doesn't survive reloads, no endsAt stored)
- */
-
-async function loginIfNeeded(page: Page) {
-  await page.waitForLoadState('domcontentloaded');
-
-  const unlockHeading = page.locator('text=Enter your passcode');
-  try {
-    if (await unlockHeading.isVisible({ timeout: 1000 }).catch(() => false)) {
-      await page.fill('input[type="password"]', '1234');
-      await page.click('button[type="submit"]');
-    }
-  } catch {
-    // Already authenticated via cookie
-  }
-
-  await page
-    .locator('text=FITTRACK')
-    .or(page.locator('nav[aria-label="Main navigation"]'))
-    .or(page.locator('text=Quick Log with AI'))
-    .first()
-    .waitFor({ state: 'visible', timeout: 15000 });
-}
-
+import { drained, offline, session, queue } from './workout.js';
+import { test, expect, openToday, startWorkout, type Page } from './fixtures.js';
 async function navigateToActiveWorkout(page: Page) {
-  await page.goto('/');
-  await loginIfNeeded(page);
-
+  await openToday(page);
+  await startWorkout(page);
   await page
-    .locator('nav[aria-label="Main navigation"]')
-    .waitFor({ state: 'visible', timeout: 15000 });
-
-  const quickLog = page.locator('text=Quick Log with AI');
-  if (await quickLog.isVisible({ timeout: 1000 }).catch(() => false)) {
-    return;
-  }
-
-  // Wait for either Resume Workout or Start Workout / Train Anyway button to appear once sessions load
-  const startOrResumeBtn = page
-    .locator('button:has-text("Resume Workout")')
-    .or(page.locator('button:has-text("Start Workout")'))
-    .or(page.locator('button:has-text("Train Anyway")'))
-    .first();
-
-  await startOrResumeBtn.waitFor({ state: 'visible', timeout: 15000 });
-  await startOrResumeBtn.click();
-
-  await quickLog.waitFor({ state: 'visible', timeout: 15000 });
+    .getByRole('button', { name: /Add Set/ })
+    .first()
+    .click();
+  await expect(page.locator('[data-testid^="set-row-"]').first()).toBeVisible();
 }
-
 test.describe('Bug 1: Stepper, RIR chips, and Exercise Log Card glitch on mobile', () => {
-  test('RIR chips: cannot deselect an already selected RIR chip', async ({ page }) => {
+  test('RIR chips: can deselect an already selected RIR chip', async ({ page }) => {
     await navigateToActiveWorkout(page);
 
     // Ensure a set exists
     const setRow = page.locator('[data-testid^="set-row-"]').first();
-    if (!(await setRow.isVisible().catch(() => false))) {
-      const addSetBtn = page.locator('button:has-text("Add Set")').first();
-      await addSetBtn.click();
-      await page.waitForTimeout(1000);
-    }
-    await setRow.waitFor({ state: 'visible' });
 
     // Select RIR chip "2"
     const rir2Btn = setRow.locator('button:has-text("2")').last();
@@ -92,7 +23,6 @@ test.describe('Bug 1: Stepper, RIR chips, and Exercise Log Card glitch on mobile
 
     // Tap the active RIR chip again — it should toggle / deselect
     await rir2Btn.click();
-    // FAILS CURRENTLY: chip stays aria-pressed="true" and cannot be deselected
     await expect(rir2Btn).toHaveAttribute('aria-pressed', 'false');
   });
 
@@ -141,7 +71,6 @@ test.describe('Bug 2: Dialogs and bottom sheets on mobile', () => {
       return el.parentElement === document.body || el.parentElement?.id === 'portal-root';
     });
 
-    // FAILS CURRENTLY: SkipBottomSheet is a child of ExerciseCard <article>, creating stacking context bug on mobile
     expect(isDirectChildOfBodyOrPortal).toBe(true);
   });
 
@@ -164,9 +93,20 @@ test.describe('Bug 2: Dialogs and bottom sheets on mobile', () => {
     // Check that body scroll lock is engaged
     const bodyOverflow = await page.evaluate(() => document.body.style.overflow);
 
-    // FAILS CURRENTLY: finish dialog is rendered inside SessionLogger, not in Portal, and no scroll lock
     expect(isPortal).toBe(true);
     expect(bodyOverflow).toBe('hidden');
+
+    const saved = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'PATCH' && /\/sessions\/[^/]+$/.test(response.url()),
+    );
+    await finishDialog.getByRole('button', { name: 'Save & Finish' }).click();
+    const response = await saved;
+    expect(response.ok()).toBe(true);
+    expect(await response.json()).toMatchObject({
+      status: 'completed',
+      finishedAt: expect.any(String),
+    });
   });
 });
 
@@ -198,8 +138,54 @@ test.describe('Bug 3: Rest timer fails in background', () => {
       return localStorage.getItem('rest_timer_ends_at');
     });
 
-    // FAILS CURRENTLY: RestTimer does not store endsAt in localStorage or IndexedDB at all
     expect(endsAt).toBeTruthy();
     expect(Number(endsAt)).toBeGreaterThan(Date.now());
   });
+});
+
+test('Today defers unused insights and new sets start unrated', async ({ page }) => {
+  const unused: string[] = [];
+  page.on('request', (req) => {
+    const path = new URL(req.url()).pathname;
+    if (/\/(measurements|deload)$/.test(path)) unused.push(path);
+  });
+  await navigateToActiveWorkout(page);
+  const row = page.locator('[data-testid^="set-row-"]').first();
+  const step = row.getByRole('button', { name: '+2.5', exact: true });
+  expect({
+    unused,
+    width: Math.round((await step.boundingBox())!.width),
+    selected: await row.locator('[aria-pressed=true]').count(),
+  }).toEqual({ unused: [], width: 44, selected: 0 });
+});
+
+test('another rating resets a paused rest and offline clears survive sync', async ({ page }) => {
+  await navigateToActiveWorkout(page);
+  const row = page.getByTestId(/^set-row-/).first();
+  const rate = row.getByRole('button', { name: '1', exact: true });
+  await rate.click();
+  await expect(rate).toHaveAttribute('aria-pressed', 'true');
+  await page.getByLabel('Pause rest timer').click();
+  await expect(page.getByLabel('Resume rest timer')).toBeVisible();
+  const zero = row.getByRole('button', { name: '0', exact: true });
+  await zero.click();
+  await expect(page.getByLabel('Pause rest timer')).toBeVisible();
+  await expect(zero).toHaveAttribute('aria-pressed', 'true');
+  await drained(page);
+  const [workout] = await (await page.request.get('/api/v1/sessions')).json();
+  expect((await session(page, workout._id)).sets[0]?.rir).toBe(0);
+  await offline(page);
+  await zero.click();
+  for (const input of await row.getByRole('spinbutton').all()) {
+    await input.fill('');
+    await input.blur();
+  }
+  await expect
+    .poll(async () => Object.keys((await queue(page))[0]?.payload ?? {}))
+    .toEqual(expect.arrayContaining(['load', 'reps', 'rir']));
+  await page.context().setOffline(false);
+  await drained(page);
+  const saved = (await session(page, workout._id)).sets[0]!;
+  expect(saved).toBeDefined();
+  for (const key of ['load', 'reps', 'rir']) expect(saved).not.toHaveProperty(key);
 });

@@ -5,19 +5,18 @@ import {
   type CachedSession,
   type CachedSet,
 } from './index.js';
-import { apiClient } from '../api/client.js';
+import { apiClient, ApiError } from '../api/client.js';
+import {
+  batches,
+  planQueue,
+  reKeyPullUpSlug,
+  uniqueResults,
+  wireOperation,
+  type Batch,
+} from './syncBatch.js';
+import { applySetEdit, recordAppliedEdit } from './syncCache.js';
 
 const MAX_RETRIES = 5;
-
-function reKeyPullUpSlug(payload: Record<string, unknown>): Record<string, unknown> {
-  const ex = payload['exercise'];
-  if (ex === 'pull-up' || ex === 'pullup') {
-    const load = payload['load'];
-    const targetSlug = typeof load === 'number' && load > 0 ? 'weighted-pull-up' : 'pull-up-bw';
-    return { ...payload, exercise: targetSlug };
-  }
-  return payload;
-}
 
 type StatusListener = () => void;
 const listeners = new Set<StatusListener>();
@@ -58,216 +57,462 @@ export async function getFailedSyncOperations(): Promise<SyncQueueItem[]> {
 }
 
 export async function retryFailedOperation(id: number): Promise<void> {
-  await db.syncQueue.update(id, {
-    status: 'pending',
+  await db.transaction('rw', db.syncQueue, async () => {
+    const item = await db.syncQueue.get(id);
+    if (item?.status !== 'failed') return;
+    await db.syncQueue.update(id, {
+      status: 'pending',
+      revision: (item.revision ?? 0) + 1,
+      retryCount: 0,
+      nextRetryAt: undefined,
+      lastError: undefined,
+    });
+  });
+  notifyListeners();
+  await requestFlush();
+}
+
+export async function dismissFailedOperation(id: number): Promise<void> {
+  await db.transaction('rw', db.syncQueue, async () => {
+    if ((await db.syncQueue.get(id))?.status === 'failed') await db.syncQueue.delete(id);
+  });
+  notifyListeners();
+  wake();
+}
+
+export type Mutation = Omit<SyncQueueItem, 'id' | 'createdAt' | 'revision'>;
+
+type SyncOutcome = { item: SyncQueueItem; status: SyncReply['results'][number]['status'] };
+const observers = new Set<(outcomes: SyncOutcome[]) => void>();
+
+export function subscribeToSyncResults(observer: (outcomes: SyncOutcome[]) => void) {
+  observers.add(observer);
+  return () => {
+    observers.delete(observer);
+  };
+}
+
+async function coalesce(op: Mutation): Promise<void> {
+  const pending = await db.syncQueue.where('clientId').equals(op.clientId).toArray();
+  const current = pending
+    .filter((item) => item.status !== 'failed' && item.entity === op.entity)
+    .at(-1);
+  if (current?.id === undefined) {
+    await db.syncQueue.add({ ...op, status: 'pending', retryCount: 0, createdAt: Date.now() });
+    return;
+  }
+
+  // Only an unsent offline create can disappear without a compensating delete.
+  if (
+    current.action === 'upsert' &&
+    current.isNew &&
+    !current.retryCount &&
+    op.action === 'delete'
+  ) {
+    await db.syncQueue.delete(current.id);
+    if (op.entity === 'session') {
+      await db.syncQueue
+        .filter(
+          (child) =>
+            child.status !== 'failed' &&
+            child.entity === 'set' &&
+            child.payload.sessionId === op.clientId,
+        )
+        .delete();
+    }
+    return;
+  }
+
+  // A soft delete must not erase unsynced edits to a persisted record.
+  // Otherwise a later undo can bring back its pre-edit contents.
+  if (
+    op.action === 'delete' &&
+    current.action === 'upsert' &&
+    current.isNew === undefined &&
+    (op.entity === 'session' || op.entity === 'set')
+  ) {
+    await db.syncQueue.add({ ...op, status: 'pending', retryCount: 0, createdAt: Date.now() });
+    return;
+  }
+
+  await db.syncQueue.update(current.id, {
+    opId: op.opId,
+    // Caller-generated IDs can repeat for two edits in the same millisecond.
+    revision: (current.revision ?? 0) + 1,
+    action: op.action,
+    updatedAt: op.updatedAt,
+    payload:
+      current.action === 'upsert' && op.action === 'upsert'
+        ? { ...current.payload, ...op.payload }
+        : op.payload,
     retryCount: 0,
     nextRetryAt: undefined,
     lastError: undefined,
   });
-  notifyListeners();
-  await flushSyncQueue();
 }
 
-export async function dismissFailedOperation(id: number): Promise<void> {
-  await db.syncQueue.delete(id);
+async function updateCache(op: Mutation): Promise<void> {
+  const { clientId, payload, updatedAt } = op;
+  if (op.entity === 'daily' && op.action === 'upsert') {
+    const date = (payload.date as string) || clientId.replace(/^daily-/, '');
+    const cached = await db.cachedDailyLogs.get(date);
+    await db.cachedDailyLogs.put({ ...cached, ...payload, date, updatedAt } as CachedDailyLog);
+  } else if (op.entity === 'session') {
+    const cached = await db.cachedSessions.get(clientId);
+    if (op.action === 'delete') {
+      // Keep the details for offline undo. An unsent create has no history.
+      if (!cached?._id) return db.cachedSessions.delete(clientId);
+      await db.cachedSessions.update(clientId, { deletedAt: updatedAt, updatedAt });
+      return;
+    }
+    await db.cachedSessions.put({ ...cached, ...payload, clientId, updatedAt } as CachedSession);
+  } else if (op.entity === 'set') {
+    // The offline detail reader uses the embedded sets. Keep that projection
+    // current even if the acknowledgement arrives while the view is closed.
+    if (typeof payload.sessionId === 'string') {
+      const parent = await db.cachedSessions.get(payload.sessionId);
+      if (parent?.sets) {
+        applySetEdit({ ...parent, sets: parent.sets }, op);
+        await db.cachedSessions.update(payload.sessionId, { sets: parent.sets });
+      }
+    }
+    if (op.action === 'delete') return db.cachedSets.delete(clientId);
+    const cached = await db.cachedSets.get(clientId);
+    await db.cachedSets.put({ ...cached, ...payload, clientId, updatedAt } as CachedSet);
+  }
+}
+
+async function persistOperations(inputs: Mutation[]) {
+  await db.transaction(
+    'rw',
+    db.syncQueue,
+    db.cachedDailyLogs,
+    db.cachedSessions,
+    db.cachedSets,
+    async () => {
+      for (const input of inputs) {
+        const op =
+          input.entity === 'set' ? { ...input, payload: reKeyPullUpSlug(input.payload) } : input;
+        await coalesce(op);
+        try {
+          await updateCache(op);
+        } catch {
+          // A cache failure must not discard a queued mutation.
+        }
+      }
+    },
+  );
   notifyListeners();
 }
 
 export async function enqueueOperation(
-  opInput: Omit<SyncQueueItem, 'id' | 'createdAt'>,
+  opInput: Mutation,
   options: { autoFlush?: boolean } = { autoFlush: true },
 ): Promise<void> {
-  const op =
-    opInput.entity === 'set' ? { ...opInput, payload: reKeyPullUpSlug(opInput.payload) } : opInput;
-  // Collapse pending operations for the same (entity, clientId)
-  const existingPending = (await db.syncQueue.toArray()).filter(
-    (item) =>
-      item.status !== 'failed' && item.entity === op.entity && item.clientId === op.clientId,
-  );
-  const latestExisting = existingPending[existingPending.length - 1];
+  await persistOperations([opInput]);
+  if (options.autoFlush !== false) wake();
+  else if (!isFlushing) await scheduleRetry();
+}
 
-  if (latestExisting?.id !== undefined) {
-    if (latestExisting.action === 'upsert' && op.action === 'upsert') {
-      await db.syncQueue.update(latestExisting.id, {
-        opId: op.opId,
-        updatedAt: op.updatedAt,
-        payload: { ...latestExisting.payload, ...op.payload },
-        retryCount: 0,
-        nextRetryAt: undefined,
-      });
-    } else if (latestExisting.action === 'upsert' && op.action === 'delete') {
-      if (latestExisting.isNew) {
-        // Offline create -> edit -> delete collapses to zero server operations
-        await db.syncQueue.delete(latestExisting.id);
-        if (op.entity === 'session') {
-          const childSets = (await db.syncQueue.toArray()).filter(
-            (item) =>
-              item.status !== 'failed' &&
-              item.entity === 'set' &&
-              item.payload['sessionId'] === op.clientId,
-          );
-          for (const child of childSets) {
-            if (child.id !== undefined) await db.syncQueue.delete(child.id);
-          }
-        }
-      } else {
-        await db.syncQueue.update(latestExisting.id, {
-          opId: op.opId,
-          action: 'delete',
-          updatedAt: op.updatedAt,
-          payload: op.payload,
-          retryCount: 0,
-          nextRetryAt: undefined,
-        });
-      }
-    } else if (latestExisting.action === 'delete' && op.action === 'upsert') {
-      await db.syncQueue.update(latestExisting.id, {
-        opId: op.opId,
-        action: 'upsert',
-        updatedAt: op.updatedAt,
-        payload: op.payload,
-        retryCount: 0,
-        nextRetryAt: undefined,
-      });
-    } else {
-      await db.syncQueue.add({
-        ...op,
-        status: 'pending',
-        retryCount: 0,
-        createdAt: Date.now(),
-      });
-    }
-  } else {
-    const item: SyncQueueItem = {
-      ...op,
-      status: 'pending',
-      retryCount: 0,
-      createdAt: Date.now(),
-    };
-    await db.syncQueue.add(item);
-  }
-
-  // Update in-memory / local caches for optimistic offline reads
+// Persist a user action (including any dependent prefill rows) before
+// publishing optimistic state. Only an exact, committed result can authorize
+// follow-up actions such as opening a server-generated ID or offering undo.
+export async function submitOperations(ops: [Mutation, ...Mutation[]], onQueued: () => void) {
+  const first = ops[0];
+  let outcome: SyncOutcome | undefined;
+  const unsubscribe = subscribeToSyncResults((results) => {
+    outcome ??= results.find(
+      ({ item }) =>
+        item.opId === first.opId &&
+        item.clientId === first.clientId &&
+        item.entity === first.entity,
+    );
+  });
   try {
-    if (op.entity === 'daily' && op.action === 'upsert') {
-      const date = (op.payload['date'] as string) || op.clientId.replace(/^daily-/, '');
-      await db.cachedDailyLogs.put({
-        date,
-        ...op.payload,
-        updatedAt: op.updatedAt,
-      } as CachedDailyLog);
-    } else if (op.entity === 'session') {
-      if (op.action === 'upsert') {
-        await db.cachedSessions.put({
-          clientId: op.clientId,
-          ...op.payload,
-          updatedAt: op.updatedAt,
-        } as CachedSession);
-      } else if (op.action === 'delete') {
-        await db.cachedSessions.delete(op.clientId);
-      }
-    } else if (op.entity === 'set') {
-      if (op.action === 'upsert') {
-        await db.cachedSets.put({
-          clientId: op.clientId,
-          ...op.payload,
-          updatedAt: op.updatedAt,
-        } as CachedSet);
-      } else if (op.action === 'delete') {
-        await db.cachedSets.delete(op.clientId);
+    await persistOperations(ops);
+    onQueued();
+    if (!disposed && !authPaused && navigator.onLine) {
+      if (isFlushing) {
+        flushRequested = true;
+        await new Promise<void>((resolve) => {
+          const stop = subscribeToSyncStatus(() => {
+            if (!isFlushing) {
+              stop();
+              resolve();
+            }
+          });
+        });
+      } else {
+        await flushSyncQueue();
       }
     }
-  } catch {
-    // Cache failures shouldn't prevent queue insertion
-  }
-
-  notifyListeners();
-
-  // If online and autoFlush is enabled, kick off flush asynchronously
-  if (options.autoFlush !== false && typeof navigator !== 'undefined' && navigator.onLine) {
-    void flushSyncQueue();
+    return outcome?.status ?? 'queued';
+  } finally {
+    unsubscribe();
   }
 }
 
 let isFlushing = false;
+let flushRequested = false;
+let disposed = false;
+let authPaused = false;
+let lifecycle = 0;
+let timer: ReturnType<typeof setTimeout> | undefined;
+let scheduleVersion = 0;
+let disposeActive: (() => void) | undefined;
 
-export async function flushSyncQueue(): Promise<{ syncedCount: number; failedCount: number }> {
+function online() {
+  return typeof navigator === 'undefined' || navigator.onLine;
+}
+function requestFlush() {
+  if (disposed || !online()) return;
   if (isFlushing) {
-    return { syncedCount: 0, failedCount: 0 };
+    flushRequested = true;
+    return;
   }
+  return flushSyncQueue();
+}
 
-  // Check connectivity
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    return { syncedCount: 0, failedCount: 0 };
-  }
+function cancelWakeup() {
+  ++scheduleVersion;
+  if (timer !== undefined) clearTimeout(timer);
+  timer = undefined;
+}
 
-  const now = Date.now();
-  const allItems = await db.syncQueue.toArray();
-  const items = allItems.filter(
-    (item) => item.status !== 'failed' && (!item.nextRetryAt || item.nextRetryAt <= now),
+function arm(delay: number) {
+  cancelWakeup();
+  if (!disposeActive || authPaused || !online()) return;
+  const token = scheduleVersion;
+  timer = setTimeout(
+    () => {
+      if (token !== scheduleVersion) return;
+      timer = undefined;
+      wake();
+    },
+    Math.max(0, Math.min(delay, 2147483647)),
   );
-  if (items.length === 0) {
-    return { syncedCount: 0, failedCount: 0 };
-  }
+}
 
-  isFlushing = true;
-  notifyListeners();
-
+async function scheduleRetry() {
+  cancelWakeup();
+  if (!disposeActive || authPaused || !online()) return;
+  const token = scheduleVersion;
   try {
-    const operations = items.map((item) => ({
-      id: item.opId,
-      entity: item.entity,
-      action: item.action,
-      clientId: item.clientId,
-      updatedAt: item.updatedAt,
-      payload: item.entity === 'set' ? reKeyPullUpSlug(item.payload) : item.payload,
-    }));
-
-    const response = await apiClient.sync(operations);
-    let syncedCount = 0;
-    let failedCount = 0;
-
-    for (const res of response.results) {
-      const matchingItem = items.find((i) => i.opId === res.id);
-      if (!matchingItem?.id) continue;
-
-      if (res.status === 'applied' || res.status === 'skipped') {
-        await db.syncQueue.delete(matchingItem.id);
-        syncedCount++;
-      } else {
-        // Conflict or validation error: mark permanently failed so it doesn't block the queue
-        await db.syncQueue.update(matchingItem.id, {
-          status: 'failed',
-          lastError: res.error ?? 'Sync conflict',
-        });
-        failedCount++;
-      }
+    const rows = await db.syncQueue.toArray();
+    if (token !== scheduleVersion) return;
+    let earliest = Infinity;
+    for (const { item, before } of planQueue(rows)) {
+      if (!before.length && item.nextRetryAt !== undefined)
+        earliest = Math.min(earliest, item.nextRetryAt);
     }
+    if (Number.isFinite(earliest)) arm(earliest - Date.now());
+  } catch {
+    // A transient local storage failure must not spin or strand the scheduler.
+    if (token === scheduleVersion) arm(2000);
+  }
+}
 
-    notifyListeners();
-    return { syncedCount, failedCount };
-  } catch (err) {
-    const errMsg = err instanceof Error ? err.message : 'Network sync error';
+function wake() {
+  if (disposed || authPaused || !online()) return;
+  // flushSyncQueue rearms on local failure. An event has no caller to
+  // receive the rejection, unlike an explicit flush.
+  void requestFlush()?.catch(() => undefined);
+}
+
+// Explicit ownership avoids abandoned listeners after remounts and reloads.
+export function startSyncManager() {
+  disposeActive?.();
+  disposed = false;
+  authPaused = false;
+  const generation = ++lifecycle;
+  const resume = () => {
+    if (!document.hidden) wake();
+  };
+  window.addEventListener('online', wake);
+  window.addEventListener('offline', cancelWakeup);
+  window.addEventListener('pageshow', wake);
+  window.addEventListener('focus', resume);
+  document.addEventListener('visibilitychange', resume);
+  disposeActive = () => {
+    if (generation !== lifecycle) return;
+    ++lifecycle;
+    disposed = true;
+    flushRequested = false;
+    cancelWakeup();
+    window.removeEventListener('online', wake);
+    window.removeEventListener('offline', cancelWakeup);
+    window.removeEventListener('pageshow', wake);
+    window.removeEventListener('focus', resume);
+    document.removeEventListener('visibilitychange', resume);
+    disposeActive = undefined;
+  };
+  wake();
+  return disposeActive;
+}
+
+type SyncReply = Awaited<ReturnType<typeof apiClient.sync>>;
+type Totals = { syncedCount: number; failedCount: number };
+
+function matches(item: SyncQueueItem, current: SyncQueueItem | undefined) {
+  return (
+    current &&
+    current.status !== 'failed' &&
+    current.opId === item.opId &&
+    current.revision === item.revision &&
+    current.retryCount === item.retryCount
+  );
+}
+
+// Later chunks and reduced HTTP 413 requests may have waited behind network
+// I/O. Recheck the snapshot, and mark only the creates about to be transmitted.
+async function prepare(items: SyncQueueItem[]) {
+  return db.transaction('rw', db.syncQueue, async () => {
+    const current = await db.syncQueue.bulkGet(items.map((item) => item.id!));
+    const ready = items.filter(
+      (item, i) =>
+        matches(item, current[i]) &&
+        (!current[i]?.nextRetryAt || current[i]!.nextRetryAt! <= Date.now()),
+    );
+    for (const item of ready) {
+      if (item.isNew) await db.syncQueue.update(item.id!, { isNew: false });
+    }
+    return ready;
+  });
+}
+
+async function reconcile(
+  items: SyncQueueItem[],
+  reply: unknown,
+  reason: string,
+  permanent = false,
+) {
+  const results = uniqueResults(reply);
+  const outcomes: SyncOutcome[] = [];
+  let failures = 0;
+  // Compare and apply each outcome in one write transaction. In particular,
+  // neither a stale partial reply nor a failed reduced request can charge B for A.
+  await db.transaction('rw', db.syncQueue, async () => {
     for (const item of items) {
-      if (item.id === undefined) continue;
-      const nextRetry = (item.retryCount ?? 0) + 1;
-      if (nextRetry >= MAX_RETRIES) {
-        await db.syncQueue.update(item.id, {
+      const id = item.id!;
+      if (!matches(item, await db.syncQueue.get(id))) continue;
+      const result = results.get(item.opId);
+      if (result?.status === 'applied' || result?.status === 'skipped') {
+        await db.syncQueue.delete(id);
+        outcomes.push({ item, status: result.status });
+        continue;
+      }
+      ++failures;
+      if (permanent || result?.status === 'conflict') {
+        await db.syncQueue.update(id, {
           status: 'failed',
-          retryCount: nextRetry,
-          lastError: errMsg,
+          lastError: result?.error ?? reason,
+          nextRetryAt: undefined,
         });
-      } else {
-        const backoffMs = Math.min(60_000, 1000 * Math.pow(2, nextRetry));
-        await db.syncQueue.update(item.id, {
-          retryCount: nextRetry,
-          nextRetryAt: Date.now() + backoffMs,
-          lastError: errMsg,
-        });
+        outcomes.push({ item, status: 'conflict' });
+        continue;
+      }
+      const nextRetry = (item.retryCount ?? 0) + 1;
+      const exhausted = nextRetry >= MAX_RETRIES;
+      await db.syncQueue.update(id, {
+        status: exhausted ? 'failed' : 'pending',
+        retryCount: nextRetry,
+        nextRetryAt: exhausted
+          ? undefined
+          : Date.now() + Math.min(60_000, 1000 * Math.pow(2, nextRetry)),
+        lastError: reason,
+      });
+    }
+  });
+  return { outcomes, failures };
+}
+
+async function flushBatches(generation: number) {
+  const totals: Totals = { syncedCount: 0, failedCount: 0 };
+  const confirmed = new Set<SyncQueueItem>();
+  const plan = planQueue(await db.syncQueue.toArray());
+  const canSend = () => generation === lifecycle && !disposed && !authPaused && online();
+
+  async function send(batch: Batch): Promise<void> {
+    if (!canSend()) return;
+    const local = batch.rejection || batch.ambiguous;
+    const items = local ? batch.items : await prepare(batch.items);
+    if (!items.length || !canSend()) return;
+    let reply: SyncReply | undefined;
+    let permanent = !!batch.rejection;
+    let reason =
+      batch.rejection ??
+      (batch.ambiguous ? 'Ambiguous operation ID' : 'Missing or invalid sync acknowledgment');
+    if (!local) {
+      try {
+        reply = await apiClient.sync(items.map(wireOperation));
+      } catch (error) {
+        const status = error instanceof ApiError ? error.status : undefined;
+        if (status === 401 || status === 403) {
+          // A credentials problem applies to the entire request. Leave all
+          // retry budgets intact until sign-in or an explicit manual flush.
+          if (generation === lifecycle) authPaused = true;
+          return;
+        }
+        if (status === 413 || status === 400 || status === 422) {
+          if (items.length > 1) {
+            const middle = Math.floor(items.length / 2);
+            await send({ items: items.slice(0, middle) });
+            await send({ items: items.slice(middle) });
+            return;
+          }
+          permanent = true;
+          reason =
+            status === 413
+              ? 'HTTP 413: operation is too large'
+              : 'HTTP ' + status + ': invalid sync operation';
+        } else {
+          reason = error instanceof Error ? error.message : 'Network sync error';
+        }
       }
     }
-    notifyListeners();
-    return { syncedCount: 0, failedCount: items.length };
+    const { outcomes, failures } = await reconcile(items, reply, reason, permanent);
+    totals.failedCount += failures;
+    for (const { item, status } of outcomes) {
+      if (status === 'conflict') continue;
+      confirmed.add(item);
+      totals.syncedCount++;
+      if (status === 'applied') recordAppliedEdit(item);
+    }
+    if (outcomes.length) for (const observer of observers) observer(outcomes);
+  }
+  for (const batch of batches(plan, confirmed)) {
+    if (!canSend()) break;
+    await send(batch);
+  }
+  return totals;
+}
+
+export async function flushSyncQueue(): Promise<Totals> {
+  const totals = { syncedCount: 0, failedCount: 0 };
+  if (disposed || isFlushing || !online()) return totals;
+  // Acquire synchronously, before even opening the queue transaction.
+  isFlushing = true;
+  authPaused = false;
+  cancelWakeup();
+  notifyListeners();
+  try {
+    do {
+      flushRequested = false;
+      const generation = lifecycle;
+      const locks = typeof navigator !== 'undefined' && navigator.locks;
+      const result = locks
+        ? await locks.request('FitnessAppDB:sync', () => flushBatches(generation))
+        : await flushBatches(generation);
+      totals.syncedCount += result.syncedCount;
+      totals.failedCount += result.failedCount;
+      if (!flushRequested) await scheduleRetry();
+    } while (flushRequested && !disposed && !authPaused && online());
+    return totals;
+  } catch (error) {
+    // A manual flush can also preempt a pending timer. Retry a failed
+    // local read after a delay, then recheck the persisted deadlines.
+    arm(2000);
+    throw error;
   } finally {
     isFlushing = false;
     notifyListeners();
@@ -276,11 +521,4 @@ export async function flushSyncQueue(): Promise<{ syncedCount: number; failedCou
 
 export function isSyncFlushing(): boolean {
   return isFlushing;
-}
-
-// Auto-register network listeners when in browser
-if (typeof window !== 'undefined') {
-  window.addEventListener('online', () => {
-    void flushSyncQueue();
-  });
 }

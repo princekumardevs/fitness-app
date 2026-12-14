@@ -35,9 +35,9 @@ export interface FourWeekMuscleVolume {
   muscle: string;
   fourWeekTotal: number;
   weeklyAverage: number;
-  targetWeeklyMin: number;
-  targetWeeklyMax: number;
-  status: 'below' | 'optimal' | 'above';
+  targetWeeklyMin: number | null;
+  targetWeeklyMax: number | null;
+  status: 'below' | 'optimal' | 'above' | 'unrated';
 }
 
 export interface FourWeekVolumeSummary {
@@ -204,19 +204,20 @@ export function calculateFourWeekVolume(
     if (!isHardSet(effectiveSet)) continue;
 
     const primaryMuscle = exerciseMuscleMap[set.exercise];
-    if (primaryMuscle && counts[primaryMuscle] !== undefined) {
-      counts[primaryMuscle] += 1;
+    if (typeof primaryMuscle === 'string' && primaryMuscle) {
+      counts[primaryMuscle] = (counts[primaryMuscle] ?? 0) + 1;
       totalHardSets += 1;
     }
   }
 
-  const muscles: FourWeekMuscleVolume[] = Object.keys(customBands).map((muscle) => {
-    const band = customBands[muscle] ?? { min: 0, max: 0 };
+  const muscles: FourWeekMuscleVolume[] = Object.keys(counts).map((muscle) => {
+    const band = customBands[muscle];
     const fourWeekTotal = counts[muscle] ?? 0;
     const weeklyAverage = Math.round((fourWeekTotal / 4) * 10) / 10;
 
-    let status: 'below' | 'optimal' | 'above' = 'below';
-    if (weeklyAverage >= band.min && weeklyAverage <= band.max) {
+    let status: 'below' | 'optimal' | 'above' | 'unrated' = 'below';
+    if (!band) status = 'unrated';
+    else if (weeklyAverage >= band.min && weeklyAverage <= band.max) {
       status = 'optimal';
     } else if (weeklyAverage > band.max) {
       status = 'above';
@@ -226,8 +227,8 @@ export function calculateFourWeekVolume(
       muscle,
       fourWeekTotal,
       weeklyAverage,
-      targetWeeklyMin: band.min,
-      targetWeeklyMax: band.max,
+      targetWeeklyMin: band?.min ?? null,
+      targetWeeklyMax: band?.max ?? null,
       status,
     };
   });

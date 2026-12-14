@@ -330,3 +330,13 @@ select:-webkit-autofill {
     background: var(--color-surface-raised) !important;
   }
 }
+
+/* Keep two 44px buttons and a readable value in each stepper. */
+.set-row {
+  container-type: inline-size;
+}
+@container (width < 292px) {
+  .set-steppers {
+    grid-template-columns: 1fr;
+  }
+}

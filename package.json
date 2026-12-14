@@ -12,6 +12,7 @@
     "build": "npm run build:shared && npm run build --workspace=apps/api && npm run build --workspace=apps/web",
     "test": "npm run build:shared && npm run test --workspaces --if-present",
     "test:e2e": "playwright test",
+    "test:e2e:pwa": "playwright test --config playwright.pwa.config.ts",
     "lint": "eslint . --ext .ts,.tsx",
     "lint:fix": "eslint . --ext .ts,.tsx --fix",
     "format": "prettier --write .",
@@ -23,8 +24,9 @@
     "@commitlint/cli": "^19.5.0",
     "@commitlint/config-conventional": "^19.5.0",
     "@playwright/test": "^1.64.1",
-    "@typescript-eslint/eslint-plugin": "^8.11.0",
-    "@typescript-eslint/parser": "^8.11.0",
+    "@types/node": "^24.0.0",
+    "@typescript-eslint/eslint-plugin": "^8.73.0",
+    "@typescript-eslint/parser": "^8.73.0",
     "concurrently": "^9.1.0",
     "eslint": "^8.57.0",
     "eslint-plugin-react": "^7.37.2",
@@ -44,6 +46,6 @@
     ]
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": "24.x"
   }
 }

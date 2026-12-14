@@ -22,19 +22,17 @@ const llmLogResponseSchema = z.object({
       name: z.string().optional(),
     })
     .optional(),
-  sets: z
-    .array(
-      z.object({
-        exerciseSlug: z.string().optional(),
-        exerciseName: z.string().optional(),
-        load: z.number().nullable().optional(),
-        loadUnit: z.enum(['perHand', 'total']).optional(),
-        reps: z.number().optional(),
-        rir: z.number().optional(),
-        isWarmup: z.boolean().optional(),
-      }),
-    )
-    .optional(),
+  sets: z.array(
+    z.object({
+      exerciseSlug: z.string().optional(),
+      exerciseName: z.string().optional(),
+      load: z.number().nonnegative().nullable().optional(),
+      loadUnit: z.enum(['perHand', 'total']).optional(),
+      reps: z.number().int().positive(),
+      rir: z.number().int().min(0).max(3).optional(),
+      isWarmup: z.boolean().optional(),
+    }),
+  ),
   warnings: z.array(z.string()).optional(),
 });
 
@@ -89,7 +87,7 @@ export async function parseWorkoutTextWithGemini(
       },
     });
 
-    if (!responseText) {
+    if (!responseText?.trim()) {
       return {
         raw: text,
         sets: [],
@@ -98,10 +96,7 @@ export async function parseWorkoutTextWithGemini(
     }
 
     // Strip markdown fences if model added them despite instructions
-    const cleaned = responseText
-      .replace(/```(?:json)?/gi, '')
-      .replace(/```/g, '')
-      .trim();
+    const cleaned = responseText.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, '$1');
 
     let parsedRaw: unknown;
     try {
@@ -140,11 +135,9 @@ export async function parseWorkoutTextWithGemini(
       }
     }
 
-    const setsInput = (parsed.sets || []).map((s) => ({
-      ...s,
-      load: s.load ?? undefined,
-    }));
-    const normalizedSets = normalizeParsedSets(setsInput, defaultSlug);
+    const normalizedSets = normalizeParsedSets(parsed.sets, defaultSlug);
+    if (!normalizedSets.length && !warnings.length)
+      warnings.push('No workout sets could be identified.');
 
     return {
       raw: text,
@@ -154,7 +147,10 @@ export async function parseWorkoutTextWithGemini(
     };
   } catch (err: unknown) {
     const message =
-      err instanceof Error ? err.message : 'Failed to parse workout text with AI parser';
+      err instanceof Error &&
+      /^AI usage limit reached(?:\. Please wait a moment before trying again\.)?$/.test(err.message)
+        ? err.message
+        : 'Failed to parse workout text with AI parser';
     return {
       raw: text,
       sets: [],

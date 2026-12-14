@@ -7,46 +7,50 @@ interface RestTimerProps {
 
 const STORAGE_KEY = 'rest_timer_ends_at';
 
+export function readRestTimer() {
+  if (typeof window === 'undefined') return null;
+  const value = localStorage.getItem(STORAGE_KEY);
+  if (!value) return null;
+  const paused = value.startsWith('paused:');
+  const ms = Number(paused ? value.slice(7) : value);
+  if (!Number.isSafeInteger(ms) || ms < 0) return null;
+  return { deadline: paused ? 0 : ms, pausedMs: paused ? ms : null };
+}
+
+export function startRestTimer(seconds: number) {
+  localStorage.setItem(STORAGE_KEY, String(Date.now() + seconds * 1000));
+  return { seconds };
+}
+
 /**
  * Rest timer — DESIGN.md spec:
  * - Floating pill above tab bar: surface-raised, 48px tall, 1px border, radius-full
  * - Timestamp-based: stores endsAt (epoch ms) in localStorage
  * - Resyncs on visibilitychange, focus and pageshow
  * - Shows "Rest complete" if ended while hidden
- * - Adjusts endsAt for +/-15s (or +30s)
+ * - Stores paused milliseconds independently of elapsed wall time
  * - Re-acquires screen Wake Lock on visibilitychange
  */
 export const RestTimer: React.FC<RestTimerProps> = ({ seconds, onDismiss }) => {
-  // Initialize endsAt: reuse existing if valid, otherwise create new
-  const [endsAtState, setEndsAtState] = useState<number>(() => {
-    if (typeof window !== 'undefined') {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored) {
-        const parsed = parseInt(stored, 10);
-        if (!isNaN(parsed)) return parsed;
-      }
-    }
-    const newEndsAt = Date.now() + seconds * 1000;
-    if (typeof window !== 'undefined') {
-      localStorage.setItem(STORAGE_KEY, String(newEndsAt));
-    }
-    return newEndsAt;
-  });
-
-  const endsAtRef = useRef(endsAtState);
-  endsAtRef.current = endsAtState;
-
+  const [initial] = useState(
+    () => readRestTimer() ?? { deadline: Date.now() + seconds * 1000, pausedMs: null },
+  );
+  const endsAtRef = useRef(initial.deadline);
+  const [pausedMs, setPausedMs] = useState(initial.pausedMs);
+  const isPaused = pausedMs !== null;
   const calculateRemaining = useCallback((targetEndsAt: number) => {
     return Math.max(0, Math.ceil((targetEndsAt - Date.now()) / 1000));
   }, []);
 
-  const [timeLeft, setTimeLeft] = useState<number>(() => calculateRemaining(endsAtState));
-  const [isPaused, setIsPaused] = useState(false);
-  const [isFinished, setIsFinished] = useState(() => calculateRemaining(endsAtState) <= 0);
+  const [timeLeft, setTimeLeft] = useState(() =>
+    isPaused ? Math.ceil(pausedMs / 1000) : calculateRemaining(initial.deadline),
+  );
+  const isFinished = timeLeft === 0;
   const audioPlayedRef = useRef(false);
-  const totalRef = useRef(Math.max(seconds, calculateRemaining(endsAtState)));
+  const totalRef = useRef(Math.max(seconds, timeLeft));
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
 
+  const wakeRequest = useRef(0);
   // Screen Wake Lock helper
   const acquireWakeLock = useCallback(async () => {
     try {
@@ -55,7 +59,10 @@ export const RestTimer: React.FC<RestTimerProps> = ({ seconds, onDismiss }) => {
         'wakeLock' in navigator &&
         navigator.wakeLock?.request
       ) {
-        wakeLockRef.current = await navigator.wakeLock.request('screen');
+        const request = ++wakeRequest.current;
+        const lock = await navigator.wakeLock.request('screen');
+        if (request !== wakeRequest.current) await lock.release();
+        else wakeLockRef.current = lock;
       }
     } catch {
       /* Wake lock request failed or unsupported */
@@ -64,8 +71,9 @@ export const RestTimer: React.FC<RestTimerProps> = ({ seconds, onDismiss }) => {
 
   const releaseWakeLock = useCallback(() => {
     try {
+      wakeRequest.current++;
       if (wakeLockRef.current) {
-        wakeLockRef.current.release();
+        void wakeLockRef.current.release().catch(() => {});
         wakeLockRef.current = null;
       }
     } catch {
@@ -106,80 +114,74 @@ export const RestTimer: React.FC<RestTimerProps> = ({ seconds, onDismiss }) => {
     }
   }, []);
 
-  // Sync remaining time against endsAt
-  const resyncTimer = useCallback(() => {
-    const remaining = calculateRemaining(endsAtRef.current);
-    setTimeLeft(remaining);
-    if (remaining <= 0) {
-      setIsFinished(true);
-      playBeep();
-      releaseWakeLock();
-    } else {
-      setIsFinished(false);
+  useEffect(() => {
+    if (isPaused) {
+      localStorage.setItem(STORAGE_KEY, 'paused:' + pausedMs);
+      return;
     }
-  }, [calculateRemaining, playBeep, releaseWakeLock]);
-
-  // Initial wake lock
-  useEffect(() => {
-    acquireWakeLock();
+    localStorage.setItem(STORAGE_KEY, String(endsAtRef.current));
+    if (isFinished) {
+      playBeep();
+      return;
+    }
+    const sync = () => setTimeLeft(calculateRemaining(endsAtRef.current));
+    const onVisible = () => {
+      sync();
+      if (
+        document.visibilityState === 'visible' &&
+        endsAtRef.current > Date.now() &&
+        (!wakeLockRef.current || wakeLockRef.current.released)
+      )
+        void acquireWakeLock();
+    };
+    onVisible();
+    const timer = setInterval(sync, 500);
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    window.addEventListener('pageshow', onVisible);
     return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+      window.removeEventListener('pageshow', onVisible);
       releaseWakeLock();
     };
-  }, [acquireWakeLock, releaseWakeLock]);
+  }, [
+    isPaused,
+    pausedMs,
+    isFinished,
+    calculateRemaining,
+    playBeep,
+    acquireWakeLock,
+    releaseWakeLock,
+  ]);
 
-  // Listen to visibilitychange, focus, pageshow
-  useEffect(() => {
-    const handleVisibilityOrFocus = () => {
-      if (document.visibilityState === 'visible') {
-        resyncTimer();
-        acquireWakeLock();
-      }
-    };
-
-    const handlePageShow = () => {
-      resyncTimer();
-      acquireWakeLock();
-    };
-
-    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
-    window.addEventListener('focus', handleVisibilityOrFocus);
-    window.addEventListener('pageshow', handlePageShow);
-
-    return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
-      window.removeEventListener('focus', handleVisibilityOrFocus);
-      window.removeEventListener('pageshow', handlePageShow);
-    };
-  }, [resyncTimer, acquireWakeLock]);
-
-  // Main countdown interval (timestamp based)
-  useEffect(() => {
-    if (isPaused) return;
-
-    resyncTimer();
-
-    const timer = setInterval(() => {
-      resyncTimer();
-    }, 500);
-
-    return () => clearInterval(timer);
-  }, [isPaused, resyncTimer]);
+  const togglePause = () => {
+    if (isPaused) {
+      endsAtRef.current = Date.now() + pausedMs;
+      setPausedMs(null);
+    } else {
+      const remaining = Math.max(0, endsAtRef.current - Date.now());
+      setTimeLeft(Math.ceil(remaining / 1000));
+      if (remaining) setPausedMs(remaining);
+    }
+  };
 
   const addTime = (deltaSeconds: number) => {
-    const newEndsAt = Math.max(Date.now(), endsAtRef.current + deltaSeconds * 1000);
-    setEndsAtState(newEndsAt);
-    endsAtRef.current = newEndsAt;
-    if (typeof window !== 'undefined') {
-      localStorage.setItem(STORAGE_KEY, String(newEndsAt));
+    const now = Date.now();
+    const remaining = pausedMs ?? Math.max(0, endsAtRef.current - now);
+    const next = Math.max(0, remaining + deltaSeconds * 1000);
+    if (isPaused && next > 0) {
+      setPausedMs(next);
+    } else {
+      endsAtRef.current = now + next;
+      localStorage.setItem(STORAGE_KEY, String(endsAtRef.current));
+      setPausedMs(null);
     }
-    const rem = calculateRemaining(newEndsAt);
-    setTimeLeft(rem);
-    if (rem > 0) {
-      setIsFinished(false);
-      audioPlayedRef.current = false;
-      totalRef.current = Math.max(totalRef.current, rem);
-      acquireWakeLock();
-    }
+    if (next > 0) audioPlayedRef.current = false;
+    const display = Math.ceil(next / 1000);
+    totalRef.current = Math.max(totalRef.current, display);
+    setTimeLeft(display);
   };
 
   const handleDismiss = () => {
@@ -208,7 +210,7 @@ export const RestTimer: React.FC<RestTimerProps> = ({ seconds, onDismiss }) => {
     <aside
       aria-label="Rest timer"
       aria-live="polite"
-      className="fixed inset-x-3 max-w-sm mx-auto z-40 flex items-center gap-3 px-4"
+      className="fixed inset-x-3 max-w-sm mx-auto z-40 flex items-center gap-1 px-2 sm:gap-3 sm:px-4"
       style={{
         bottom: 'calc(var(--tab-bar-height) + env(safe-area-inset-bottom, 0px) + 8px)',
         height: 'var(--control-height)' /* 48px */,
@@ -251,10 +253,13 @@ export const RestTimer: React.FC<RestTimerProps> = ({ seconds, onDismiss }) => {
       {/* Time display — data typography, tap to pause */}
       <button
         type="button"
-        onClick={() => setIsPaused((p) => !p)}
-        className="flex flex-col items-start flex-1 hover:opacity-70 transition-opacity"
+        onClick={togglePause}
+        disabled={isFinished}
+        className="flex flex-col justify-center min-h-[44px] items-start flex-1 hover:opacity-70 transition-opacity"
         style={{ transitionDuration: 'var(--duration-fast)' }}
-        aria-label={isPaused ? 'Resume rest timer' : 'Pause rest timer'}
+        aria-label={
+          isFinished ? 'Rest complete' : isPaused ? 'Resume rest timer' : 'Pause rest timer'
+        }
       >
         <span
           style={{

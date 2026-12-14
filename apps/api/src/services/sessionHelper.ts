@@ -1,5 +1,5 @@
-import { Session } from '../models/Session.js';
-import { SetLog } from '../models/SetLog.js';
+import { Session, type ISession } from '../models/Session.js';
+import { SetLog, type ISetLog } from '../models/SetLog.js';
 
 export interface PriorSessionSetsInfo {
   sessionDate: string | null;
@@ -25,34 +25,37 @@ export async function computeLastSetsByExercise(
   const result: Record<string, PriorSessionSetsInfo> = {};
   if (!exerciseSlugs || exerciseSlugs.length === 0) return result;
 
-  await Promise.all(
-    exerciseSlugs.map(async (slug) => {
-      // Each slug is treated as its own isolated exercise. No cross-variant aliasing.
-      const query: Record<string, unknown> = {
-        exercise: slug,
+  // Preserve the last inserted set per slug, independently of workout date.
+  const latest = await SetLog.aggregate<{ _id: string; sessionId: ISetLog['sessionId'] }>([
+    {
+      $match: {
+        exercise: { $in: exerciseSlugs },
         deletedAt: { $exists: false },
-      };
-      if (currentSessionId) {
-        query['sessionId'] = { $ne: currentSessionId };
-      }
-
-      const lastSet = await SetLog.findOne(query).sort({ _id: -1 }).lean();
-      if (!lastSet) return;
-
-      const [priorSession, priorSets] = await Promise.all([
-        Session.findById(lastSet.sessionId).lean(),
-        SetLog.find({
-          sessionId: lastSet.sessionId,
-          exercise: slug,
-          deletedAt: { $exists: false },
-        })
-          .sort({ setIndex: 1 })
-          .lean(),
-      ]);
-
-      const entry: PriorSessionSetsInfo = {
-        sessionDate: priorSession?.date ?? null,
-        sets: priorSets.map((s) => ({
+        ...(currentSessionId ? { sessionId: { $ne: currentSessionId } } : {}),
+      },
+    },
+    { $sort: { _id: -1 } },
+    { $group: { _id: '$exercise', sessionId: { $first: '$sessionId' } } },
+  ]);
+  if (!latest.length) return result;
+  const [sessions, sets] = await Promise.all([
+    Session.find({ _id: { $in: latest.map((row) => row.sessionId) } })
+      .select('date')
+      .lean(),
+    SetLog.find({
+      $or: latest.map((row) => ({ exercise: row._id, sessionId: row.sessionId })),
+      deletedAt: { $exists: false },
+    })
+      .sort({ setIndex: 1 })
+      .lean(),
+  ]);
+  const dates = new Map(sessions.map((session) => [String(session._id), session.date]));
+  for (const row of latest) {
+    result[row._id] = {
+      sessionDate: dates.get(String(row.sessionId)) ?? null,
+      sets: sets
+        .filter((s) => s.exercise === row._id)
+        .map((s) => ({
           _id: s._id ? String(s._id) : undefined,
           sessionId: String(s.sessionId),
           exercise: s.exercise,
@@ -65,12 +68,8 @@ export async function computeLastSetsByExercise(
           clientId: s.clientId,
           updatedAt: s.updatedAt,
         })),
-      };
-
-      result[slug] = entry;
-    }),
-  );
-
+    };
+  }
   return result;
 }
 
@@ -80,46 +79,61 @@ export interface SessionSummary {
   hasPR: boolean;
 }
 
-export async function computeSessionSummary(sessionId: unknown): Promise<SessionSummary> {
-  const session = await Session.findById(sessionId).lean();
-  if (!session) return { durationMin: null, totalHardSets: 0, hasPR: false };
+type SummarySession = Pick<ISession, 'startedAt' | 'finishedAt'> & { _id: ISetLog['sessionId'] };
 
-  const sets = await SetLog.find({ sessionId, deletedAt: { $exists: false } }).lean();
-
+export async function withSessionSummaries<T extends SummarySession>(
+  page: T[],
+): Promise<(T & SessionSummary)[]> {
+  if (!page.length) return [];
+  const sets = await SetLog.find({
+    sessionId: { $in: page.map((s) => s._id) },
+    deletedAt: { $exists: false },
+  })
+    .select('sessionId exercise isWarmup rir load')
+    .lean();
   const hardSets = sets.filter((s) => !s.isWarmup && s.rir !== undefined && s.rir <= 2);
-  const totalHardSets = hardSets.length;
-
-  let durationMin: number | null = null;
-  if (session.startedAt && session.finishedAt) {
-    durationMin = Math.round(
-      (new Date(session.finishedAt).getTime() - new Date(session.startedAt).getTime()) / 60000,
-    );
-  }
-
-  // PR: any hard set has a load higher than all prior sets for that exercise
-  let hasPR = false;
-  if (hardSets.length > 0) {
-    const slugs = [...new Set(hardSets.map((s) => s.exercise))];
-    for (const slug of slugs) {
-      const sessionTopLoad = Math.max(
-        ...hardSets.filter((s) => s.exercise === slug && s.load != null).map((s) => s.load ?? 0),
-      );
-      if (sessionTopLoad <= 0) continue;
-      const prior = await SetLog.findOne({
-        exercise: slug,
-        sessionId: { $ne: sessionId },
-        load: { $gt: 0 },
-        isWarmup: false,
-        deletedAt: { $exists: false },
-      })
-        .sort({ load: -1 })
-        .lean();
-      if (!prior || (prior.load ?? 0) < sessionTopLoad) {
-        hasPR = true;
-        break;
-      }
-    }
-  }
-
-  return { durationMin, totalHardSets, hasPR };
+  const slugs = [...new Set(hardSets.filter((s) => (s.load ?? 0) > 0).map((s) => s.exercise))];
+  // The two heaviest distinct sessions suffice to exclude the current session, including ties.
+  const best = slugs.length
+    ? await SetLog.aggregate<{
+        _id: string;
+        leaders: { sessionId: ISetLog['sessionId']; load: number }[];
+      }>([
+        {
+          $match: {
+            exercise: { $in: slugs },
+            load: { $gt: 0 },
+            isWarmup: false,
+            deletedAt: { $exists: false },
+          },
+        },
+        {
+          $group: {
+            _id: { exercise: '$exercise', sessionId: '$sessionId' },
+            load: { $max: '$load' },
+          },
+        },
+        { $sort: { load: -1 } },
+        {
+          $group: {
+            _id: '$_id.exercise',
+            leaders: { $push: { sessionId: '$_id.sessionId', load: '$load' } },
+          },
+        },
+        { $project: { leaders: { $slice: ['$leaders', 2] } } },
+      ])
+    : [];
+  const leaders = new Map(best.map((row) => [row._id, row.leaders]));
+  return page.map((session) => {
+    const current = hardSets.filter((s) => s.sessionId.equals(session._id));
+    const hasPR = current.some((s) => {
+      const other = leaders.get(s.exercise)?.find((row) => !row.sessionId.equals(session._id));
+      return (s.load ?? 0) > (other?.load ?? 0);
+    });
+    const durationMin =
+      session.startedAt && session.finishedAt
+        ? Math.round((session.finishedAt.getTime() - session.startedAt.getTime()) / 60000)
+        : null;
+    return { ...session, durationMin, totalHardSets: current.length, hasPR };
+  });
 }

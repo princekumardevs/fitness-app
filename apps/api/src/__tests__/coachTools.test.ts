@@ -74,6 +74,11 @@ describe('Coach Insight Tools (coachTools.ts)', () => {
       }
     });
 
+    it('explains missing deload history', async () => {
+      expect((await executeCoachTool('get_deload', {})).result).toMatchObject({
+        message: expect.stringContaining('2 completed sessions'),
+      });
+    });
     it('returns error when get_exercise_history is called with empty or unknown exercise', async () => {
       const missingArg = await executeCoachTool('get_exercise_history', {});
       expect(missingArg.result).toEqual({ error: 'exerciseSlug argument is required.' });
@@ -167,6 +172,24 @@ describe('Coach Insight Tools (coachTools.ts)', () => {
       ]);
     });
 
+    it('excludes planned sets from historical bests and reports missing history', async () => {
+      await SetLog.collection.updateMany({}, { $set: { status: 'planned' } });
+      const { result } = await executeCoachTool('get_exercise_history', {
+        exerciseSlug: 'incline-db-press',
+      });
+      expect(result).toMatchObject({
+        bestSet: null,
+        volumeTrend: [],
+        message: expect.stringMatching(/no completed/i),
+      });
+    });
+    it('distinguishes non-weight daily logs from weigh-ins', async () => {
+      await DailyLog.updateMany({}, { $unset: { weightKg: 1 } });
+      expect((await executeCoachTool('get_weight_trend', {})).result).toMatchObject({
+        points: [],
+        latest: null,
+      });
+    });
     it('executes get_weight_trend and returns computed trend points', async () => {
       const res = await executeCoachTool('get_weight_trend', { days: 7 });
       expect(res.error).toBeUndefined();
@@ -187,6 +210,36 @@ describe('Coach Insight Tools (coachTools.ts)', () => {
       expect(data.exercise).toBe('Incline DB Press');
       expect(data.bestSet?.load).toBe(20);
       expect(data.bestSet?.reps).toBe(10);
+    });
+
+    it('keeps unrated live volume and excludes unfinished work from performance history', async () => {
+      await Exercise.updateOne({ slug: 'incline-db-press' }, { primaryMuscle: 'traps' });
+      const session = await Session.create({
+        date: '2026-11-22',
+        status: 'in_progress',
+        planDayKey: 'D1',
+      });
+      await SetLog.create({
+        exercise: 'incline-db-press',
+        sessionId: session._id,
+        setIndex: 1,
+        load: 30,
+        reps: 10,
+        rir: 1,
+        clientId: 'live',
+        updatedAt: new Date(),
+      });
+      const volume = await executeCoachTool('get_volume', { week: '2026-11-21' });
+      expect(volume.result).toMatchObject({
+        totalHardSets: 3,
+        muscles: expect.arrayContaining([
+          expect.objectContaining({ muscle: 'traps', hardSets: 3, status: 'unrated' }),
+        ]),
+      });
+      expect(
+        (await executeCoachTool('get_exercise_history', { exerciseSlug: 'incline-db-press' }))
+          .result,
+      ).toMatchObject({ bestSet: { load: 20 } });
     });
 
     it('executes get_volume and returns muscle volume breakdown', async () => {
