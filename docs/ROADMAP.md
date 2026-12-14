@@ -19,9 +19,11 @@
 | 3     | Fitness analytics correctness, 725 Vitest and 44 E2E checks passed          | `b3d0cd3`   |
 | 4     | AI coach and progression reliability, 747 Vitest and 44 E2E checks passed   | `ac95f59`   |
 | 5     | Performance and workout UX, 753 Vitest, 44 standard and 4 PWA checks passed | `7a6f3e6`   |
-| R1    | Release safeguards, two readiness tests and one legacy v5 regression test   | This commit |
+| R1    | Release safeguards, two readiness tests and one legacy v5 regression test   | 8b83c4b     |
+| R2    | Draft PR #1 and green hosted Linux CI                                       | 2db7aca0    |
+| R3A   | Synthetic cold restore, startup preservation and offline queue rehearsal    | This commit |
 
-R1 brings the expected Vitest total to 756, pending hosted CI verification. [Release gates and rollback restrictions](RELEASE.md) remain in effect. Verify deployment triggers before any push or PR. Never roll back to the overwrite seed in `38a477f`.
+R3A used Node 22.14.0 and MongoDB 7.0.24. MongoDB Database Tools were unavailable. Verify the release runtime and actual backup method separately. [Release gates and rollback restrictions](RELEASE.md) remain in effect. Verify deployment triggers before any push or PR. Never roll back to the overwrite seed in `38a477f`.
 
 Historical adherence uses the current plan. See [status](STATUS.md) for Phase 5 performance measurements, browser validation and known limitations.
 
@@ -31,6 +33,6 @@ Historical adherence uses the current plan. See [status](STATUS.md) for Phase 5 
 
 ## Proposed sequence, pending approval
 
-Equipment constraints and password verification remain deferred audit topics. Hosted Linux CI validation is pending.
+Equipment constraints and password verification remain deferred audit topics.
 
 Track production prerequisites in [status](STATUS.md). Separate follow-ups cover multi-process identity guarantees, read-only duplicate diagnostics, cross-tab recovery without Web Locks and broader error disclosure. No automatic historical repair or index migration.

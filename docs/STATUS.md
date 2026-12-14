@@ -1,5 +1,13 @@
 # FitTrack status
 
+## R3A — Local recovery rehearsal (2026-12-14, rollout blocked)
+
+Checkpoint `2db7aca0` on `improvement/fittrack-v2`. PR #1 remains draft with green hosted Linux CI at that checkpoint. [Recovery instructions and manual gates](RELEASE.md) cover the approved R3A rehearsal. MongoDB Database Tools were unavailable. The local cold copy leaves the production backup method unverified.
+
+- Git exports of `2db7aca0` and fallback candidate `7a6f3e6` each passed 76 targeted tests and two consecutive local cold restores after adding an explicit pre-stop flush for intermittent Windows restore mismatches. Local Node 22.14.0 and disposable MongoDB 7.0.24. Copy through verified restore took 2.6–2.9 seconds for the tiny fixture.
+- All 11 collections including an empty extra, 30 indexes and 13 documents matched before initialization. Two startup data passes per restore preserved customization, IDs, timestamps and recent soft deletes. Only missing defaults were inserted. Legacy v5 replay, failed rows, cache retention and sync recovery passed with fake storage and separate API tests.
+- Never automatically revert to `38a477f`. Its startup overwrites customized plans. Candidate evidence covers source and startup data functions only. Verify immutable artifacts, mixed-client replay, platform fallback behavior, Render runtime, Atlas FCV/authentication, JWT provenance and an authorized production backup and isolated restore before release. No production access or deployment.
+
 ## R2 — GitHub and hosted CI
 
 R1 is committed at `8b83c4b`. See the [verified Render configuration](RELEASE.md) before any release action. Only the feature push and draft PR are approved. Check hosted results on the latest PR commit against 756 unit/integration and 48 browser tests (44 standard and 4 production PWA). The production audit on 2026-12-14 found zero vulnerabilities. Rollout remains blocked.

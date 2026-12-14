@@ -16,6 +16,17 @@
 - Inspect every service's linked repository, branch, auto-deploy mode (including after CI), build filters, deploy hooks, dashboard overrides, GitHub integrations and external workflows. A feature push **can deploy** if linked or targeted by automation. A PR alone has no repository production deploy step, but can start previews or external automation.
 - Verify automatic previews and preview environments are disabled or fully isolated with synthetic data and separate credentials. Even a preview startup can initialize or purge records. Check shared environment groups and database network access. Hold pushes and PRs until triggers and isolation are confirmed. See [Render deploys](https://render.com/docs/deploys) and [service previews](https://render.com/docs/service-previews).
 
+## R3A read-only production checklist (pending separate authorization)
+
+An authorized operator should record UTC time, evidence references and pass, fail or unknown privately. Keep rollout blocked for missing or conflicting evidence. Do not wake a sleeping service, restart, redeploy, change settings, reveal environment values or copy raw logs.
+
+- [ ] Match Render's active deploy ID and commit to its build log. Record the exact build Node version and separately verify the running process version from existing startup evidence. If already available and authorized, compare `node -p "process.version"` in the same runtime with the start command's executable and PATH. A shell alone cannot prove which binary started the service. Compare both versions to the proposed 24.24.0 pin. Check version overrides and root directory.
+- [ ] Identify the intended Atlas cluster and database from approved metadata. Record server patch version and upgrade state. With separately authorized read-only database access check `db.version()` and `db.adminCommand({getParameter:1,featureCompatibilityVersion:1})`. If restricted, obtain provider confirmation of FCV. Never infer it from the server version. Check both builds' driver compatibility.
+- [ ] Compare the application's approved connection metadata with Atlas Database Access and existing successful authentication evidence. Verify authentication mechanism, authentication database, intended database, least-privilege roles, TLS and network path. Redact identities and addresses. Do not retrieve a URI, test passwords or broaden access.
+- [ ] Trace the active JWT binding through service and shared configuration to the approved secret-manager version and generation audit record. Confirm unique cryptographically random material, owner, rotation history and identical version references for release and fallback. Presence and length cannot establish provenance. If untraceable, block and plan separately approved rotation and reauthentication.
+
+Authorize each later operation separately. Production inventory and backup, access to personal data for a protected isolated restore, device queue inspection, write freeze, service changes, secret rotation, staging, merge, deployment, rollback and database cutover are outside R3A. A read-only review grants none of these. The runtime check below also requires separate permission to access secret material.
+
 ## Runtime and secrets
 
 - Use the repository root and [Node 24.24.0](../.node-version) for build and API runtime. Check actual versions and any `NODE_VERSION` overrides. npm 10.9.2 was validated locally. Install from the lockfile with build dependencies. Require hosted Linux CI, including optional native dependencies and the CI MongoDB binary.
@@ -40,6 +51,22 @@ Keep the installed PWA's exact scheme, host and port. Changing origin strands In
 
 Keep `GET /api/v1/health` as process liveness (200, status ok and ISO ts). Use `GET /api/v1/ready` as a separate release probe (200 ready after a connected MongoDB ping with a 1500 ms timeout, otherwise 503 unavailable). It does not certify initialization, permissions or data integrity. Check startup completion separately. Changing [Render health checks](https://render.com/docs/health-checks) can trigger restarts during database outages and requires separate review.
 
+## R3A repeatable local drill
+
+Use a clean environment per [testing](TESTING.md), locked dependencies, built shared package and cached MongoDB 7.0.24 with runtime downloads disabled. Keep all application credentials and dotenv files absent. From the root export each revision separately with `git archive` into a fresh directory under the workspace so the same installed dependencies resolve. Include `apps packages package.json tsconfig.base.json`. Copy only the [rehearsal](../apps/api/scripts/rehearse-recovery.ts) into each export at the same path and the [v5 test](../apps/web/src/__tests__/legacyV5.test.ts) into the older export. Run inside each export, using the workspace's installed Vitest executable.
+
+```sh
+node --import tsx apps/api/scripts/rehearse-recovery.ts
+(cd apps/api && vitest run startupPlan sync.test --maxWorkers=1)
+(cd apps/web && vitest run legacyV5 syncRecovery syncRaces --maxWorkers=1)
+```
+
+Require zero exits and both success messages. Remove disposable exports afterward. The script uses only generated loopback servers and temporary directories. It inventories all fixture collections, flushes writes before stopping standalone mongod (Windows can terminate it immediately), copies the entire stopped WiredTiger directory and checks SHA-256 for every file in both backup and fresh restore. Before model initialization it compares names, options, counts, ordered index definitions and raw BSON. Two reconnects run startup initialization and purge. Only missing defaults may appear on pass one. Pass two must match exactly. Temporary database copies are removed on exit.
+
+On 2026-12-14 both `2db7aca0` and `7a6f3e6` passed with local Node 22.14.0. Each restored 13 documents, 10 app collections plus one empty collection and 30 indexes including the extra collection's ID index. Edited exercise, custom-first day, linked records and recent tombstones survived. Each passed 16 API and 60 fake-storage tests. The v5 test verifies pending replay once, failed retention and cached data across reopen. Queue and sync implementations match across revisions. Replay uses mocked transport with separate API tests.
+
+This establishes source-level behavior only. Still require immutable artifact startup, mixed-version clients on the same origin, real deployment runtime confirmation and a protected restore using the actual backup method. Local file copies apply only to the stopped synthetic standalone. Never use this script for Atlas.
+
 ## Backup and isolated restore
 
 Rehearse with synthetic data first. For any later authorized real backup use an access-controlled encrypted location outside the repository. Never copy personal data into development. CSV, JSON and the CLI export omit collections or metadata. Server backups exclude device queues.
@@ -62,7 +89,7 @@ mongorestore --config=isolated.yml --gzip --archive=full.archive.gz --stopOnErro
 
 ## Release and rollback
 
-- Pre-stage a compatible immutable API and web fallback. Local `main` at `38a477f` calls `seedPlan()` with overwriting updates. **Never boot it against customized data**, including automatic fallback, old workers or a dashboard rollback. Historical dependency checkpoints are not release targets. Verify the currently running fallback before any rollout. If unsafe, block rollout until a separately reviewed safe build is available.
+- **Never use production commit `38a477f` as an automatic rollback target.** Its API startup calls `seedPlan()`, which applies `$set` by exercise slug and day key, replacing customized values and item lists. Avoid restarts, old workers and dashboard rollback. Verify that platform failure handling cannot reactivate it before attempting rollout. Pre-stage a separately reviewed immutable API and web fallback or keep rollout blocked.
 - Candidate fallback `7a6f3e6` contains the insert-only startup fix from `9409996`. Verify the exact artifact calls `initializePlan()`, with no seed or migration hooks. It lacks `/ready`, so prepare its original health configuration and independent database checks. For older code, prepare and validate a separate build with the safe startup fix first.
 - Rehearse candidate and fallback on disposable copies with synthetic custom exercises, reordered plan items, missing defaults and soft deletes. Start each twice. Compare existing values, IDs and timestamps after each boot. Only missing defaults should be inserted. Account for automatic purge of expired records. Never run administrative reseeding. Test mixed client versions and queue replay before allowing writes.
 - After approval, keep writes paused through startup checks. Verify JSON health and readiness, API 404s, SPA deep links, cookie authentication, protected reads and plan integrity at the public origin. Exercise logging, offline reload, reconnect and export with synthetic staging data. Check old tabs and service worker updates. Require a verified backup and rollback artifact before releasing the write freeze.
