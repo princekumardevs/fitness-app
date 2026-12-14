@@ -2,12 +2,23 @@
 
 **Hold rollout.** The repository establishes application behavior only. Record the approved commit, previous artifact IDs, public origin, configuration version references, backup ID and rehearsal results privately. Obtain separate approval for external changes and deployment.
 
-## R2 configuration verified manually on 2026-12-14
+## R4 release decision (2026-12-14)
 
-- Render runs one Node web service on the Free tier in Singapore, linked to `princekumardevs/fitness-app`. The live commit is `38a477f`. Auto-deploy is **On Commit** for `main`. PR previews are off. A merge to main can deploy immediately.
-- GitHub showed only CI and no repository webhooks. The feature branch and draft PR are approved for hosted checks only.
-- Required environment variable names were present. Values remain unverified. The health check path was empty and no explicit `NODE_VERSION` was visible. Verify effective runtime versions and routing before rollout.
-- The live commit has the startup overwrite risk described below. Avoid restarts and dashboard changes until a safe recovery path is available.
+Owner confirmation supersedes R2. Render runs a single Express API and PWA service (Free, Singapore) from princekumardevs/fitness-app on **main**. Auto-Deploy and PR previews are disabled. Last reported deployment is 38a477f. Atlas is MongoDB 8.0.40 with SCRAM users. The owner confirmed a long randomly generated JWT_SECRET. The previous Node runtime and historical secret equality are unknown. Neither history check is a release gate. Preserve the active signing configuration for both builds and verify authentication.
+
+### Source identities
+
+- Candidate is the full head SHA of the R4 commit on [PR #1](https://github.com/princekumardevs/fitness-app/pull/1) recorded with its successful CI run. Local locator `r4-candidate`. Resolve once with `git rev-parse 'r4-candidate^{commit}'` and match the release report and run head exactly. Never follow a moving branch or substitute the PR test merge SHA. Require both Linux jobs green against the reviewed main base (38a477f48a6364a7955542d4343dd7cbb8e6ee4d). Requalify any changed tree.
+- Fallback is **7a6f3e63edba67039e582ea4e123706e9523b7c5** (local locator `r4-fallback`). Both commits include insert-only startup. R4 has the same runtime sources and lockfile as R3C's tested candidate f49394819d2f08c43cac33ed58cae53692241a73. Only the readiness route differs in runtime source from fallback.
+- Full Git IDs pin source. A Render build has its own identity. Keep the full SHA pair, CI run URL, approved settings references and successful Render deploy IDs in the private release record. Local tags are convenience pointers only. No Render artifact was created in R4.
+
+### Mixed queues
+
+Six deterministic cases used Node 24.24.0, separate imports of the three actual web queue managers, a shared fake IndexedDB v5 and mocked sync acknowledgments. Export db and api/client.ts from each historical apps/web/src tree into separate directories beside the candidate and use the same installed dependencies. Open all three connections on a fresh database per case. Disable auto-flush.
+
+- Queue a daily upsert and a separate failed row. Flush twice from the receiving client. Legacy to candidate and both candidate/fallback directions sent only the pending operation once and retained the failure.
+- Hold the sender's applied reply for operation A, enqueue B for the same daily key from the other client, verify B is pending, then release A. Candidate and fallback as senders each preserved B. **Legacy 38a477f as sender deleted B** even though the candidate cache still showed the edit. Its acknowledgment deletes by row key. Never allow overlapping legacy and upgraded writers. This is a reproduced hazard, not a passing safety guarantee.
+- These checks cover storage and replay with synthetic transport. R3A covers API tests separately. They cannot certify installed service workers or device queues.
 
 ## Before pushing or opening a PR
 
@@ -16,23 +27,12 @@
 - Inspect every service's linked repository, branch, auto-deploy mode (including after CI), build filters, deploy hooks, dashboard overrides, GitHub integrations and external workflows. A feature push **can deploy** if linked or targeted by automation. A PR alone has no repository production deploy step, but can start previews or external automation.
 - Verify automatic previews and preview environments are disabled or fully isolated with synthetic data and separate credentials. Even a preview startup can initialize or purge records. Check shared environment groups and database network access. Hold pushes and PRs until triggers and isolation are confirmed. See [Render deploys](https://render.com/docs/deploys) and [service previews](https://render.com/docs/service-previews).
 
-## R3A read-only production checklist (pending separate authorization)
-
-An authorized operator should record UTC time, evidence references and pass, fail or unknown privately. Keep rollout blocked for missing or conflicting evidence. Do not wake a sleeping service, restart, redeploy, change settings, reveal environment values or copy raw logs.
-
-- [ ] Match Render's active deploy ID and commit to its build log. Record the exact build Node version and separately verify the running process version from existing startup evidence. If already available and authorized, compare `node -p "process.version"` in the same runtime with the start command's executable and PATH. A shell alone cannot prove which binary started the service. Compare both versions to the proposed 24.24.0 pin. Check version overrides and root directory.
-- [ ] Identify the intended Atlas cluster and database from approved metadata. Record server patch version and upgrade state. With separately authorized read-only database access check `db.version()` and `db.adminCommand({getParameter:1,featureCompatibilityVersion:1})`. If restricted, obtain provider confirmation of FCV. Never infer it from the server version. Check both builds' driver compatibility.
-- [ ] Compare the application's approved connection metadata with Atlas Database Access and existing successful authentication evidence. Verify authentication mechanism, authentication database, intended database, least-privilege roles, TLS and network path. Redact identities and addresses. Do not retrieve a URI, test passwords or broaden access.
-- [ ] Trace the active JWT binding through service and shared configuration to the approved secret-manager version and generation audit record. Confirm unique cryptographically random material, owner, rotation history and identical version references for release and fallback. Presence and length cannot establish provenance. If untraceable, block and plan separately approved rotation and reauthentication.
-
-Authorize each later operation separately. Production inventory and backup, access to personal data for a protected isolated restore, device queue inspection, write freeze, service changes, secret rotation, staging, merge, deployment, rollback and database cutover are outside R3A. A read-only review grants none of these. The runtime check below also requires separate permission to access secret material.
-
 ## Runtime and secrets
 
 - Use the repository root and [Node 24.24.0](../.node-version) for build and API runtime. Check actual versions and any `NODE_VERSION` overrides. npm 10.9.2 was validated locally. Install from the lockfile with build dependencies. Require hosted Linux CI, including optional native dependencies and the CI MongoDB binary.
-- Disposable MongoDB 7.0.24 was tested. Confirm actual Atlas server version, feature compatibility version (FCV), driver compatibility, TLS, authentication mechanism, database roles and network access before release. Set `MONGODB_URI` with the intended database explicitly named. Never rely on a default database.
+- R3C used MongoDB 8.0.40. Retain the working Atlas TLS, SCRAM, role and network configuration. Investigate any incompatible FCV or driver settings. Set `MONGODB_URI` with the intended database explicitly named. Never rely on a default database.
 - Inject API variables before process start. Set `NODE_ENV=production`, platform `PORT` (fallback `API_PORT`, then 3001), `CORS_ORIGIN` to the exact HTTPS browser origin without trailing slash, `PASSCODE_HASH` to the intact bcrypt hash and `JWT_SECRET` to a unique random signing key. Keep secrets out of builds, client variables, logs and command arguments.
-- Confirm the signing key's approved secret-manager version and generation provenance (e.g. 32 random bytes encoded as hex). The startup guard only checks trimmed length. The README placeholder can pass. In an authorized private runtime, this check emits only an exit code (zero passes the basic check).
+- The startup guard only checks trimmed length. The README placeholder can pass. In an authorized private runtime, this check emits only an exit code (zero passes the basic check).
 
 ```sh
 node -e "const s=process.env.JWT_SECRET?.trim() || ''; process.exitCode=Number(process.env.NODE_ENV!=='production' || s.length<32 || /^change_me/i.test(s))"
@@ -42,12 +42,9 @@ Verify the same key version across instances and rollback targets. In isolation 
 
 Optional keepalive uses `RENDER_EXTERNAL_URL` or `APP_URL`. AI uses `LLM_PROVIDER_PRIMARY`, `LLM_PROVIDER_FALLBACK`, `GROQ_API_KEY`, `GEMINI_API_KEY`, `GROQ_MODEL_CHAT`, `GROQ_MODEL_PARSER`, `GEMINI_MODEL`, `LLM_DAILY_REQUEST_BUDGET` and `LLM_DAILY_TOKEN_BUDGET`. Keep provider keys out of rehearsals and mock AI.
 
-## Confirm same-origin routing
+## Single-service routing
 
-Keep the installed PWA's exact scheme, host and port. Changing origin strands IndexedDB. The [client](../apps/web/src/api/client.ts) and exports use relative `/api/v1`. Vite proxies only in development. `VITE_API_URL` is unused and CORS cannot route requests. Verify which option is actually configured before proceeding.
-
-1. **One Web Service** — build with `npm ci --include=dev && npm run build`. Start with `npm run start --workspace=apps/api`. Confirm `apps/web/dist/index.html` exists at runtime. [Express](../apps/api/src/app.ts) serves API routes first, then static assets and SPA fallback.
-2. **Separate services** — use the same root build, publish `apps/web/dist` on the static service and start the API as above. Require a verified reverse proxy at the browser origin forwarding `/api/*` unchanged before any SPA rewrite. Preserve methods, bodies, query strings, response codes, Cookie and Set-Cookie. Bypass API caching. Verify forwarded protocol and client IP against Express's one trusted hop. Block if the proxy cannot support these requirements.
+Keep the installed PWA's exact scheme, host and port. A new origin strands IndexedDB. The [client](../apps/web/src/api/client.ts) and exports use relative /api/v1. [Express](../apps/api/src/app.ts) handles API routes before apps/web/dist and the SPA fallback. No separate static deploy, Vite proxy or VITE_API_URL is needed.
 
 Keep `GET /api/v1/health` as process liveness (200, status ok and ISO ts). Use `GET /api/v1/ready` as a separate release probe (200 ready after a connected MongoDB ping with a 1500 ms timeout, otherwise 503 unavailable). It does not certify initialization, permissions or data integrity. Check startup completion separately. Changing [Render health checks](https://render.com/docs/health-checks) can trigger restarts during database outages and requires separate review.
 
@@ -111,8 +108,24 @@ mongorestore --config=isolated.yml --gzip --archive=full.archive.gz --stopOnErro
 
 ## Release and rollback
 
-- **Never use production commit `38a477f` as an automatic rollback target.** Its API startup calls `seedPlan()`, which applies `$set` by exercise slug and day key, replacing customized values and item lists. Avoid restarts, old workers and dashboard rollback. Verify that platform failure handling cannot reactivate it before attempting rollout. Pre-stage a separately reviewed immutable API and web fallback or keep rollout blocked.
-- Candidate fallback `7a6f3e6` contains the insert-only startup fix from `9409996`. Verify the exact artifact calls `initializePlan()`, with no seed or migration hooks. It lacks `/ready`, so prepare its original health configuration and independent database checks. For older code, prepare and validate a separate build with the safe startup fix first.
-- Rehearse candidate and fallback on disposable copies with synthetic custom exercises, reordered plan items, missing defaults and soft deletes. Start each twice. Compare existing values, IDs and timestamps after each boot. Only missing defaults should be inserted. Account for automatic purge of expired records. Never run administrative reseeding. Test mixed client versions and queue replay before allowing writes.
-- After approval, keep writes paused through startup checks. Verify JSON health and readiness, API 404s, SPA deep links, cookie authentication, protected reads and plan integrity at the public origin. Exercise logging, offline reload, reconnect and export with synthetic staging data. Check old tabs and service worker updates. Require a verified backup and rollback artifact before releasing the write freeze.
-- On readiness, auth, plan, routing or sync regression freeze writes and stop affected instances. Preserve queues and capture a separate incident snapshot. Restore the verified application pair and configuration on the same origin, then repeat checks before reopening. Keep the database intact for application rollback. For suspected corruption, keep writes blocked, restore separately, reconcile post-backup changes and pending operation IDs, and require explicit approval for a database cutover. If no safe fallback exists, remain offline and fix forward.
+These are operator instructions for a separately approved change window. Never restart or roll back to **38a477f**. Its startup seed overwrites customized exercises and plan days.
+
+### Before the first switch
+
+1. Obtain release and recovery authorization. Confirm the reviewed Git IDs are available from the linked repository, both CI jobs passed, no other deploy is queued and automatic deploys and previews remain off. Keep main as the production branch. If merging separately, compare the resulting tree to the tested tree before proceeding.
+2. Verify the repository root, Node 24.24.0 for build and start, no conflicting overrides, production variables above and no pre-deploy seed or migration. Build with `npm ci --include=dev && npm run build` and start with `npm run start --workspace=apps/api`. Require apps/api/dist/index.js and apps/web/dist/index.html. Check both pinned builds with disposable data, including customized plans, login, logging, offline reload, reconnect and export. Verify fallback can start with the chosen health configuration. It has **no /ready**. Use /api/v1/health for liveness if configured. Treat any settings change as a separate approved action.
+3. Stop edits on every device. Resolve pending and failed operations with one active client per browser profile, wait for all requests to settle and confirm zero counts. Close every old tab and installed PWA. Keep offline devices isolated until reconciled. Never clear site storage. If the old service is asleep or unsafe to contact, preserve the queues and arrange isolated recovery before continuing.
+4. Freeze external writers and scheduled maintenance. Follow [backup and isolated restore](#backup-and-isolated-restore) for a consistent, verified cutover point. The earlier restore proves recoverability of that archive only. Account for startup purge of records deleted over 30 days ago, which R3C excluded.
+5. **Protect the database from the old instance before starting a deploy.** [Render deploys](https://render.com/docs/deploys) overlap instances and a failed deploy can leave the last successful version serving. Auto-Deploy off does not prevent this. Require a verified fence, for example separately provisioned database access for the safe pair with old write access and existing sessions revoked after the freeze. Verify the old process cannot write even on restart and the new pair can access the intended database. If this cannot be guaranteed, hold. Never grant the old build access to the new credential.
+
+### Deploy one complete service
+
+1. With the fence and freeze in place, first establish a safe rollback artifact. In Render Dashboard open the existing service → Deploys → Manual Deploy → Deploy a specific commit. Paste the full **fallback** SHA, verify and select Deploy Commit. This is a production deployment requiring explicit approval. Wait for Live and retirement of the old instance. On failure keep the fence, remain offline and repair forward. Do not restart the old service.
+2. Match deployed SHA, build and runtime versions, successful startup and database initialization. At the unchanged HTTPS origin require GET /api/v1/health → 200 JSON status ok, an unknown API path → JSON 404, SPA deep link and assets → 200. Verify cookie login, protected GET /api/v1/plan, customized ordering and expected inventory privately. Listening starts before database initialization. Health alone is insufficient. Record the successful fallback deploy ID and confirm its Rollback action is available.
+3. Repeat the same specific-commit action for the **candidate** SHA. Require all checks above plus GET /api/v1/ready → 200 JSON status ready. Record the candidate deploy ID. Verify fallback retention. With edits paused reopen one client per profile, let its worker update, relaunch and verify the loaded assets match the intended build and queues remain empty. Close stale clients before lifting the freeze. Keep Auto-Deploy off.
+
+### Recover
+
+1. On startup, routing, authentication, plan or sync failure, stop edits and sync, isolate affected writers, preserve device storage and take a protected incident snapshot. Determine the actual active deploy ID. If the verified fallback is still live, recheck it without restarting. If the unsafe original remains active keep it fenced.
+2. For approved application rollback use Deploys → the recorded successful **fallback** → Rollback → Rollback to this deploy. [Render rollback](https://render.com/docs/rollbacks) reuses the retained artifact, start command, health path and service variables. Check current environment group values and platform runtime separately. Confirm the database target and active signing configuration are still valid. If unavailable or incompatible, stay offline until a separately authorized rebuild from the full fallback SHA is verified. Never select the previous deploy by position.
+3. Repeat fallback checks including the protected database read and client update before resuming. Preserve all post-deploy writes. For suspected corruption keep writes blocked, restore separately, reconcile subsequent changes and queued operation IDs, and require separate approval for database cutover. Application rollback does not undo database writes.

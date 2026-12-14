@@ -1,5 +1,11 @@
 # FitTrack status
 
+## R4 — Final release preparation (2026-12-14)
+
+R3C was already committed and pushed at b2002ac. [R4 release instructions](RELEASE.md) supersede earlier holds and configuration notes. Use the full candidate SHA and hosted run from the R4 handoff. Fallback is 7a6f3e63edba67039e582ea4e123706e9523b7c5. Production remains on the unsafe startup lineage. No deployment authorized.
+
+Candidate/fallback queue handoff and delayed replies preserved newer edits. A legacy tab can delete a newer pending edit. Require drained queues and closed legacy clients, a consistent cutover backup, protection against old-instance writes and a verified safe fallback before candidate deployment. Verify the intended runtime and settings for both builds. Historical Node and JWT comparison remain unknown.
+
 ## R3C — Isolated restore passed (2026-12-14, rollout blocked)
 
 The [backup drill](RELEASE.md#r3c-isolated-restore-2026-12-14) verified SHA-256 and two separate loopback restores on MongoDB 8.0.40 with Node 24.24.0. All 621 documents, 10 collections, 29 indexes, BSON and relationship checks passed. Candidate `f493948` and fallback `7a6f3e6` each preserved every document through two controlled API startups. The original remained unchanged and temporary data was removed. The owner accepted unverified disk encryption and a connected host. No Atlas access.
