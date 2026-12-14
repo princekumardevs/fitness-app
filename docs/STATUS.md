@@ -1,10 +1,16 @@
 # FitTrack status
 
+## Phase 7F — Adaptive dashboard and weekly reviews (2026-12-14)
+
+Phase 7E is committed locally at `3c70168` on `feature/adaptive-lean-bulk`. [Phase 7F](PHASE_7.md#7f--daily-dashboard-and-weekly-reviews) remains uncommitted. Daily → Lean bulk adds a collapsible trajectory, current macro targets, adjustment markers and calendar-week reviews. The calculator and decision API are unchanged. Historical adherence uses available target references. Offline views depend on cached settings and local days.
+
+Node 24.24.0 passed 24 targeted web tests, workspace typecheck, lint and build. Synthetic headless Chrome checks at 320, 375 and 414 CSS pixels verified the expanded dashboard, adjustment marker and confirmation controls without horizontal overflow. No full suites, coverage, production access, push or deployment. See the [Phase 7H restore checklist](PHASE_7.md#7h-backup-and-restore-checklist) for transaction support and the native decision collection.
+
 ## Phase 7E — Authoritative nutrition decisions (2026-12-14)
 
 Phase 7D is committed locally at `5959dd8` on `feature/adaptive-lean-bulk`. Review reproduced a stale offline A→B→A confirmation with a fast device clock. The commit adds a calorie revision check and regression coverage.
 
-[Phase 7E](PHASE_7.md#7e--online-review-and-decision-history) remains uncommitted. Daily → Lean bulk uses server recommendations, explicit online confirmation, dismissal and decision history. Settings owns the active target. Acceptance, cooldown and history commit together. Review [database requirements](PHASE_7.md#atomicity-and-deployment) before release. Standalone MongoDB keeps ordinary logging available and rejects decisions.
+[Phase 7E](PHASE_7.md#7e--online-review-and-decision-history) was validated before commit. Daily → Lean bulk uses server recommendations, explicit online confirmation, dismissal and decision history. Settings owns the active target. Acceptance, cooldown and history commit together. Review [database requirements](PHASE_7.md#atomicity-and-deployment) before release. Standalone MongoDB keeps ordinary logging available and rejects decisions.
 
 Node 24.24.0 passed 170 targeted tests (68 API, 52 web, 50 shared), workspace typecheck, lint and build. Tests used disposable MongoDB including a single-node replica set, mocked requests and fake IndexedDB. No browser suites, coverage, production access, push or deployment.
 

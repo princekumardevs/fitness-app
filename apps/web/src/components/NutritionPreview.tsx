@@ -1,3 +1,4 @@
+import { NutritionDashboard } from './NutritionDashboard.tsx';
 import { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { liveQuery } from 'dexie';
@@ -161,14 +162,24 @@ function Report({ result }: { result: Result }) {
       </p>
       <dl className="grid grid-cols-2 gap-3 rounded-md border border-border p-3">
         {[
-          ['Trend weight', trend && trend.weightDays >= 4 ? trend.meanKg?.toFixed(2) + ' kg' : '—'],
+          [
+            'Review trend weight',
+            trend && trend.weightDays >= 4 ? trend.meanKg?.toFixed(2) + ' kg' : '—',
+          ],
           [
             'Est. maintenance',
             result.approximateMaintenanceKcal !== null
               ? '≈ ' + result.approximateMaintenanceKcal + ' kcal'
               : '—',
           ],
-          ['Current', acceptedKcal + ' kcal'],
+          ['Accepted', acceptedKcal + ' kcal'],
+          ['Weekly mean gain', rates.length ? rates.at(-1)!.meanPct.toFixed(2) + '%' : '—'],
+          [
+            'Est. target surplus',
+            result.approximateMaintenanceKcal !== null
+              ? acceptedKcal - result.approximateMaintenanceKcal + ' kcal/day'
+              : '—',
+          ],
           ['Proposed', result.proposedKcal ? result.proposedKcal + ' kcal' : '—'],
         ].map(([label, value]) => (
           <div key={label}>
@@ -184,7 +195,8 @@ function Report({ result }: { result: Result }) {
       )}
       {macros && (
         <p>
-          Protein {macros.proteinG} g · Fat {macros.fatG} g · Carbs {macros.carbsG} g
+          Proposed targets · Protein {macros.proteinG} g · Fat {macros.fatG} g · Carbs{' '}
+          {macros.carbsG} g
         </p>
       )}
       {macros?.lowCarbs && <p>Low carbohydrate availability (under 3 g/kg).</p>}
@@ -285,7 +297,12 @@ function Recommendation({ settings, now }: { settings: Settings; now: Date }) {
     staleTime: 0,
   });
   if (!sync) return <p>Checking sync…</p>;
-  if (sync !== 'clear') return <p>{reasons.sync_unresolved}</p>;
+  if (sync !== 'clear')
+    return (
+      <p>
+        {sync === 'failed' ? 'Sync failed.' : 'Pending sync.'} {reasons.sync_unresolved}
+      </p>
+    );
   if (history.isPaused || history.isError)
     return <p>Recommendation unavailable. Reconnect and reopen Lean bulk.</p>;
   if (!history.data) return <p>Checking daily history…</p>;
@@ -297,7 +314,7 @@ function Recommendation({ settings, now }: { settings: Settings; now: Date }) {
     review.to !== to ||
     review.result.evidence.snapshot.dateIST !== today
   )
-    return <p>Goal or date changed. Reopen to refresh.</p>;
+    return <p>Stale recommendation. Goal or date changed. Reopen to refresh.</p>;
   if (review.dismissed)
     return <p>Dismissed for this evidence. Current target {settings.acceptedKcal} kcal/day.</p>;
   return <Evidence review={review} />;
@@ -395,7 +412,7 @@ function DecisionControls({ review }: { review: NutritionReview }) {
         Change {result.evidence.acceptedKcal} to {result.proposedKcal} kcal/day and start a 14-day
         cooldown?
       </p>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button size="sm" onClick={() => send('accepted')}>
           Confirm target change
         </Button>
@@ -405,7 +422,7 @@ function DecisionControls({ review }: { review: NutritionReview }) {
       </div>
     </div>
   ) : (
-    <div className="flex gap-2">
+    <div className="flex flex-wrap gap-2">
       <Button size="sm" onClick={() => setConfirm(true)}>
         Review change
       </Button>
@@ -420,14 +437,24 @@ const goalKey = ['settings', 'nutrition'];
 function PreviewSession() {
   const client = useQueryClient();
   const [editing, setEditing] = useState(false);
+  const [online, setOnline] = useState(navigator.onLine);
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    return () => {
+      window.removeEventListener('online', update);
+      window.removeEventListener('offline', update);
+    };
+  }, []);
   const query = useQuery({
     queryKey: goalKey,
     queryFn: () => apiClient.getNutritionGoal(),
     retry: false,
     staleTime: 0,
-    gcTime: 0,
+    gcTime: 30 * 60 * 1000,
     refetchOnWindowFocus: true,
-    refetchOnReconnect: true,
+    refetchOnReconnect: 'always',
   });
   const save = useMutation({
     networkMode: 'always',
@@ -454,8 +481,15 @@ function PreviewSession() {
     };
   }, [today]);
   const goal = query.data;
-  if (query.isError || query.isPaused)
-    return <p>Settings unavailable. Reconnect and reopen Lean bulk.</p>;
+  if (query.isError || query.isPaused || !online)
+    return goal?.enabled && goal.config ? (
+      <>
+        <p>Stale settings · Read only. Reconnect to review changes.</p>
+        <NutritionDashboard goal={goal} today={today} stale />
+      </>
+    ) : (
+      <p>Settings unavailable. Reconnect and reopen Lean bulk.</p>
+    );
   if (!goal || (query.isFetching && goal.enabled && !editing)) return <p>Checking settings…</p>;
   const change = (config: LeanBulkConfig, enabled: boolean) =>
     save.mutate({ version: 1, revision: goal.revision, enabled, config, confirmTarget: true });
@@ -492,7 +526,7 @@ function PreviewSession() {
         </>
       ) : (
         <>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button size="sm" disabled={save.isPending} onClick={() => setEditing(true)}>
               Edit goal
             </Button>
@@ -504,6 +538,7 @@ function PreviewSession() {
               Disable
             </Button>
           </div>
+          {!save.isPending && !save.isError && <NutritionDashboard goal={goal} today={today} />}
           {!save.isPending &&
             !save.isError &&
             (calibrating ? (
@@ -531,7 +566,7 @@ function PreviewSession() {
 export function NutritionPreview() {
   const [open, setOpen] = useState(false);
   return (
-    <Card className="flex flex-col gap-3 text-sm">
+    <Card className="min-w-0 flex flex-col gap-3 text-sm [overflow-wrap:anywhere]">
       <button
         type="button"
         className="flex min-h-11 items-center justify-between text-left font-semibold"

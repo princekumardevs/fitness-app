@@ -15,6 +15,7 @@ import { Card } from './ui/index.ts';
 
 interface WeightChartProps {
   points: WeightTrendPoint[];
+  adjustments?: { date: string; kcal: number }[];
   /** Extended points that include bandLow / bandHigh — optional. */
   trendBand?: TrendBandPoint[];
   /** 4-week linear projection points — optional. */
@@ -35,6 +36,7 @@ interface WeightChartProps {
  */
 export const WeightChart: React.FC<WeightChartProps> = ({
   points,
+  adjustments,
   trendBand,
   projection,
   lastDate,
@@ -110,7 +112,7 @@ export const WeightChart: React.FC<WeightChartProps> = ({
   const hasProjection = projData.length > 0;
 
   return (
-    <Card className="p-5 flex flex-col gap-3">
+    <Card className={adjustments ? 'min-w-0 flex flex-col gap-2' : 'p-5 flex flex-col gap-3'}>
       <div className="flex items-center justify-between">
         <h3
           className="font-semibold uppercase tracking-[0.08em]"
@@ -120,7 +122,7 @@ export const WeightChart: React.FC<WeightChartProps> = ({
             fontFamily: 'var(--font-mono)',
           }}
         >
-          Weight &amp; 7-Day Trend
+          {adjustments ? 'Trajectory · kg' : 'Weight & 7-Day Trend'}
         </h3>
         <div className="flex items-center gap-2">
           {onAskCoach && (
@@ -142,7 +144,7 @@ export const WeightChart: React.FC<WeightChartProps> = ({
               color: 'var(--color-muted)',
             }}
           >
-            {points.length} entries
+            {adjustments ? points.filter((p) => p.weightKg != null).length : points.length} entries
           </span>
         </div>
       </div>
@@ -172,7 +174,7 @@ export const WeightChart: React.FC<WeightChartProps> = ({
                 border: '1px dashed var(--color-border)',
               }}
             />
-            ±0.125 kg corridor
+            {adjustments ? 'Target range' : '±0.125 kg corridor'}
           </span>
         )}
         {hasProjection && (
@@ -293,6 +295,20 @@ export const WeightChart: React.FC<WeightChartProps> = ({
               />
             )}
 
+            {adjustments?.map((a) => (
+              <ReferenceLine
+                key={a.date}
+                x={a.date.slice(5).replace('-', '/')}
+                stroke="var(--color-text)"
+                strokeDasharray="3 3"
+                label={{
+                  value: String(a.kcal),
+                  position: 'insideTopRight',
+                  fontSize: 10,
+                  fill: 'var(--color-text)',
+                }}
+              />
+            ))}
             {/* Divider line between real data and projection */}
             {hasProjection && lastDate && (
               <ReferenceLine
@@ -314,7 +330,7 @@ export const WeightChart: React.FC<WeightChartProps> = ({
               strokeWidth={1}
               dot={{ r: 3, fill: 'var(--color-muted)', strokeWidth: 0 }}
               activeDot={{ r: 4, fill: 'var(--color-text)' }}
-              connectNulls
+              connectNulls={!adjustments}
             />
 
             {/* 7-day moving average (solid primary at 2px) */}
@@ -326,7 +342,7 @@ export const WeightChart: React.FC<WeightChartProps> = ({
               strokeWidth={2}
               dot={false}
               activeDot={{ r: 5, fill: 'var(--color-primary)' }}
-              connectNulls
+              connectNulls={!adjustments}
             />
 
             {/* Projection (dashed accent) */}
@@ -348,7 +364,7 @@ export const WeightChart: React.FC<WeightChartProps> = ({
       </div>
 
       {/* Corridor explanation */}
-      {hasBand && (
+      {hasBand && !adjustments && (
         <p
           style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)', lineHeight: 1.4 }}
         >
