@@ -1,5 +1,9 @@
 # FitTrack status
 
+## R2 — GitHub and hosted CI
+
+R1 is committed at `8b83c4b`. See the [verified Render configuration](RELEASE.md) before any release action. Only the feature push and draft PR are approved. Check hosted results on the latest PR commit against 756 unit/integration and 48 browser tests (44 standard and 4 production PWA). The production audit on 2026-12-14 found zero vulnerabilities. Rollout remains blocked.
+
 ## R1 — Release safeguards (approved locally, rollout blocked)
 
 Branch `improvement/fittrack-v2` at Phase 5 checkpoint `7a6f3e6`. Baseline 753 unit/integration and 48 browser tests. Phase 1E.4 remains deferred.
@@ -7,7 +11,7 @@ Branch `improvement/fittrack-v2` at Phase 5 checkpoint `7a6f3e6`. Baseline 753 u
 - [Release procedures](RELEASE.md) cover both same-origin options, deployment triggers, secrets, full database recovery and rollback. Local main `38a477f` overwrites customized plans on startup. Do not roll back to it or assume historical checkpoints are safe.
 - Three regression tests cover disconnected readiness with live health, bounded MongoDB ping success and sanitized failure, and legacy IndexedDB v5 cache retention with pending replay and failed-row persistence across reloads. The expected full Vitest suite is 756 tests, pending hosted CI verification.
 - Node 24.24.0, disposable MongoDB 7.0.24 and fake IndexedDB. Targeted health, startup, v5, sync race and recovery suites passed 73/73, including three new tests. API and web typechecks and scoped ESLint passed. Full suites and Playwright were not rerun.
-- Hold pushes and PRs pending verification of Render triggers, preview isolation and external automation. No production access. Confirm topology, deployed configuration, backup restoration and safe fallback before rollout.
+- R2 resolves the feature push and PR hold. Confirm deployed configuration, backup restoration and safe fallback before rollout.
 
 ## Phase 5 — Performance and workout UX (approved and complete locally)
 

@@ -2,6 +2,13 @@
 
 **Hold rollout.** The repository establishes application behavior only. Record the approved commit, previous artifact IDs, public origin, configuration version references, backup ID and rehearsal results privately. Obtain separate approval for external changes and deployment.
 
+## R2 configuration verified manually on 2026-12-14
+
+- Render runs one Node web service on the Free tier in Singapore, linked to `princekumardevs/fitness-app`. The live commit is `38a477f`. Auto-deploy is **On Commit** for `main`. PR previews are off. A merge to main can deploy immediately.
+- GitHub showed only CI and no repository webhooks. The feature branch and draft PR are approved for hosted checks only.
+- Required environment variable names were present. Values remain unverified. The health check path was empty and no explicit `NODE_VERSION` was visible. Verify effective runtime versions and routing before rollout.
+- The live commit has the startup overwrite risk described below. Avoid restarts and dashboard changes until a safe recovery path is available.
+
 ## Before pushing or opening a PR
 
 [CI](../.github/workflows/ci.yml) runs checks on pushes to main and PRs targeting main. A feature push alone has no tracked deployment workflow. A PR to main starts CI including isolated browser tests. No tracked Render Blueprint pins production settings.
