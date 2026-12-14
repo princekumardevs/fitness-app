@@ -182,7 +182,10 @@ export interface IDailyLog {
   weightKg?: number;
   steps?: number;
   sleepHours?: number;
-  calories?: number;
+  calories?: number | null;
+  calorieRevision?: string;
+  caloriesComplete?: boolean;
+  confirmedCalories?: number;
   proteinG?: number;
   note?: string;
 }
@@ -199,6 +202,7 @@ export interface IMeasurement {
 }
 
 export interface ISettings {
+  nutrition?: import('./adaptiveNutrition.js').NutritionGoal;
   targets: Record<string, { min: number; max: number }>;
   increments: Record<string, number>;
   timezone: string;

@@ -71,4 +71,34 @@ describe('DailyLogForm', () => {
     expect(onSave).not.toHaveBeenCalled();
     expect(screen.getByText(/30.*300/)).toBeTruthy();
   });
+
+  it('confirms and unconfirms exact saved calories and clears explicitly', () => {
+    const onSave = vi.fn();
+    const props = { date: initialLog.date, onSave };
+    const { rerender } = render(<DailyLogForm {...props} initialData={initialLog} />);
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect(onSave).toHaveBeenCalledWith({
+      date: initialLog.date,
+      caloriesComplete: true,
+      confirmedCalories: 2700,
+    });
+    rerender(
+      <DailyLogForm
+        {...props}
+        initialData={{ ...initialLog, caloriesComplete: true, confirmedCalories: 2700 }}
+        syncState="pending"
+      />,
+    );
+    expect(screen.getByText('Pending sync')).toBeTruthy();
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect(onSave).toHaveBeenLastCalledWith({
+      date: initialLog.date,
+      caloriesComplete: false,
+      confirmedCalories: 2700,
+    });
+    fireEvent.change(screen.getByDisplayValue('2700'), { target: { value: '' } });
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    fireEvent.submit(screen.getByText('Save Daily Log').closest('form')!);
+    expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ calories: null }));
+  });
 });

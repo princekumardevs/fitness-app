@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import {
   checkIdentity,
@@ -42,6 +43,13 @@ const syncSetPayloadSchema = z.looseObject({
   severity: integer.min(1).max(5).optional().nullable(),
 });
 
+const confirmationSchema = z.strictObject({
+  date: z.iso.date(),
+  calorieRevision: z.uuid().optional(),
+  caloriesComplete: z.boolean(),
+  confirmedCalories: z.number().min(0).max(20000),
+});
+
 const syncDailyPayloadSchema = z.looseObject({
   date: z
     .string()
@@ -50,6 +58,7 @@ const syncDailyPayloadSchema = z.looseObject({
   weightKg: z.number().min(30).max(300).optional().nullable(),
   steps: integer.min(0).max(100000).optional().nullable(),
   sleepHours: z.number().min(0).max(24).optional().nullable(),
+  calorieRevision: z.uuid().optional(),
   calories: z.number().min(0).max(20000).optional().nullable(),
   proteinG: z.number().min(0).max(1000).optional().nullable(),
 });
@@ -483,6 +492,49 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
         }
 
         if (op.action === 'upsert') {
+          if ('caloriesComplete' in op.payload || 'confirmedCalories' in op.payload) {
+            const confirmation = confirmationSchema.safeParse(op.payload, apiValidation);
+            if (!confirmation.success) {
+              results.push({
+                id: op.id,
+                status: 'conflict',
+                error: 'Invalid calorie confirmation',
+              });
+              continue;
+            }
+            const { caloriesComplete, confirmedCalories } = confirmation.data;
+            // Never create a log, replay metrics or confirm a different intake.
+            const saved = await DailyLog.updateOne(
+              // A confirmation must not advance the metrics clock and suppress a concurrent edit.
+              {
+                date,
+                calories: confirmedCalories,
+                calorieRevision: confirmation.data.calorieRevision ?? null,
+                $and: [
+                  notNewer,
+                  {
+                    $or: [
+                      { confirmationAt: { $exists: false } },
+                      { confirmationAt: { $lt: opDate } },
+                      { confirmationAt: opDate, caloriesComplete },
+                    ],
+                  },
+                ],
+              },
+              { $set: { caloriesComplete, confirmedCalories, confirmationAt: opDate } },
+              { timestamps: false, runValidators: true },
+            );
+            results.push(
+              saved.matchedCount
+                ? { id: op.id, status: 'applied' }
+                : {
+                    id: op.id,
+                    status: 'conflict',
+                    error: 'Daily log changed. Review calorie intake.',
+                  },
+            );
+            continue;
+          }
           const validPayload = syncDailyPayloadSchema.safeParse(op.payload, apiValidation);
           if (!validPayload.success) {
             results.push({
@@ -492,6 +544,10 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
             });
             continue;
           }
+          const calorieRevision =
+            'calories' in op.payload
+              ? (validPayload.data.calorieRevision ?? randomUUID())
+              : undefined;
           let existing = await DailyLog.findOne({ date });
           if (!existing) {
             const newDaily = new DailyLog({
@@ -499,6 +555,7 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
               weightKg: op.payload['weightKg'] as number | undefined,
               steps: op.payload['steps'] as number | undefined,
               sleepHours: op.payload['sleepHours'] as number | undefined,
+              calorieRevision,
               calories: op.payload['calories'] as number | undefined,
               proteinG: op.payload['proteinG'] as number | undefined,
               note: op.payload['note'] as string | undefined,
@@ -521,6 +578,7 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
           if ('steps' in op.payload) existing.steps = op.payload['steps'] as number | undefined;
           if ('sleepHours' in op.payload)
             existing.sleepHours = op.payload['sleepHours'] as number | undefined;
+          if (calorieRevision) existing.calorieRevision = calorieRevision;
           if ('calories' in op.payload)
             existing.calories = op.payload['calories'] as number | undefined;
           if ('proteinG' in op.payload)
@@ -534,7 +592,12 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
           existing.markModified('updatedAt');
           const saved = await DailyLog.updateOne(
             { _id: existing._id, ...notNewer },
-            existing.$getChanges(),
+            {
+              ...existing.$getChanges(),
+              ...('calories' in op.payload
+                ? { $unset: { caloriesComplete: 1, confirmedCalories: 1, confirmationAt: 1 } }
+                : {}),
+            },
             { timestamps: false, runValidators: true },
           );
           results.push({ id: op.id, status: saved.matchedCount ? 'applied' : 'skipped' });

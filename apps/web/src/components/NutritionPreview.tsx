@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { liveQuery } from 'dexie';
 import {
   defaultLeanBulk,
@@ -8,16 +8,15 @@ import {
   getWeekRange,
   shiftDateIST,
   type NutritionInput,
+  type NutritionGoal,
+  type LeanBulkConfig,
 } from '@fitness-app/shared';
 import { apiClient } from '../api/client.ts';
 import { db } from '../db/index.ts';
 import { Button, Card } from './ui/index.ts';
 
 type Result = ReturnType<typeof evaluateNutrition>;
-type Settings = Pick<
-  NutritionInput,
-  'acceptedKcal' | 'bounds' | 'strategy' | 'macros' | 'lastAdjustmentAt'
->;
+type Settings = LeanBulkConfig & { revision: number };
 
 const reasons: Record<Result['reason'], string> = {
   insufficient_weights: 'Insufficient data. Log at least four valid weights per week.',
@@ -53,12 +52,25 @@ const inputClass =
   'mt-1 block w-full min-w-0 rounded-md border border-border bg-surface-raised p-2 text-base font-mono';
 
 function Configuration({
-  today,
-  onPreview,
+  goal,
+  onSave,
+  pending,
 }: {
-  today: string;
-  onPreview: (settings: Settings) => void;
+  goal: NutritionGoal;
+  onSave: (config: LeanBulkConfig) => void;
+  pending: boolean;
 }) {
+  const c = goal.config;
+  const values = {
+    current: c?.acceptedKcal,
+    min: c?.bounds.minKcal,
+    max: c?.bounds.maxKcal,
+    aim: c?.strategy.targetPct,
+    low: c?.strategy.minPct,
+    high: c?.strategy.maxPct,
+    protein: c?.macros.proteinPerKg,
+    fat: c?.macros.fatPerKg,
+  };
   const [error, setError] = useState('');
   return (
     <form
@@ -66,6 +78,7 @@ function Configuration({
       autoComplete="off"
       onSubmit={(event) => {
         event.preventDefault();
+        setError('');
         const data = new FormData(event.currentTarget);
         const number = (name: string) => Number(data.get(name));
         const acceptedKcal = number('current'),
@@ -76,26 +89,25 @@ function Configuration({
           maxPct = number('high');
         const proteinPerKg = number('protein'),
           fatPerKg = number('fat');
-        const last = String(data.get('last') ?? '');
         if (
           ![acceptedKcal, minKcal, maxKcal].every((n) => Number.isSafeInteger(n) && n > 0) ||
+          maxKcal > 20000 ||
           minKcal >= maxKcal ||
           acceptedKcal < minKcal ||
           acceptedKcal > maxKcal
         )
-          return setError('Enter whole calorie limits and a current target within them.');
+          return setError(
+            'Enter whole calorie limits up to 20,000 and a current target within them.',
+          );
         if (!(0 <= minPct && minPct <= targetPct && targetPct <= maxPct && maxPct <= 0.75))
           return setError('Keep the gain target inside the range from 0 to 0.75%.');
-        if (![proteinPerKg, fatPerKg].every((n) => Number.isFinite(n) && n > 0))
+        if (![proteinPerKg, fatPerKg].every((n) => Number.isFinite(n) && n > 0 && n <= 20000))
           return setError('Enter positive protein and fat targets.');
-        if (last && (last > today || shiftDateIST(last, 0) !== last))
-          return setError('Check the last adjustment date.');
-        onPreview({
+        onSave({
           acceptedKcal,
           bounds: { minKcal, maxKcal },
           strategy: { kind: 'lean_bulk', targetPct, minPct, maxPct },
           macros: { proteinPerKg, fatPerKg },
-          lastAdjustmentAt: last ? new Date(last + 'T00:00:00+05:30') : undefined,
         });
       }}
     >
@@ -110,17 +122,19 @@ function Configuration({
               type="number"
               inputMode={value === '' ? 'numeric' : 'decimal'}
               step={value === '' ? 1 : 'any'}
-              defaultValue={value}
+              defaultValue={values[name] ?? value}
             />
           </label>
         ))}
       </div>
-      <label>
-        Last adjustment in IST (optional)
-        <input className={inputClass} type="date" name="last" max={today} />
-      </label>
+      <p>
+        Saving confirms this target and enables adaptive nutrition online.
+        {c && ' Changes restart three-week calibration.'}
+      </p>
       {error && <p role="alert">{error}</p>}
-      <Button type="submit">Calculate preview</Button>
+      <Button type="submit" disabled={pending}>
+        Confirm target and enable
+      </Button>
     </form>
   );
 }
@@ -195,16 +209,13 @@ function Evidence({
   settings: Settings;
   now: Date;
 }) {
-  const [confirmed, setConfirmed] = useState<string[]>([]);
-  const eligible = logs.filter(
-    (d) =>
-      typeof d.calories === 'number' &&
-      d.calories > 0 &&
-      d.calories <= 20000 &&
-      d.caloriesComplete !== false,
-  );
-  const days = logs.map((d) => ({ ...d, caloriesComplete: confirmed.includes(d.date) }));
-  const result = evaluateNutrition({ ...settings, now, days, sync: 'clear', revision: 'preview' });
+  const result = evaluateNutrition({
+    ...settings,
+    now,
+    days: logs,
+    sync: 'clear',
+    revision: JSON.stringify([settings.revision, getTodayDateIST(now), logs]),
+  });
   return (
     <>
       <Report result={result} />
@@ -212,11 +223,10 @@ function Evidence({
         <div>
           <h4 className="font-semibold">Weekly coverage · IST</h4>
           <p className="my-2 text-muted">
-            Check only full days of eating. Leave partial days unchecked. Confirmations are not
-            saved.
+            Confirm full days in Daily Metrics for the selected date.
           </p>
           {result.evidence.weeks.map((w) => {
-            const rows = eligible.filter((d) => d.date >= w.start && d.date <= w.end);
+            const rows = logs.filter((d) => d.date >= w.start && d.date <= w.end);
             return (
               <details key={w.start} className="border-t border-border py-2">
                 <summary className="cursor-pointer py-1">
@@ -227,21 +237,10 @@ function Evidence({
                 </summary>
                 {rows.length === 0 && <p>No calorie entries available.</p>}
                 {rows.map((d) => (
-                  <label key={d.date} className="flex min-h-11 items-center gap-2 font-mono">
-                    <input
-                      className="size-5 accent-current"
-                      type="checkbox"
-                      checked={confirmed.includes(d.date)}
-                      onChange={(e) =>
-                        setConfirmed(
-                          e.target.checked
-                            ? [...confirmed, d.date]
-                            : confirmed.filter((date) => date !== d.date),
-                        )
-                      }
-                    />
-                    {d.date} · {d.calories} kcal
-                  </label>
+                  <p key={d.date} className="font-mono">
+                    {d.date} · {d.calories ?? '—'} kcal ·{' '}
+                    {d.caloriesComplete ? 'Confirmed' : 'Unconfirmed'}
+                  </p>
                 ))}
               </details>
             );
@@ -254,8 +253,8 @@ function Evidence({
 
 function History({ settings, now }: { settings: Settings; now: Date }) {
   const today = getTodayDateIST(now);
-  const end = settings.lastAdjustmentAt ? today : getWeekRange(today).weekStart;
-  const from = shiftDateIST(end, settings.lastAdjustmentAt ? -14 : -21);
+  const end = getWeekRange(today).weekStart;
+  const from = shiftDateIST(end, -21);
   const to = shiftDateIST(end, -1);
   const [sync, setSync] = useState<NutritionInput['sync']>();
   useEffect(() => {
@@ -280,19 +279,20 @@ function History({ settings, now }: { settings: Settings; now: Date }) {
     return () => subscription.unsubscribe();
   }, [from, to]);
   const history = useQuery({
-    queryKey: ['insights', 'nutrition-preview', from, to],
+    queryKey: ['insights', 'nutrition-preview', settings.revision, from, to],
     queryFn: async () => {
-      const logs: NutritionInput['days'] = await apiClient.getDailyLogs(from, to);
-      // Keep only the evidence needed for this temporary preview.
-      return logs.map(({ date, weightKg, calories, caloriesComplete }) => ({
+      const logs = await apiClient.getDailyLogs(from, to);
+      return logs.map(({ date, weightKg, calories, caloriesComplete, confirmedCalories }) => ({
         date,
         weightKg,
         calories,
-        caloriesComplete,
+        caloriesComplete:
+          calories != null && caloriesComplete === true && confirmedCalories === calories,
       }));
     },
     enabled: sync === 'clear',
     retry: false,
+    refetchOnWindowFocus: true,
     gcTime: 0,
     staleTime: 0,
   });
@@ -301,20 +301,35 @@ function History({ settings, now }: { settings: Settings; now: Date }) {
   if (history.isPaused || history.isError)
     return <p>Daily history unavailable. Reconnect and try again.</p>;
   if (!history.data) return <p>Checking daily history…</p>;
-  // Any change to the underlying evidence requires fresh manual confirmation.
-  const fingerprint = JSON.stringify(history.data);
-  return (
-    <>
-      {history.isFetching && <p>Checking daily history…</p>}
-      <div hidden={history.isFetching} className="space-y-3">
-        <Evidence key={fingerprint} logs={history.data} settings={settings} now={now} />
-      </div>
-    </>
-  );
+  if (history.isFetching) return <p>Checking daily history…</p>;
+  return <Evidence logs={history.data} settings={settings} now={now} />;
 }
 
+const goalKey = ['settings', 'nutrition'];
 function PreviewSession() {
-  const [settings, setSettings] = useState<Settings>();
+  const client = useQueryClient();
+  const [editing, setEditing] = useState(false);
+  const query = useQuery({
+    queryKey: goalKey,
+    queryFn: () => apiClient.getNutritionGoal(),
+    retry: false,
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+  });
+  const save = useMutation({
+    networkMode: 'always',
+    mutationFn: async (change: Parameters<typeof apiClient.saveNutritionGoal>[0]) => {
+      if (!navigator.onLine) throw new Error('Offline');
+      return apiClient.saveNutritionGoal(change);
+    },
+    onSuccess: async (saved) => {
+      await client.cancelQueries({ queryKey: goalKey });
+      client.setQueryData(goalKey, saved);
+      setEditing(false);
+    },
+  });
   const [now, setNow] = useState(() => new Date());
   const today = getTodayDateIST(now);
   useEffect(() => {
@@ -327,28 +342,70 @@ function PreviewSession() {
       document.removeEventListener('visibilitychange', refresh);
     };
   }, [today]);
-  const cooling =
-    settings?.lastAdjustmentAt &&
-    evaluateNutrition({ ...settings, now, days: [], sync: 'clear', revision: 'preview' }).reason ===
-      'cooldown';
+  const goal = query.data;
+  if (query.isError || query.isPaused)
+    return <p>Settings unavailable. Reconnect and reopen the preview.</p>;
+  if (!goal || (query.isFetching && goal.enabled && !editing)) return <p>Checking settings…</p>;
+  const change = (config: LeanBulkConfig, enabled: boolean) =>
+    save.mutate({ version: 1, revision: goal.revision, enabled, config, confirmTarget: true });
+  const calibrating =
+    goal.resetDate && shiftDateIST(getWeekRange(today).weekStart, -21) <= goal.resetDate;
   return (
     <>
-      <p className="text-muted">
-        Temporary settings and confirmations are not saved. Closing clears the preview.
+      <p role="status">
+        {save.isPending
+          ? 'Saving online…'
+          : save.isError
+            ? 'Settings unavailable'
+            : goal.enabled
+              ? 'Adaptive nutrition enabled · Saved'
+              : 'Adaptive nutrition off'}
       </p>
-      <div hidden={!!settings}>
-        <Configuration today={today} onPreview={setSettings} />
-      </div>
-      {settings && (
+      {save.isError && (
+        <p role="alert">Save unconfirmed. Reconnect and reopen to check the latest settings.</p>
+      )}
+      {!goal.enabled || !goal.config || editing ? (
         <>
-          <Button type="button" size="sm" onClick={() => setSettings(undefined)}>
-            Edit preview settings
-          </Button>
-          {cooling ? (
-            <p>{reasons.cooldown}</p>
-          ) : (
-            <History key={today} settings={settings} now={now} />
+          <Configuration
+            key={goal.revision}
+            goal={goal}
+            pending={save.isPending}
+            onSave={(config) => change(config, true)}
+          />
+          {goal.enabled && (
+            <Button size="sm" disabled={save.isPending} onClick={() => setEditing(false)}>
+              Cancel
+            </Button>
           )}
+        </>
+      ) : (
+        <>
+          <div className="flex gap-2">
+            <Button size="sm" disabled={save.isPending} onClick={() => setEditing(true)}>
+              Edit goal
+            </Button>
+            <Button
+              size="sm"
+              disabled={save.isPending}
+              onClick={() => goal.config && change(goal.config, false)}
+            >
+              Disable
+            </Button>
+          </div>
+          {!save.isPending &&
+            !save.isError &&
+            (calibrating ? (
+              <p>
+                Calibration needs three full IST weeks after {goal.resetDate}. Target{' '}
+                {goal.config.acceptedKcal} kcal/day.
+              </p>
+            ) : (
+              <History
+                key={today + goal.revision}
+                settings={{ ...goal.config, revision: goal.revision }}
+                now={now}
+              />
+            ))}
         </>
       )}
     </>

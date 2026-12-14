@@ -1,8 +1,14 @@
 # FitTrack status
 
+## Phase 7D — Persistent goals and daily completeness (2026-12-14)
+
+Phase 7C is committed locally at `f2c2251` on `feature/adaptive-lean-bulk`. [Phase 7D](PHASE_7.md#7d--saved-goals-and-daily-completeness) is uncommitted. Goals default off and require online confirmation. Daily confirmations use the existing queue, including offline. Optional Settings and DailyLog fields need no migration, index or Dexie version change. Recommendation acceptance and adjustment history remain deferred.
+
+Node 24.24.0 passed 130 targeted tests (31 API, 49 web, 50 shared), workspace typecheck, lint and build. Data tests used disposable MongoDB and fake IndexedDB. No browser suites, coverage, production access, push or deployment.
+
 ## Phase 7C — Read-only Daily preview (2026-12-14)
 
-Phase 7B is committed locally at `66e3550` on `feature/adaptive-lean-bulk`. The [Phase 7C preview](PHASE_7.md#7c--read-only-daily-preview) remains uncommitted. Daily uses temporary settings and manual full-day confirmations. No API mutations, saved targets or queue changes. Backend revisions and online acceptance are deferred.
+Phase 7B is committed locally at `66e3550` on `feature/adaptive-lean-bulk`. The [Phase 7C preview](PHASE_7.md#7c--read-only-daily-preview) was validated before commit. Daily uses temporary settings and manual full-day confirmations. No API mutations, saved targets or queue changes. Backend revisions and online acceptance are deferred.
 
 Node 24.24.0 passed 19 targeted web tests, web lint and web typecheck. Tests used synthetic history and fake IndexedDB. Browser suites and coverage were skipped. Production remains v2.0.0.
 

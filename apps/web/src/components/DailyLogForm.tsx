@@ -97,6 +97,18 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
     }
   }, [initialData, date]);
 
+  const confirmed =
+    calories != null &&
+    calories === initialData?.calories &&
+    initialData.caloriesComplete === true &&
+    initialData.confirmedCalories === calories;
+  const dirty =
+    calories !== (initialData?.calories ?? null) ||
+    weightKg !== (initialData?.weightKg ?? null) ||
+    steps !== (initialData?.steps ?? null) ||
+    sleepHours !== (initialData?.sleepHours ?? null) ||
+    proteinG !== (initialData?.proteinG ?? null) ||
+    note !== (initialData?.note ?? '');
   const handleWeightStep = (delta: number) => {
     const current = weightKg ?? 60.0;
     const next = Math.max(0, Math.round((current + delta) * 10) / 10);
@@ -134,7 +146,7 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
       weightKg: weightKg !== null && !isNaN(weightKg) ? weightKg : undefined,
       steps: steps !== null && !isNaN(steps) ? steps : undefined,
       sleepHours: sleepHours !== null && !isNaN(sleepHours) ? sleepHours : undefined,
-      calories: calories !== null && !isNaN(calories) ? calories : undefined,
+      calories: calories ?? (initialData?.calories != null ? null : undefined),
       proteinG: proteinG !== null && !isNaN(proteinG) ? proteinG : undefined,
       note: note.trim() ? note.trim() : undefined,
     });
@@ -160,7 +172,7 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
         >
           Daily Metrics
         </h3>
-        {initialData && (
+        {(initialData || syncState || isSaving) && (
           <span
             className="px-2 py-0.5 rounded-sm font-semibold uppercase tracking-[0.08em]"
             style={{
@@ -174,7 +186,9 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
               ? 'Sync failed'
               : syncState === 'pending' || isSaving
                 ? 'Pending sync'
-                : '✓ Saved'}
+                : dirty
+                  ? 'Unsaved'
+                  : '✓ Saved'}
           </span>
         )}
       </div>
@@ -288,6 +302,26 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
           inputMode="numeric"
         />
       </div>
+
+      {calories != null && (
+        <label className="flex min-h-11 items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="size-5 accent-current"
+            checked={confirmed}
+            disabled={dirty || isSaving || syncState === 'failed'}
+            onChange={(e) =>
+              onSave({
+                date,
+                calorieRevision: initialData?.calorieRevision,
+                caloriesComplete: e.target.checked,
+                confirmedCalories: calories,
+              })
+            }
+          />
+          {dirty ? 'Save metrics before confirming intake' : 'Full day of calories logged'}
+        </label>
+      )}
 
       {/* Daily note */}
       <div className="flex flex-col gap-1">

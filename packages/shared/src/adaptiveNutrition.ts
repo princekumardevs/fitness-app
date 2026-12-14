@@ -249,3 +249,19 @@ export function evaluateNutrition(input: NutritionInput) {
     approximateMaintenanceKcal: maintenance?.maintenanceKcal ?? null,
   } as const;
 }
+
+export interface LeanBulkConfig {
+  acceptedKcal: number;
+  bounds: { minKcal: number; maxKcal: number };
+  strategy: LeanBulkStrategy;
+  macros: Required<MacroSettings>;
+}
+
+export interface NutritionGoal {
+  version: 1;
+  revision: number;
+  enabled: boolean;
+  config: LeanBulkConfig | null;
+  // After reconfiguration only full calibration weeks following this IST day qualify.
+  resetDate?: string;
+}

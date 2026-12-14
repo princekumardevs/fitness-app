@@ -5,7 +5,11 @@ export interface IDailyLog {
   weightKg?: number;
   steps?: number;
   sleepHours?: number;
-  calories?: number;
+  calories?: number | null;
+  calorieRevision?: string;
+  caloriesComplete?: boolean;
+  confirmedCalories?: number;
+  confirmationAt?: Date;
   proteinG?: number;
   note?: string;
   updatedAt?: Date;
@@ -19,6 +23,10 @@ const DailyLogSchema = new Schema<IDailyLog>(
     steps: { type: Number },
     sleepHours: { type: Number },
     calories: { type: Number },
+    calorieRevision: String,
+    caloriesComplete: Boolean,
+    confirmedCalories: Number,
+    confirmationAt: Date,
     proteinG: { type: Number },
     note: { type: String },
   },
@@ -26,4 +34,3 @@ const DailyLogSchema = new Schema<IDailyLog>(
 );
 
 export const DailyLog = model<IDailyLog>('DailyLog', DailyLogSchema);
-

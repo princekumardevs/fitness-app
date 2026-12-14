@@ -141,17 +141,22 @@ function MainApp() {
   const [selectedDailyDate, setSelectedDailyDate] = useState<string>(() => todayDate);
   const [dailySyncState, setDailySyncState] = useState<'pending' | 'failed'>();
   useEffect(() => {
+    let hadFailure = false;
     const subscription = liveQuery(() =>
       db.syncQueue
         .where('clientId')
         .equals('daily-' + selectedDailyDate)
         .toArray(),
     ).subscribe((rows) => {
-      const last = rows.filter((row) => row.entity === 'daily').at(-1);
-      setDailySyncState(last ? (last.status ?? 'pending') : undefined);
+      const daily = rows.filter((row) => row.entity === 'daily');
+      const failed = daily.some((row) => row.status === 'failed');
+      if (hadFailure && !failed)
+        void qc.invalidateQueries({ queryKey: ['daily', selectedDailyDate] });
+      hadFailure = failed;
+      setDailySyncState(failed ? 'failed' : daily.length ? 'pending' : undefined);
     });
     return () => subscription.unsubscribe();
-  }, [selectedDailyDate]);
+  }, [selectedDailyDate, qc]);
 
   // Weekly volume state
   const [selectedVolumeWeek, setSelectedVolumeWeek] = useState<string>(() => todayDate);
@@ -849,7 +854,15 @@ function MainApp() {
   const saveDailyMutation = useMutation({
     mutationFn: (data: Partial<IDailyLog>) => {
       const date = data.date ?? selectedDailyDate;
-      return write(qc, operation('daily', 'daily-' + date, { ...data, date }));
+      const patch = { ...data, date };
+      // A save of other metrics must not replay an unchanged calorie value.
+      if (
+        patch.calories === undefined ||
+        (currentDailyLog?.date === date && patch.calories === currentDailyLog.calories)
+      )
+        delete patch.calories;
+      else patch.calorieRevision = crypto.randomUUID();
+      return write(qc, operation('daily', 'daily-' + date, patch));
     },
   });
 
@@ -1248,7 +1261,11 @@ function MainApp() {
             selectedDate={selectedDailyDate}
             onSelectDate={setSelectedDailyDate}
             dailyLog={currentDailyLog}
-            dailySyncState={dailySyncState}
+            dailySyncState={
+              saveDailyMutation.isError && saveDailyMutation.variables?.date === selectedDailyDate
+                ? 'failed'
+                : dailySyncState
+            }
             onSaveDailyLog={(data) => saveDailyMutation.mutate(data)}
             isSaving={saveDailyMutation.isPending}
             weightPoints={weightInsights.points}

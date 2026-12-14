@@ -20,6 +20,32 @@ describe('syncManager', () => {
     vi.restoreAllMocks();
   });
 
+  it('retains a conflicted confirmation for review and clears a dismissed optimistic check', async () => {
+    const date = '2024-01-15';
+    const updatedAt = new Date().toISOString();
+    await db.cachedDailyLogs.put({ date, updatedAt, calories: 2200 });
+    await enqueueOperation(
+      {
+        entity: 'daily',
+        clientId: 'daily-' + date,
+        action: 'upsert',
+        updatedAt,
+        opId: 'check',
+        payload: { date, caloriesComplete: true, confirmedCalories: 2200 },
+      },
+      { autoFlush: false },
+    );
+    vi.spyOn(apiClient, 'sync').mockResolvedValue({
+      results: [{ id: 'check', status: 'conflict' }],
+    });
+    await flushSyncQueue();
+    const failed = await getFailedSyncOperations();
+    expect(failed).toHaveLength(1);
+    await dismissFailedOperation(failed[0]!.id!);
+    expect((await db.cachedDailyLogs.get(date))?.caloriesComplete).toBeUndefined();
+    expect((await db.cachedDailyLogs.get(date))?.calories).toBe(2200);
+  });
+
   it('enqueues an operation and updates cache', async () => {
     await enqueueOperation(
       {
@@ -248,5 +274,38 @@ describe('syncManager', () => {
     await retryFailedOperation(failed[0]!.id!);
     expect(await getFailedSyncOperations()).toHaveLength(0);
     expect(await getPendingSyncCount()).toBe(0);
+  });
+
+  it('persists offline confirmation separately and clears it on a later calorie edit', async () => {
+    const date = '2024-02-10';
+    const queue = (n: number, patch: Record<string, unknown>) =>
+      enqueueOperation(
+        {
+          entity: 'daily',
+          clientId: 'daily-' + date,
+          action: 'upsert',
+          updatedAt: new Date(1000 + n).toISOString(),
+          opId: 'day-' + n,
+          payload: { date, ...patch },
+        },
+        { autoFlush: false },
+      );
+    await queue(1, { calories: 2500 });
+    await queue(2, { caloriesComplete: true, confirmedCalories: 2500 });
+    db.close();
+    await db.open();
+    expect((await db.cachedDailyLogs.get(date))?.caloriesComplete).toBe(true);
+    expect((await db.syncQueue.toArray()).map((r) => r.payload)).toEqual([
+      { date, calories: 2500 },
+      { date, caloriesComplete: true, confirmedCalories: 2500 },
+    ]);
+    await queue(3, { calories: 2400 });
+    expect((await db.cachedDailyLogs.get(date))?.caloriesComplete).toBeUndefined();
+    const sync = vi.spyOn(apiClient, 'sync').mockImplementation(async (operations) => ({
+      results: operations.map((o) => ({ id: o.id, status: 'applied' as const })),
+    }));
+    await flushSyncQueue();
+    expect(sync).toHaveBeenCalledTimes(3);
+    expect(await db.syncQueue.count()).toBe(0);
   });
 });

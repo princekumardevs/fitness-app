@@ -3,6 +3,7 @@ import type {
   ISession,
   ISetLog,
   IDailyLog,
+  NutritionGoal,
   WeightTrendPoint,
   ProgressionSuggestion,
   VolumeSummary,
@@ -284,6 +285,14 @@ export const api = {
   },
 
   // Daily logs
+  getNutritionGoal: () => request<NutritionGoal>('/settings/nutrition', { cache: 'no-store' }),
+  saveNutritionGoal: (
+    change: Pick<NutritionGoal, 'version' | 'revision' | 'enabled' | 'config'> & {
+      confirmTarget: true;
+    },
+  ) =>
+    request<NutritionGoal>('/settings/nutrition', { method: 'PUT', body: JSON.stringify(change) }),
+
   getDailyLogs: (from?: string, to?: string) => {
     const params = new URLSearchParams();
     if (from) params.set('from', from);

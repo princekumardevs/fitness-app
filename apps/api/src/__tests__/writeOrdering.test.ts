@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import * as identity from '../services/recordIdentity.js';
 import { app } from '../app.js';
 import { connectDb, disconnectDb } from '../db.js';
+import { Settings } from '../models/Settings.js';
 import { DailyLog } from '../models/DailyLog.js';
 import { Session } from '../models/Session.js';
 import { SetLog } from '../models/SetLog.js';
@@ -25,6 +26,22 @@ beforeAll(async () => {
   await connectDb(mongod.getUri());
   await Promise.all([Session.init(), SetLog.init(), DailyLog.init()]);
   timestamp = new Date(Date.now() + 60_000).toISOString();
+});
+
+it('rejects offline confirmation after A to B to A even with an ahead device clock', async () => {
+  const date = '2023-04-01';
+  const daily = (n: number, payload: Record<string, unknown>) =>
+    ordered('daily', 'daily-' + date, n, { date, ...payload });
+  await DailyLog.create({ date, calories: 2300 });
+  const offline = daily(100, { confirmedCalories: 2300, caloriesComplete: true });
+  expect(await sync(daily(1, { calories: 2200 }), daily(2, { calories: 2300 }))).toMatchObject([
+    { status: 'applied' },
+    { status: 'applied' },
+  ]);
+  expect(await sync(offline)).toMatchObject([{ status: 'conflict' }]);
+  const log = await DailyLog.findOne({ date }).orFail();
+  expect(log.calories).toBe(2300);
+  expect(log.caloriesComplete).toBeUndefined();
 });
 
 afterEach(() => {
@@ -268,4 +285,108 @@ it('keeps a REST set undo newer than the acknowledged deletion on replay', async
   const newer = ordered('set', key, 5, {}, 'delete');
   expect(await sync(newer)).toMatchObject([{ status: 'applied' }]);
   expect((await SetLog.findById(key))?.deletedAt?.toISOString()).toBe(newer.updatedAt);
+});
+
+it('binds confirmation to saved intake without replaying other fields or blocking concurrent edits', async () => {
+  const date = '2023-03-20';
+  const legacy = await DailyLog.create({ date, steps: 123, calories: 2400 });
+  const daily = (n: number, payload: Record<string, unknown>) =>
+    ordered('daily', 'daily-' + date, n, { date, ...payload });
+  const confirm = (n: number, confirmedCalories = 2400, caloriesComplete = true) =>
+    daily(n, { confirmedCalories, caloriesComplete });
+  const read = () => DailyLog.findById(legacy._id).lean().orFail();
+  expect((await read()).caloriesComplete).toBeUndefined();
+  expect(await sync(confirm(1), confirm(2, 2400, false))).toMatchObject([
+    { status: 'applied' },
+    { status: 'applied' },
+  ]);
+  expect(await sync(confirm(1))).toMatchObject([{ status: 'conflict' }]);
+  expect((await read()).caloriesComplete).toBe(false);
+  expect(await sync(confirm(3), daily(4, { steps: 321 }))).toMatchObject([
+    { status: 'applied' },
+    { status: 'applied' },
+  ]);
+  expect(await read()).toMatchObject({
+    caloriesComplete: true,
+    confirmedCalories: 2400,
+    steps: 321,
+  });
+  await Promise.all([sync(confirm(6)), sync(daily(5, { calories: 2300 }))]);
+  expect(await read()).toMatchObject({ calories: 2300, steps: 321 });
+  expect((await read()).caloriesComplete).toBeUndefined();
+  expect(
+    await sync(
+      confirm(7),
+      daily(8, { calories: 2400, caloriesComplete: true, confirmedCalories: 2400 }),
+      daily(9, { caloriesComplete: true }),
+    ),
+  ).toMatchObject([{ status: 'conflict' }, { status: 'conflict' }, { status: 'conflict' }]);
+  expect(
+    await sync(
+      {
+        ...confirm(10, 2300),
+        payload: { ...confirm(10, 2300).payload, calorieRevision: (await read()).calorieRevision },
+      },
+      daily(11, { calories: null }),
+    ),
+  ).toMatchObject([{ status: 'applied' }, { status: 'applied' }]);
+  expect((await read()).calories).toBeNull();
+  expect((await read()).confirmedCalories).toBeUndefined();
+  await sync(daily(12, { calories: 0 }));
+  await sync(
+    daily(13, {
+      caloriesComplete: true,
+      confirmedCalories: 0,
+      calorieRevision: (await read()).calorieRevision,
+    }),
+  );
+  expect((await read()).caloriesComplete).toBe(true);
+  await request(app)
+    .put('/api/v1/daily/' + date)
+    .set('Cookie', cookie)
+    .send({ calories: 100 })
+    .expect(200);
+  expect((await read()).caloriesComplete).toBeUndefined();
+  expect(await DailyLog.countDocuments({ date })).toBe(1);
+});
+
+it('requires confirmed valid goals and serializes concurrent opt-in and edits', async () => {
+  const path = '/api/v1/settings/nutrition';
+  const get = async () => (await request(app).get(path).set('Cookie', cookie).expect(200)).body;
+  const put = (body: object) => request(app).put(path).set('Cookie', cookie).send(body);
+  const config = {
+    acceptedKcal: 2500,
+    bounds: { minKcal: 2000, maxKcal: 3000 },
+    strategy: { kind: 'lean_bulk', targetPct: 0.25, minPct: 0.15, maxPct: 0.4 },
+    macros: { proteinPerKg: 2, fatPerKg: 0.8 },
+  };
+  const change = { version: 1, revision: 0, enabled: true, config, confirmTarget: true };
+  expect(await get()).toMatchObject({ enabled: false, config: null, revision: 0 });
+  for (const patch of [
+    { acceptedKcal: 3001 },
+    { acceptedKcal: 2000.1 },
+    { macros: { proteinPerKg: 0, fatPerKg: 1 } },
+    { strategy: { ...config.strategy, targetPct: 0.6 } },
+    { bounds: { minKcal: 2500, maxKcal: 2500 } },
+  ]) {
+    await put({ ...change, config: { ...config, ...patch } }).expect(400);
+  }
+  await put({ ...change, confirmTarget: false }).expect(400);
+  await put({ ...change, version: 2 }).expect(400);
+  expect(await Settings.countDocuments()).toBe(0);
+  const results = await Promise.all([put(change), put(change)]);
+  expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+  expect(await Settings.countDocuments()).toBe(1);
+  const settings = await Settings.findOne().lean().orFail();
+  expect(await get()).toEqual({ version: 1, enabled: true, revision: 1, config });
+  await put({ ...change, revision: 1, config: { ...config, acceptedKcal: 2600 } }).expect(200);
+  expect(await get()).toMatchObject({
+    revision: 2,
+    resetDate: expect.any(String),
+    config: { acceptedKcal: 2600 },
+  });
+  await put({ ...change, revision: 1 }).expect(409);
+  await put({ ...change, revision: 2, enabled: false }).expect(200);
+  expect((await get()).enabled).toBe(false);
+  expect((await Settings.findById(settings._id).lean().orFail()).targets).toEqual(settings.targets);
 });

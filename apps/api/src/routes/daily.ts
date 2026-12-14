@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
 import { apiValidation, integer } from '../validation.js';
@@ -65,7 +66,16 @@ dailyRouter.put('/daily/:date', requireAuth, async (req, res) => {
   try {
     const updated = await DailyLog.findOneAndUpdate(
       { date },
-      { $set: { ...parsed.data, date } },
+      {
+        $set: {
+          ...parsed.data,
+          date,
+          ...('calories' in parsed.data ? { calorieRevision: randomUUID() } : {}),
+        },
+        ...('calories' in parsed.data
+          ? { $unset: { caloriesComplete: 1, confirmedCalories: 1, confirmationAt: 1 } }
+          : {}),
+      },
       { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
     );
 

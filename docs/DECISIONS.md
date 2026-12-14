@@ -18,3 +18,10 @@
 - Acquire the flush lock before awaiting. Keep HTTP outside Dexie transactions. Recheck row ID, operation ID, revision and retry state transactionally before sending or reconciling. Only unique applied/skipped acknowledgments remove matching rows. Conflicts remain visible.
 - `syncManager.ts` schedules persisted retries at 2/4/8/16 seconds, retaining failure five for manual recovery. Authentication failures pause automatic attempts without spending retries.
 - `syncBatch.ts` counts UTF-8 JSON bytes, including the envelope. Group up to 100 operations and 45 KiB. A singleton can use 50 KiB. Split rejected batches, retain invalid singletons and wait for confirmed parent creation/restoration before children.
+
+## Adaptive nutrition
+
+- Keep versioned nutrition settings optional on the existing Settings singleton. Missing means disabled. Update only the nutrition field with a revision predicate. Concurrent first inserts use the same reserved ObjectId and the existing primary key. Existing settings retain their IDs and other fields.
+- Keep DailyLog identity and indexes and Dexie v5. No backfill. Only a true `caloriesComplete` paired with matching numeric `confirmedCalories` qualifies. REST and sync calorie writes atomically unset both fields and `confirmationAt`. Other metric patches preserve them.
+- Send daily confirmations separately from metrics, with the same daily client ID. Preserve ordered delivery and never merge across the two payload kinds. Each calorie write carries a fresh `calorieRevision` UUID (server generated for REST and legacy clients). Missing revisions match legacy records only. The server checks the exact intake, revision and timestamps in one conditional update without upsert. A separate confirmation clock orders toggles without advancing the metrics clock. Conflicts remain in the queue for review.
+- Settings edits are online only. Recalibrate after changes as described in [Phase 7D](PHASE_7.md#7d--saved-goals-and-daily-completeness). Local preview evidence cannot authorize a target change.

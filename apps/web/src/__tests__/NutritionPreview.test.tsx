@@ -7,7 +7,11 @@ import { db } from '../db/index.ts';
 import { apiClient } from '../api/client.ts';
 import { NutritionPreview } from '../components/NutritionPreview.tsx';
 
-vi.mock('../api/client.ts', () => ({ apiClient: { getDailyLogs: vi.fn() } }));
+vi.mock('../api/client.ts', () => ({
+  apiClient: { getDailyLogs: vi.fn(), getNutritionGoal: vi.fn(), saveNutritionGoal: vi.fn() },
+}));
+const getGoal = vi.mocked(apiClient.getNutritionGoal);
+const saveGoal = vi.mocked(apiClient.saveNutritionGoal);
 const read = vi.mocked(apiClient.getDailyLogs);
 
 function history(weights = [60, 60, 60]) {
@@ -23,19 +27,28 @@ function history(weights = [60, 60, 60]) {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2027-01-11T05:00:00Z'));
+  getGoal.mockResolvedValue({ enabled: false, revision: 0, version: 1, config: null });
+  saveGoal.mockImplementation(async ({ version, revision, enabled, config }) => ({
+    version,
+    revision: revision + 1,
+    enabled,
+    config,
+  }));
   read.mockResolvedValue(history());
 });
 afterEach(async () => {
   cleanup();
   vi.useRealTimers();
   read.mockReset();
+  getGoal.mockReset();
+  saveGoal.mockReset();
   await db.syncQueue.clear();
 });
 
 function edit(label: string, value: string) {
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 }
-function open(client = new QueryClient()) {
+async function open(client = new QueryClient()) {
   render(
     <QueryClientProvider client={client}>
       <NutritionPreview />
@@ -43,20 +56,24 @@ function open(client = new QueryClient()) {
   );
   expect(read).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText('Lean bulk preview'));
+  await screen.findByLabelText('Current kcal/day');
   edit('Current kcal/day', '2500');
   edit('Minimum kcal', '1900');
   edit('Maximum kcal', '3000');
 }
 function calculate() {
-  fireEvent.click(screen.getByRole('button', { name: 'Calculate preview' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm target and enable' }));
 }
-async function confirm() {
+async function confirm(client: QueryClient, days = history()) {
+  read.mockResolvedValue(
+    days.map((d) => ({ ...d, caloriesComplete: true, confirmedCalories: d.calories })),
+  );
+  await client.invalidateQueries({ queryKey: ['insights'] });
   await screen.findByText('Weekly coverage · IST');
-  for (const box of screen.getAllByRole('checkbox', { hidden: true })) fireEvent.click(box);
 }
 
-describe('temporary Daily preview', () => {
-  it('uses only explicit confirmations and resets on close', async () => {
+describe('saved Daily preview', () => {
+  it('uses only explicit bound confirmations and reloads settings on reopen', async () => {
     const days = history().filter((_, i) => i % 7 < 5);
     const partial = { date: '2027-01-02', calories: 200, caloriesComplete: false };
     read.mockResolvedValue([
@@ -65,76 +82,116 @@ describe('temporary Daily preview', () => {
       { date: '2026-12-27', calories: 0 },
       partial,
     ]);
-    open();
+    const client = new QueryClient();
+    await open(client);
     edit('Protein g/kg', '1.8');
     calculate();
     expect(await screen.findByText(/Insufficient data. Confirm/)).toBeTruthy();
     expect(read).toHaveBeenCalledWith('2026-12-21', '2027-01-10');
     expect(screen.getAllByText(/0\/7 confirmed days/)).toHaveLength(3);
-    expect(screen.getByText(/Confirmations are not saved/)).toBeTruthy();
-    expect(screen.getAllByRole('checkbox', { hidden: true })).toHaveLength(15);
-    await confirm();
+    expect(screen.getByText(/Confirm full days/)).toBeTruthy();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(saveGoal).toHaveBeenCalledWith(
+      expect.objectContaining({ enabled: true, confirmTarget: true, revision: 0 }),
+    );
+    await confirm(client, days);
+    expect(screen.getAllByText(/5\/7 confirmed days/)).toHaveLength(3);
     expect(screen.getByText('+100 kcal/day')).toBeTruthy();
     expect(screen.getByText('60.00 kg')).toBeTruthy();
     expect(screen.getByText('≈ 2500 kcal')).toBeTruthy();
     expect(screen.getByText('2600 kcal')).toBeTruthy();
     expect(screen.getByText(/Protein 108 g · Fat 48 g/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Accept|Dismiss/ })).toBeNull();
+    getGoal.mockResolvedValue(await saveGoal.mock.results[0]!.value);
     fireEvent.click(screen.getByText('Lean bulk preview'));
     fireEvent.click(screen.getByText('Lean bulk preview'));
-    expect((screen.getByLabelText('Current kcal/day') as HTMLInputElement).value).toBe('');
-    edit('Current kcal/day', '2500');
-    edit('Minimum kcal', '2000');
-    edit('Maximum kcal', '3000');
-    calculate();
-    expect(await screen.findByText(/Insufficient data. Confirm/)).toBeTruthy();
+    expect(await screen.findByText('+100 kcal/day')).toBeTruthy();
+    fireEvent.click(screen.getByText('Edit goal'));
+    expect((screen.getByLabelText('Current kcal/day') as HTMLInputElement).value).toBe('2500');
     expect(await db.syncQueue.count()).toBe(0);
   });
   it('requires new confirmation when a daily record changes after sync', async () => {
     const client = new QueryClient();
-    open(client);
+    await open(client);
     calculate();
-    await confirm();
+    await screen.findByText(/Insufficient data. Confirm/);
+    await confirm(client);
     expect(screen.getByText('+100 kcal/day')).toBeTruthy();
-    const changed = history();
+    const changed = history().filter((_, i) => i % 7 < 5);
     changed[0]!.calories = 2400;
-    read.mockResolvedValue(changed);
+    read.mockResolvedValue(
+      changed.map((d) => ({ ...d, caloriesComplete: true, confirmedCalories: 2500 })),
+    );
     await client.invalidateQueries({ queryKey: ['insights'] });
     expect(await screen.findByText(/Insufficient data. Confirm/)).toBeTruthy();
-    expect(screen.getAllByText(/0\/7 confirmed days/)).toHaveLength(3);
+    expect(screen.getAllByText(/5\/7 confirmed days/)).toHaveLength(2);
+    expect(screen.getByText(/4\/7 confirmed days/)).toBeTruthy();
   });
-  it('checks limits and cooldown before reading history', () => {
-    open();
+  it('checks limits and resets calibration before reading history', async () => {
+    await open();
     edit('Minimum kcal', '2700');
     calculate();
     expect(screen.getByRole('alert')).toBeTruthy();
     edit('Minimum kcal', '1900');
-    edit('Last adjustment in IST (optional)', '2026-12-28');
+    saveGoal.mockImplementationOnce(async (change) => ({
+      ...change,
+      revision: 2,
+      resetDate: '2026-12-28',
+    }));
     calculate();
-    expect(screen.getByText(/Cooldown/)).toBeTruthy();
+    expect(await screen.findByText(/Calibration needs/)).toBeTruthy();
     expect(read).not.toHaveBeenCalled();
   });
   it('uses the configured gain band', async () => {
-    open();
+    read.mockResolvedValue(
+      history().map((d) => ({ ...d, caloriesComplete: true, confirmedCalories: d.calories })),
+    );
+    await open();
     edit('Minimum %', '0');
     calculate();
-    await confirm();
+    await screen.findByText('Weekly coverage · IST');
     expect(screen.getByText('Maintain target')).toBeTruthy();
   });
   it('distinguishes conflicting trends from insufficient data', async () => {
-    read.mockResolvedValue(history([60, 59.8, 60.2]));
-    open();
+    read.mockResolvedValue(
+      history([60, 59.8, 60.2]).map((d) => ({
+        ...d,
+        caloriesComplete: true,
+        confirmedCalories: d.calories,
+      })),
+    );
+    await open();
     calculate();
-    await confirm();
+    await screen.findByText('Weekly coverage · IST');
     expect(screen.getByText(/Conflicting trends/)).toBeTruthy();
     expect(screen.getByText('No recommendation')).toBeTruthy();
   });
   it('shows flagged measurements and their reference', async () => {
     read.mockResolvedValue(history([60, 60, 63]));
-    open();
+    await open();
     calculate();
     expect(await screen.findByText(/Review flagged weights/)).toBeTruthy();
     expect(screen.getByText(/2027-01-10 · 63 kg vs 60.00 kg/)).toBeTruthy();
+  });
+  it('disables the saved goal without leaving an old recommendation visible', async () => {
+    await open();
+    calculate();
+    await screen.findByText('Weekly coverage · IST');
+    fireEvent.click(screen.getByText('Disable'));
+    await screen.findByText('Adaptive nutrition off');
+    expect(saveGoal).toHaveBeenLastCalledWith(
+      expect.objectContaining({ revision: 1, enabled: false }),
+    );
+    expect(screen.queryByText('Weekly coverage · IST')).toBeNull();
+    expect(await db.syncQueue.count()).toBe(0);
+  });
+  it('never queues a failed online change', async () => {
+    await open();
+    saveGoal.mockRejectedValueOnce(new Error('offline'));
+    calculate();
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(read).not.toHaveBeenCalled();
+    expect(await db.syncQueue.count()).toBe(0);
   });
   it.each(['pending', 'failed'] as const)(
     'holds while a historical daily edit is %s',
@@ -149,7 +206,7 @@ describe('temporary Daily preview', () => {
         createdAt: 1,
         payload: {},
       });
-      open();
+      await open();
       calculate();
       expect(await screen.findByText(/Resolve pending/)).toBeTruthy();
       expect(read).not.toHaveBeenCalled();
