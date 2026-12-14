@@ -10,6 +10,7 @@ export * from './prs.js';
 export * from './gemini.js';
 export * from './export.js';
 export * from './weeklyStats.js';
+export * from './adaptiveNutrition.js';
 export * from './exerciseDetail.js';
 export * from './effortBalance.js';
 export * from './readinessReviews.js';

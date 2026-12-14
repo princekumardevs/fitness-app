@@ -1,5 +1,11 @@
 # FitTrack status
 
+## Phase 7B — Local calculation engine (2026-12-14)
+
+[Phase 7 design](PHASE_7.md) covers the shared lean-bulk calculator and synthetic tests. No client or server integration. Production remains v2.0.0.
+
+User-defined bounds, trend review flags and the 14-day cooldown passed targeted validation on Node 24.24.0. All 77 targeted shared tests, shared lint, typecheck and build passed.
+
 ## v2.0.0 released (2026-12-14)
 
 [FitTrack v2](https://fitness-app-qhgk.onrender.com) is live. The owner confirmed the production functional checks, health and readiness responses, installed mobile PWA updates and retained fallback checks all passed. Pending and failed sync counts were both zero at verification.
