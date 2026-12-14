@@ -1,6 +1,19 @@
 # FitTrack status
 
-## Historical session compatibility (2026-12-14, local only)
+## R6 release qualification (2026-12-14)
+
+- Candidate `improvement/fittrack-v2` at `aea5c0d51e81a2a3f96a49fd18db7894ecd0e8b6` on [draft PR #1](https://github.com/princekumardevs/fitness-app/pull/1), [candidate CI](https://github.com/princekumardevs/fitness-app/actions/runs/49275277867).
+- Fallback `release/r6-fallback` at `74ff6c0c74c0b866db07889b41711801d0c05f28` on [draft PR #2](https://github.com/princekumardevs/fitness-app/pull/2), [fallback CI](https://github.com/princekumardevs/fitness-app/actions/runs/49275309059).
+
+Hosted CI passed both jobs on each exact code pin against main `38a477f48a6364a7955542d4343dd7cbb8e6ee4d`. Linux ran 758 candidate and 755 fallback unit and integration tests. Each passed lint, typechecks, build, 44 standard browser checks and 4 production PWA checks. This documentation follow-up leaves the code pins unchanged.
+
+The fallback is a direct child of `7a6f3e63edba67039e582ea4e123706e9523b7c5`. Its only changes are the 11 compatibility and regression test files, identical to the candidate. Local fallback checks passed 76 API and 63 web tests, lint, workspace and E2E typechecks and the production build. The candidate commit preserved the validated tree below.
+
+After a synthetic rehearsal, separate Git exports used independent loopback restores of the verified cutover archive with Node 24.24.0 and MongoDB 8.0.40. Both startup and authenticated analytics passes per revision preserved 622 documents, 10 collections, 29 indexes, raw BSON and relationships. Each pass recovered 31 selector options, 26 exercises with history, 19 positive estimated 1RMs and 110 chart points. The original checksum matched and temporary data was removed. The controlled harness excluded purge and external AI.
+
+Keep rollout on hold. The old `7a6f3e6` and `1e7d3854` are unsuitable for normal rollback. Follow the [R6 release gates](RELEASE.md#r6-source-pins-2026-12-14) before any separately approved switch.
+
+## Historical session compatibility (2026-12-14, pre-commit validation)
 
 The owner reports Render running fallback `7a6f3e6`. This supersedes the R5 suspension report. Both that build and candidate `1e7d3854` returned empty strength history for every selector option. The stricter completion query missed 14 finished workouts marked in progress and six with no stored status. All seven explicitly completed sessions were deleted. A hardcoded generic pull-up added a 32nd option.
 
@@ -10,7 +23,7 @@ After a synthetic rehearsal, a temporary adaptation of R3C checked the working A
 
 The historical regression test reproduced one eligible session instead of three before the fix. Afterward 58 targeted checks and 758 full tests passed (302 API, 237 web, 219 shared). Lint, workspace and E2E typechecks and production build passed. All 44 standard and 4 production PWA checks passed once across Pixel 7 Chromium and iPhone 13 WebKit, including the Finish response check in the standard suite. Physical devices and deployed artifacts remain unverified.
 
-[Requalify both builds](RELEASE.md#historical-analytics-release-gate-2026-12-14) before any separately authorized release. No migration is required.
+No migration is required. See R6 above for the subsequent qualification.
 
 ## R5 — Cutover backup verified (2026-12-14)
 

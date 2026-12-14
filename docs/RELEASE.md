@@ -2,11 +2,20 @@
 
 **Hold rollout.** The repository establishes application behavior only. Record the approved commit, previous artifact IDs, public origin, configuration version references, backup ID and rehearsal results privately. Obtain separate approval for external changes and deployment.
 
+## R6 source pins (2026-12-14)
+
+- Candidate `improvement/fittrack-v2` at `aea5c0d51e81a2a3f96a49fd18db7894ecd0e8b6` on [draft PR #1](https://github.com/princekumardevs/fitness-app/pull/1), [candidate CI](https://github.com/princekumardevs/fitness-app/actions/runs/49275277867).
+- Fallback `release/r6-fallback` at `74ff6c0c74c0b866db07889b41711801d0c05f28` on [draft PR #2](https://github.com/princekumardevs/fitness-app/pull/2), [fallback CI](https://github.com/princekumardevs/fitness-app/actions/runs/49275309059).
+
+Use the two exact source SHAs above. Branch tips can advance with documentation. Both draft PRs target main at `38a477f48a6364a7955542d4343dd7cbb8e6ee4d`. Keep the fallback PR unmerged. Both hosted jobs passed for each pin. Requalify any code or base change. Do not substitute GitHub's test merge, R4 tags or an earlier Render deploy.
+
+[Local qualification](STATUS.md#r6-release-qualification-2026-12-14) covered two isolated startup and analytics passes per pin. Candidate supports readiness. Fallback uses health only. Before switching, verify both immutable artifacts, retain the corrected fallback deploy ID, repeat mixed-client and authenticated checks, and obtain a current consistent recovery point. Preserve device queues and fence old writers. No deployment or rollback is authorized here.
+
 ## Historical analytics release gate (2026-12-14)
 
 **Hold rollout.** This gate supersedes the R4 source identities and rollback instructions for the old pair. The owner reports Render running `7a6f3e6`. Both that fallback and candidate `1e7d3854` return empty strength history on the verified cutover archive. Neither qualifies for deployment or rollback. Never revert to `38a477f` because its startup overwrites customization.
 
-- Qualify a new candidate and a separately retained fallback with the completion fix. Pin full SHAs, green CI runs and immutable artifacts for each. Recheck startup preservation, mixed queues, authentication, health configuration and the deployed client version. Keep the existing freeze, writer isolation, backup and approval requirements. If no qualified fallback exists, keep writes paused and repair forward under separate authorization.
+- Use the R6 pins above and verify the deployed client version. Keep the existing freeze, writer isolation, backup and approval requirements. If no qualified fallback exists, keep writes paused and repair forward under separate authorization.
 - For both builds, use separately authorized isolated restores. The verified cutover snapshot has 622 documents in 10 collections and 29 indexes. Verify raw BSON, relationships and indexes before and after startup and authenticated analytics reads. Require 31 selector options, 26 exercises with history, 19 with positive estimated 1RM and 110 chart points on this snapshot. Compare later snapshots against their own verified totals. Never restore an older snapshot over newer writes. The checked-in R3C scripts remain pinned to the earlier archive.
 - On disposable fixtures check Finish persists both completion fields, the workout appears in Progress, and unfinished work contributes only to live metrics. Verify both pull-up variants, skip and resume, offline replay and historical workouts without a stored status. After an authorized switch or rollback, privately check known historical lift data and the updated selector before lifting the freeze. HTTP 200 alone missed this regression.
 
