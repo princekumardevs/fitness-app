@@ -1,6 +1,6 @@
 # FitTrack testing
 
-Run from the repository root with Node 24 LTS. CI and Render use [`.node-version`](../.node-version). Use the [validated environment](STATUS.md) as a reference.
+Run from the repository root with Node 24 LTS. CI uses [`.node-version`](../.node-version). Verify Render against the same pin before release. Use the [validated environment](STATUS.md) as a reference.
 
 ## Isolation first
 

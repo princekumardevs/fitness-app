@@ -18,7 +18,10 @@
 | 2B    | Offline recovery and sync, 711 Vitest and 44 E2E checks passed              | `ed5718b`   |
 | 3     | Fitness analytics correctness, 725 Vitest and 44 E2E checks passed          | `b3d0cd3`   |
 | 4     | AI coach and progression reliability, 747 Vitest and 44 E2E checks passed   | `ac95f59`   |
-| 5     | Performance and workout UX, 753 Vitest, 44 standard and 4 PWA checks passed | This commit |
+| 5     | Performance and workout UX, 753 Vitest, 44 standard and 4 PWA checks passed | `7a6f3e6`   |
+| R1    | Release safeguards, two readiness tests and one legacy v5 regression test   | This commit |
+
+R1 brings the expected Vitest total to 756, pending hosted CI verification. [Release gates and rollback restrictions](RELEASE.md) remain in effect. Verify deployment triggers before any push or PR. Never roll back to the overwrite seed in `38a477f`.
 
 Historical adherence uses the current plan. See [status](STATUS.md) for Phase 5 performance measurements, browser validation and known limitations.
 

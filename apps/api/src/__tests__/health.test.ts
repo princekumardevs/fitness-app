@@ -1,4 +1,6 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import { MongoMemoryServer } from 'mongodb-memory-server';
+import { connectDb, disconnectDb, mongoose } from '../db.js';
 import request from 'supertest';
 import { app } from '../app.js';
 
@@ -17,10 +19,35 @@ describe('GET /api/v1/health', () => {
   });
 });
 
+describe('GET /api/v1/ready', () => {
+  it('fails closed without a connection while health stays live', async () => {
+    await request(app).get('/api/v1/ready').expect(503, { status: 'unavailable' });
+    await request(app).get('/api/v1/health').expect(200);
+  });
+
+  it('requires a successful bounded ping and withholds driver errors', async () => {
+    const server = await MongoMemoryServer.create();
+    try {
+      await connectDb(server.getUri());
+      const ping = vi.spyOn(mongoose.connection.db!, 'command');
+      await request(app).get('/api/v1/ready').expect('Cache-Control', 'no-store').expect(200, {
+        status: 'ready',
+      });
+      expect(ping).toHaveBeenCalledWith({ ping: 1 }, { timeoutMS: 1500 });
+      ping.mockRejectedValueOnce(new Error('synthetic private detail'));
+      await request(app).get('/api/v1/ready').expect(503, { status: 'unavailable' });
+      await request(app).get('/api/v1/health').expect(200);
+    } finally {
+      vi.restoreAllMocks();
+      await disconnectDb();
+      await server.stop();
+    }
+  });
+});
+
 describe('GET /api/v1/unknown', () => {
   it('returns 404 for unknown routes', async () => {
     const res = await request(app).get('/api/v1/unknown-route');
     expect(res.status).toBe(404);
   });
 });
-

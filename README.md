@@ -288,7 +288,7 @@ FitTrack uses a **provider-agnostic LLM service layer** (`apps/api/src/services/
 
 ### Prerequisites
 
-- Node.js 24 LTS (see [`.node-version`](.node-version) for the CI and Render version)
+- Node.js 24 LTS (see [`.node-version`](.node-version) for the CI pin and required Render version)
 - MongoDB (local or Atlas)
 
 ### Environment Variables
@@ -375,13 +375,14 @@ npm run test:e2e
 
 ## API Reference (v1)
 
-All endpoints are prefixed with `/api/v1` and require authentication (cookie JWT) except `/api/v1/auth/login` and `/api/v1/health`.
+All endpoints are prefixed with `/api/v1` and require authentication (cookie JWT) except `/api/v1/auth/login`, `/api/v1/auth/logout`, `/api/v1/health` and `/api/v1/ready`.
 
 | Method             | Path                            | Description                           |
 | ------------------ | ------------------------------- | ------------------------------------- |
 | `POST`             | `/auth/login`                   | Login with passcode                   |
 | `POST`             | `/auth/logout`                  | Clear session cookie                  |
-| `GET`              | `/health`                       | Health check                          |
+| `GET`              | `/health`                       | Process liveness                      |
+| `GET`              | `/ready`                        | Database readiness (200 or 503)       |
 | `GET`              | `/today`                        | Today's plan day + last sets          |
 | `GET/POST`         | `/plan`                         | Get / create plan days                |
 | `GET/PATCH/DELETE` | `/plan/:key`                    | Manage a plan day                     |
@@ -417,110 +418,18 @@ All endpoints are prefixed with `/api/v1` and require authentication (cookie JWT
 
 ## 🚀 Deploying to Render
 
-FitTrack is designed to deploy on **Render** as two services: a Web Service for the API and a Static Site for the React PWA frontend.
-
-Use the repository root for both services so Render reads `.node-version`. Check that any
-`NODE_VERSION` override matches that file before deployment.
-
-### 1. API Web Service
-
-1. Create a new **Web Service** connected to your repository.
-2. Configure settings:
-   - **Environment:** `Node`
-   - **Root Directory:** _(leave blank for repo root)_
-   - **Build Command:**
-     ```bash
-     npm ci && npm run build --workspace=packages/shared && npm run build --workspace=apps/api
-     ```
-   - **Start Command:**
-     ```bash
-     npm run start --workspace=apps/api
-     ```
-   - **Health Check Path:** `/api/v1/health`
-3. Add Environment Variables:
-   | Variable                   | Value / Description                                               |
-   | -------------------------- | ----------------------------------------------------------------- |
-   | `NODE_ENV`                 | `production`                                                      |
-   | `PORT`                     | `10000` _(Render sets this automatically)_                        |
-   | `MONGODB_URI`              | `mongodb+srv://...` _(Atlas connection string)_                   |
-   | `JWT_SECRET`               | 64-character random string _(min 32 chars enforced)_              |
-   | `PASSCODE_HASH`            | Bcrypt hash from `apps/api/scripts/hash-passcode.ts`              |
-   | `CORS_ORIGIN`              | Exact frontend URL, e.g. `https://fittrack-web.onrender.com`      |
-   | `LLM_PROVIDER_PRIMARY`     | `groq` _(default)_                                                |
-   | `LLM_PROVIDER_FALLBACK`    | `gemini` _(default)_                                              |
-   | `GROQ_API_KEY`             | Groq API key from https://console.groq.com/keys                   |
-   | `GROQ_MODEL_CHAT`          | `openai/gpt-oss-120b` _(default)_                                 |
-   | `GROQ_MODEL_PARSER`        | `openai/gpt-oss-20b` _(default)_                                  |
-   | `GEMINI_API_KEY`           | _(Optional)_ Google AI Studio key — used as fallback              |
-   | `GEMINI_MODEL`             | `gemini-2.5-flash` _(default fallback model)_                     |
-   | `LLM_DAILY_REQUEST_BUDGET` | `200` _(requests/day before coach warns user)_                    |
-   | `LLM_DAILY_TOKEN_BUDGET`   | `50000` _(tokens/day before coach warns user)_                    |
-   | `RENDER_EXTERNAL_URL`      | _(Optional)_ URL of the service for automated self-ping keepalive |
-
-> [!NOTE]
-> `trust proxy` is set to `1` by default in Express, allowing Render's reverse proxy to pass through the real client IP for login rate limiting.
-
-### 2. Frontend Static Site
-
-1. Create a new **Static Site** on Render.
-2. Configure settings:
-   - **Build Command:**
-     ```bash
-     npm ci && npm run build --workspace=packages/shared && npm run build --workspace=apps/web
-     ```
-   - **Publish Directory:** `apps/web/dist`
-3. Add Environment Variable:
-   - `VITE_API_URL`: `https://your-api-service.onrender.com/api/v1`
-
----
+The browser requests `/api/v1` on its own origin. Express can serve the built PWA, or a separate site can proxy API requests before its SPA fallback. Verify the actual Render configuration before release. See the [release and rollback runbook](docs/RELEASE.md).
 
 ## 💾 Database Backup & Disaster Recovery
 
-### Option 1: Built-in In-App Export
-
-Navigate to **More → Export** to download full workout data (sessions, sets, daily logs, measurements) as:
-
-- **JSON:** Complete raw backup format.
-- **CSV:** Multi-table document compatible with spreadsheet software.
-  Alternatively, request the authenticated endpoint directly:
-
-```bash
-curl -H "Cookie: token=<JWT>" "https://your-api.onrender.com/api/v1/export?format=json" -o backup.json
-```
-
-### Option 2: Local CLI Backup Script
-
-Run the automated dump script from the API workspace:
-
-```bash
-npm run export-backup --workspace=apps/api
-```
-
-This queries all active database models and generates a timestamped snapshot in `apps/api/backups/backup-<ISO-DATE>.json`.
-
-### Option 3: MongoDB Atlas Managed Backups
-
-If using MongoDB Atlas in production:
-
-1. Enable continuous cloud backups via Atlas UI under **Database Deployments → Backup**.
-2. For command-line dumps:
-   ```bash
-   mongodump --uri="<MONGODB_URI>" --out=./atlas-backup-$(date +%F)
-   ```
-3. To restore:
-   ```bash
-   mongorestore --uri="<MONGODB_URI>" ./atlas-backup-<DATE>/<DB_NAME>
-   ```
+CSV, JSON and `export-backup` are partial exports. Use the [full database backup and isolated restore procedure](docs/RELEASE.md#backup-and-isolated-restore) for disaster recovery.
 
 ---
 
 ## 🔧 Troubleshooting
 
-- **Server refuses to start (`JWT_SECRET must be at least 32 characters long`):**
-  In production (`NODE_ENV=production`), startup is blocked if `JWT_SECRET` is weak or missing. Generate a strong key:
-  ```bash
-  node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
-  ```
+- **Production startup rejects the signing secret**
+  Verify the secret in the service environment using the [release checklist](docs/RELEASE.md#runtime-and-secrets). Never log the key.
 - **Login fails with 429 Too Many Requests:**
   Login is rate-limited to 5 attempts per 15-minute window per IP. Wait 15 minutes or flush the rate limit cache.
 - **CORS error in browser console:**

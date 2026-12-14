@@ -1,6 +1,13 @@
 # FitTrack status
 
-Phase 5 is complete locally on `improvement/fittrack-v2` from Phase 4 checkpoint `ac95f59`. Phase 1E rollback checkpoint `0ff1a0e`. Phase 1E.4 is deferred.
+## R1 — Release safeguards (approved locally, rollout blocked)
+
+Branch `improvement/fittrack-v2` at Phase 5 checkpoint `7a6f3e6`. Baseline 753 unit/integration and 48 browser tests. Phase 1E.4 remains deferred.
+
+- [Release procedures](RELEASE.md) cover both same-origin options, deployment triggers, secrets, full database recovery and rollback. Local main `38a477f` overwrites customized plans on startup. Do not roll back to it or assume historical checkpoints are safe.
+- Three regression tests cover disconnected readiness with live health, bounded MongoDB ping success and sanitized failure, and legacy IndexedDB v5 cache retention with pending replay and failed-row persistence across reloads. The expected full Vitest suite is 756 tests, pending hosted CI verification.
+- Node 24.24.0, disposable MongoDB 7.0.24 and fake IndexedDB. Targeted health, startup, v5, sync race and recovery suites passed 73/73, including three new tests. API and web typechecks and scoped ESLint passed. Full suites and Playwright were not rerun.
+- Hold pushes and PRs pending verification of Render triggers, preview isolation and external automation. No production access. Confirm topology, deployed configuration, backup restoration and safe fallback before rollout.
 
 ## Phase 5 — Performance and workout UX (approved and complete locally)
 
@@ -58,6 +65,6 @@ All five identified driver advisories resolved. No known direct Mongoose finding
 
 ## Release blocked
 
-Verify deployed Node and Atlas versions, authentication options, recoverable backup and Linux CI before deployment. Package engines target Node 24. CI and Render configuration share [`.node-version`](../.node-version). Verify Render overrides on both services. Confirm optional Linux LZMA handling and Memory Server's default mongod 8.3.16. Neither was exercised locally.
+Verify deployed Node and Atlas versions, authentication options, recoverable backup and Linux CI before deployment. Package engines target Node 24. Verify every Render runtime and build override against the CI pin in [`.node-version`](../.node-version). Confirm optional Linux LZMA handling and Memory Server's default mongod 8.3.16. Neither was exercised locally.
 
 Installed device behavior, older tabs, cross-tab coordination without Web Locks and multiple API processes remain unverified. No exactly-once guarantee. See [decisions](DECISIONS.md).
