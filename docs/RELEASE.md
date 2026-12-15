@@ -2,7 +2,13 @@
 
 ## v2.1.0 release hold (2026-12-15)
 
-**No qualified writable fallback.** The R6 rollback instructions below apply only to the v2.0.0 release. Neither R6 pin is cleared for nutrition data. [Phase 7H.2](PHASE_7.md#7h2--database-compatibility-and-recovery-2026-12-15) reproduced stale evidence and lost confirmations on `aea5c0d`. Do not switch back to that writer, even with adaptive nutrition disabled. No production access or change is authorized by this runbook.
+**Synthetic fallback passed. Deployment remains blocked.** The R6 rollback instructions below apply only to the v2.0.0 release. Neither R6 pin is cleared for nutrition data. [Phase 7H.2](PHASE_7.md#7h2--database-compatibility-and-recovery-2026-12-15) reproduced stale evidence and lost confirmations on `aea5c0d`. Do not switch back to that writer, even with adaptive nutrition disabled. No production access or change is authorized by this runbook.
+
+### Qualification pins
+
+- Candidate branch `feature/adaptive-lean-bulk` contains runtime `e635ff6c96353c98f8c25021e7c60040c30eac41` and recovery checkpoint `7abfbfb`. Require successful [candidate CI](https://github.com/princekumardevs/fitness-app/actions/workflows/ci.yml?query=branch%3Afeature%2Fadaptive-lean-bulk) on the exact reviewed head.
+- Fallback `release/v2.1-nutrition-fallback` at `dc5cdcf7e66db901cb76a9e74b910cdafc457a50` is a direct child of v2.0.0. [Draft PR #3](https://github.com/princekumardevs/fitness-app/pull/3) is for [qualification CI](https://github.com/princekumardevs/fitness-app/actions/runs/49460144156) only. Keep it unmerged. No adaptive UI or decision endpoints.
+- Run the synthetic command below with `-NutritionFallback` in place of `-Nutrition` for this pin. Require successful invalidation, conflict retention, retry, requalification, all three restores and cleanup. Unsupported confirmations return per-operation conflicts. Preserve failed rows, review the actual intake on v2.1.0 and retry only matching confirmations. Reconfirm changed days explicitly. Never dismiss a failed operation just to drain the queue.
 
 ### Transaction and access gates
 
@@ -19,7 +25,7 @@
 - On the prepared Windows host with the pinned Git objects and installed dependencies, run `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\apps\api\scripts\r3c.ps1 -Nutrition` from the root. This [worker](../apps/api/scripts/nutrition-recovery.mjs) is synthetic only. The launcher rejects combining this mode with archive access. Require exit zero, the expected unsafe v2.0.0 findings, all three restored states and verified cleanup. Qualify deployed artifacts separately.
 - Before a switch in either direction, apply [the freeze and fence](#before-the-first-switch) to every instance, purge worker, tab and installed client. Require zero pending and failed operations, no requests in flight and closed old clients. Keep offline devices isolated and preserve their storage. Reconcile through a compatible client and server before releasing them. A server restore cannot recover an acknowledged but discarded confirmation.
 - Take a fresh, consistent [full database backup](#backup-and-isolated-restore). Restore separately to a transaction-capable destination. Apply the [nutrition checks](PHASE_7.md#7h-backup-and-restore-checklist) before reopening writes. Protect the incident snapshot and all later changes. If an old writer ran, treat affected confirmations and unsubmitted reviews as suspect even if the calorie value and revision match. Isolate, reconcile and require fresh confirmation under a separately approved recovery plan.
-- Until a patched fallback has passed the same cross-version drill and installed-client checks, keep writes paused on failure and repair forward under separate authorization. Never restore an older archive over newer writes.
+- Until the patched fallback also passes hosted CI, artifact and installed-client checks, keep writes paused on failure and repair forward under separate authorization. Never restore an older archive over newer writes.
 
 ## v2.0.0 production handoff (2026-12-14)
 

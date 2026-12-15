@@ -2,7 +2,8 @@
 [CmdletBinding(DefaultParameterSetName='Synthetic')]
 param(
     [Parameter(ParameterSetName='Archive')][switch]$RestoreBackup,
-    [Parameter(ParameterSetName='Synthetic')][switch]$Nutrition
+    [Parameter(ParameterSetName='Synthetic')][switch]$Nutrition,
+    [Parameter(ParameterSetName='Fallback')][switch]$NutritionFallback
 )
 $ErrorActionPreference = 'Stop'
 $stage = 'runtime verification'
@@ -57,6 +58,7 @@ try {
     foreach ($key in $clean.Keys) { $start.EnvironmentVariables[$key] = $clean[$key] }
     $start.Arguments = '"{0}\r3c.mjs" "{1}"' -f $PSScriptRoot,$tools
     if ($Nutrition) { $start.Arguments = '"{0}\nutrition-recovery.mjs" "{1}"' -f $PSScriptRoot,$tools }
+    if ($NutritionFallback) { $start.Arguments = '"{0}\nutrition-recovery.mjs" "{1}" fallback' -f $PSScriptRoot,$tools }
     if ($RestoreBackup) { $start.Arguments += ' "{0}\FitTrack-Backups"' -f $HOME }
     $worker = [Diagnostics.Process]::Start($start)
     $stderr = $worker.StandardError.ReadToEndAsync()

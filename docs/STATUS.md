@@ -1,8 +1,14 @@
 # FitTrack status
 
+## Phase 7H.2 follow-up ? Compatibility fallback (2026-12-15)
+
+The [fallback](RELEASE.md#v210-release-hold-2026-12-15) at `dc5cdcf` passed synthetic upgrade, rollback and return against candidate runtime `e635ff6`. The original v2.0.0 remains unsafe for rollback after nutrition writes. Keep the fallback draft unmerged.
+
+Node 24.24.0 and MongoDB 8.0.40 passed 122 distinct targeted tests (31 API, 91 web), scoped lint, workspace typechecks and build. The patched writer invalidated stale evidence and preserved retryable confirmations, targets and history across all three restores. Release remains on hold pending hosted CI, artifact and installed-client checks, production permissions and topology, writer isolation and a verified cutover backup.
+
 ## Phase 7H.2 — Database qualification (2026-12-15)
 
-Phase 7H.1 is committed locally at `e635ff6` on `feature/adaptive-lean-bulk`. The [7H.2 rehearsal and findings](PHASE_7.md#7h2--database-compatibility-and-recovery-2026-12-15) remain uncommitted. Production remains v2.0.0.
+Phase 7H.1 is committed locally at `e635ff6` on `feature/adaptive-lean-bulk`. The [7H.2 rehearsal and findings](PHASE_7.md#7h2--database-compatibility-and-recovery-2026-12-15) were committed at `7abfbfb`. Production remains v2.0.0.
 
 **Hold v2.1.0.** Upgrade from `aea5c0d` preserved 643 synthetic documents, 10 collections and 29 indexes through two startups. Three full restores preserved 644–646 documents, 11 collections and 30 indexes including decision history, active targets, eligibility, cooldown and manual reset. Writable rollback to `aea5c0d` revived stale evidence after A→B→A edits and lost queued confirmations. The minimum compatibility patch is documented only.
 

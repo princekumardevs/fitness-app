@@ -37,7 +37,8 @@ import {
 
 const root = process.cwd();
 const repo = resolve(import.meta.dirname, '../../..');
-const [tools] = process.argv.slice(2);
+const [tools, mode] = process.argv.slice(2);
+const patched = mode === 'fallback';
 const secret = () => randomBytes(32).toString('hex');
 const load = (dir, file) => import(pathToFileURL(join(dir, file)));
 let stage = 'preflight';
@@ -318,7 +319,7 @@ const op = (date, patch, skew = 0) => ({
 });
 const enqueue = (build, row) => build.queue.enqueueOperation(row, { autoFlush: false });
 const disconnect = (build) => build.mongoose.disconnect();
-let legacy, current, dates;
+let legacy, fallback, current, dates;
 async function sync(build, rows) {
   return (
     await build.post('sync', {
@@ -397,6 +398,61 @@ async function upgrade(host) {
   const eligible = await current.get(review);
   assert.equal(eligible.result.proposedKcal, 2600);
   return eligible;
+}
+
+async function fallbackRollback(host, before) {
+  stage = 'fallback queue';
+  const date = dates[18],
+    path = 'daily/' + date;
+  const logs = host.db.collection('dailylogs');
+  const read = () => logs.findOne({ date });
+  const a = await read();
+  const edit = op(dates[19], { calories: 2500, calorieRevision: randomUUID() });
+  const confirmation = op(dates[19], confirm(edit.payload.calorieRevision));
+  await enqueue(current, edit);
+  await enqueue(current, confirmation);
+  await disconnect(current);
+  await boot(fallback, host);
+  assert.equal(await fallback.db.syncQueue.count(), 2);
+  assert.equal((await fallback.queue.flushSyncQueue()).syncedCount, 1);
+  const [failed] = await fallback.queue.getFailedSyncOperations();
+  assert.equal(failed.opId, confirmation.opId);
+  assert.deepEqual(failed.payload, confirmation.payload);
+  const saved = await logs.findOne({ date: dates[19] });
+  assert.equal(saved.calorieRevision, edit.payload.calorieRevision);
+  assert.equal(saved.caloriesComplete, undefined);
+  stage = 'fallback revisions';
+  await enqueue(current, op(date, confirm(a.calorieRevision), 60000));
+  await fallback.put(path, { steps: 500 });
+  assert.deepEqual((await read()).confirmationAt, a.confirmationAt);
+  await fallback.put(path, { calories: 2400 });
+  const b = await read();
+  assert.notEqual(b.calorieRevision, a.calorieRevision);
+  assert.deepEqual(await sync(fallback, [op(date, { calories: 2500 })]), ['applied']);
+  await fallback.put(path, { weightKg: 61 });
+  await fallback.put(path, { weightKg: 60 });
+  const again = await read();
+  assert(again.calorieRevision && again.weightRevision);
+  assert.notEqual(again.weightRevision, a.weightRevision);
+  assert.notEqual(again.calorieRevision, a.calorieRevision);
+  assert.notEqual(again.calorieRevision, b.calorieRevision);
+  for (const doc of [b, again])
+    for (const key of ['caloriesComplete', 'confirmedCalories', 'confirmationAt'])
+      assert(!(key in doc));
+  await disconnect(fallback);
+  await boot(current, host);
+  assert(!(await current.get(review)).result.deltaKcal);
+  await current.post(decisions, choice(before), 409);
+  await current.queue.flushSyncQueue();
+  assert.equal((await current.queue.getFailedSyncOperations()).length, 2);
+  assert(!(await read()).caloriesComplete);
+  await current.queue.retryFailedOperation(failed.id);
+  assert.equal((await current.queue.getFailedSyncOperations()).length, 1);
+  assert.equal((await logs.findOne({ date: dates[19] })).caloriesComplete, true);
+  assert.deepEqual(await sync(current, [op(date, confirm(again.calorieRevision))]), ['applied']);
+  await current.post(decisions, choice(before), 409);
+  assert.equal((await current.get(review)).result.proposedKcal, 2600);
+  report('fallback invalidation conflict retention retry and requalification passed');
 }
 
 // Negative controls are assertions about the pinned, unsafe build.
@@ -533,42 +589,44 @@ async function verifyState(goalState, history, assessment) {
 
 async function historyRollback(host, state, history) {
   stage = 'history rollback';
+  const writer = patched ? fallback : legacy;
   const date = dates[0];
   const logs = host.db.collection('dailylogs');
   const check = inspect(await dump(host), { ...baseline, nutritiondecisions: 3 }, 30);
   await disconnect(current);
-  await boot(legacy, host);
+  await boot(writer, host);
   await compare(host.db, check.collections, { ...baseline, nutritiondecisions: 3 });
-  await legacy.put('daily/' + date, { calories: 2300 });
-  assert.equal((await logs.findOne({ date })).confirmedCalories, 2500);
+  await writer.put('daily/' + date, { calories: 2300 });
+  assert.equal((await logs.findOne({ date })).confirmedCalories, patched ? undefined : 2500);
   // Old coalescing can combine a newer confirmation and an ordinary metric.
   await enqueue(current, op(dates[20], confirm()));
-  await enqueue(legacy, op(dates[20], { calories: 2250 }));
-  const mixed = await legacy.db.syncQueue
+  await enqueue(writer, op(dates[20], { calories: 2250 }));
+  const mixed = await writer.db.syncQueue
     .where('clientId')
     .equals('daily-' + dates[20])
     .toArray();
-  assert.equal(mixed.length, 1);
-  assert(mixed[0].payload.caloriesComplete && mixed[0].payload.calories === 2250);
-  await enqueue(legacy, op(date, { calories: 2500 }));
-  await disconnect(legacy);
+  assert.equal(mixed.length, patched ? 2 : 1);
+  assert(mixed[0].payload.caloriesComplete && mixed.at(-1).payload.calories === 2250);
+  await enqueue(writer, op(date, { calories: 2500 }));
+  await disconnect(writer);
   await boot(current, host);
   await verifyState(state, history);
-  assert.equal((await current.queue.flushSyncQueue()).syncedCount, 1);
+  assert.equal((await current.queue.flushSyncQueue()).syncedCount, patched ? 3 : 1);
   const updated = await logs.findOne({ date });
   assert.equal(updated.calories, 2500);
   assert(updated.calorieRevision && !updated.caloriesComplete);
   const failed = await current.queue.getFailedSyncOperations();
-  assert.equal(failed.length, 2);
-  assert(failed.some((item) => item.opId === mixed[0].opId));
-  assert.equal((await logs.findOne({ date: dates[20] })).calories, 2500);
+  assert.equal(failed.length, patched ? 1 : 2);
+  if (patched) assert.equal(failed[0].payload.date, dates[18]);
+  else assert(failed.some((item) => item.opId === mixed[0].opId));
+  assert.equal((await logs.findOne({ date: dates[20] })).calories, patched ? 2250 : 2500);
   await verifyState(state, history);
   const after = inspect(await dump(host), { ...baseline, nutritiondecisions: 3 }, 30);
   for (const [name, collection] of check.collections) {
     if (name !== 'dailylogs' && name !== 'settings')
       assert.deepEqual(after.collections.get(name), collection);
   }
-  report('rollback history and target preserved legacy pending replay and failed retention passed');
+  report('rollback history and target preserved writer pending replay and failed retention passed');
 }
 
 async function qualify() {
@@ -581,7 +639,8 @@ async function qualify() {
   }
   await replica('source', async (host) => {
     const first = await upgrade(host);
-    await rollback(host, first);
+    if (patched) await fallbackRollback(host, first);
+    else await rollback(host, first);
     const next = choice(await current.get(review));
     await permissions(host, next);
     stage = 'dismissal';
@@ -656,7 +715,7 @@ async function qualify() {
 
 async function main() {
   assert.equal(process.version, 'v24.24.0');
-  assert.equal(process.argv.length, 3);
+  assert.equal(process.argv.length, patched ? 4 : 3);
   assert.match(basename(root), /^fittrack-r3c-[a-f0-9-]{36}$/);
   assert(!realpathSync(root).toLowerCase().startsWith(realpathSync(repo).toLowerCase()));
   assert.equal(process.env.MONGOMS_RUNTIME_DOWNLOAD, 'false');
@@ -670,6 +729,10 @@ async function main() {
   try {
     legacy = await build('legacy', 'aea5c0d51e81a2a3f96a49fd18db7894ecd0e8b6');
     current = await build('current', 'e635ff6c96353c98f8c25021e7c60040c30eac41');
+    if (patched) {
+      fallback = await build('fallback', 'dc5cdcf7e66db901cb76a9e74b910cdafc457a50');
+      assert.deepEqual(paths(fallback), paths(current));
+    }
     const old = paths(legacy),
       next = paths(current);
     assert(old.every((p) => next.includes(p)));
@@ -691,7 +754,7 @@ async function main() {
     await qualify();
   } finally {
     try {
-      for (const build of [legacy, current])
+      for (const build of [legacy, fallback, current])
         if (build) {
           build.db.close();
           await disconnect(build);
