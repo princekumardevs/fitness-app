@@ -1,6 +1,9 @@
 # Run with Windows PowerShell -NoProfile. Synthetic unless explicitly selected.
-[CmdletBinding()]
-param([switch]$RestoreBackup)
+[CmdletBinding(DefaultParameterSetName='Synthetic')]
+param(
+    [Parameter(ParameterSetName='Archive')][switch]$RestoreBackup,
+    [Parameter(ParameterSetName='Synthetic')][switch]$Nutrition
+)
 $ErrorActionPreference = 'Stop'
 $stage = 'runtime verification'
 $ok = $false
@@ -53,6 +56,7 @@ try {
     }
     foreach ($key in $clean.Keys) { $start.EnvironmentVariables[$key] = $clean[$key] }
     $start.Arguments = '"{0}\r3c.mjs" "{1}"' -f $PSScriptRoot,$tools
+    if ($Nutrition) { $start.Arguments = '"{0}\nutrition-recovery.mjs" "{1}"' -f $PSScriptRoot,$tools }
     if ($RestoreBackup) { $start.Arguments += ' "{0}\FitTrack-Backups"' -f $HOME }
     $worker = [Diagnostics.Process]::Start($start)
     $stderr = $worker.StandardError.ReadToEndAsync()

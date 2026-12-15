@@ -1,5 +1,26 @@
 # FitTrack release and rollback
 
+## v2.1.0 release hold (2026-12-15)
+
+**No qualified writable fallback.** The R6 rollback instructions below apply only to the v2.0.0 release. Neither R6 pin is cleared for nutrition data. [Phase 7H.2](PHASE_7.md#7h2--database-compatibility-and-recovery-2026-12-15) reproduced stale evidence and lost confirmations on `aea5c0d`. Do not switch back to that writer, even with adaptive nutrition disabled. No production access or change is authorized by this runbook.
+
+### Transaction and access gates
+
+1. In a separately approved window, privately confirm the intended Atlas deployment, database, server version, FCV, storage engine, TLS and SCRAM configuration. Check [MongoDB transaction requirements](https://www.mongodb.com/docs/v8.0/core/transactions-production-consideration/) against the actual topology. Use the provider or an authorized operator for FCV. Do not grant the app cluster administration. Local evidence covers MongoDB 8.0.40, FCV 8.0, single-member WiredTiger only.
+2. On a fresh application connection, check `db.adminCommand({ hello: 1 })` for logical sessions and a replica set (`setName`) with a writable primary, or a compatible router (`msg: "isdbgrid"`). For sharding, verify cross-shard transactions and keep the ledger unsharded or guarantee global revision uniqueness. Require primary reads, snapshot transactions and majority commits. The app caches its topology check per connection. A successful ping, readiness or topology check alone cannot qualify writes.
+3. Review effective [privilege actions](https://www.mongodb.com/docs/v8.0/reference/privilege-actions/) per namespace using the provider or [connectionStatus](https://www.mongodb.com/docs/v8.0/reference/command/connectionstatus/) with `showPrivileges: true` where permitted. Record pass/fail privately. Keep raw responses, user identities, URLs and secrets out of logs. Check inherited roles too.
+   - For nutrition require `find`, `insert` and `update` on both `settings` and `dailylogs`. Daily deletion also requires `remove` on `dailylogs`. Daily REST and sync on supported deployments attempt the Settings serialization update even with no enabled goal. Context reads also use plans, sessions, sets and measurements.
+   - Scope `nutritiondecisions` to `find` and `insert`. No ledger update, remove, drop or secondary index privileges are needed. Verify the first insert into a missing ledger in isolation or have an authorized operator provision it with its unique `_id` index before use. The local replica set allowed implicit creation with insert permission.
+   - Check existing Mongoose initialization rights separately. The drill allowed `createCollection` and `createIndex` on the ten modeled namespaces and startup reads and insert-only upserts on exercises and plan days. Preserve existing non-nutrition permissions. Keep backup, restore, validation and role administration separate from the application identity.
+4. With an equivalent scoped role on an isolated deployment matching the intended configuration, run synthetic daily upsert, confirmation and delete, review, acceptance, receipt retry and manual edit. Confirm majority visibility after reconnect. Deny history insert on a separate test identity and verify the entire Settings write aborts. Check a denied Settings update also blocks daily writes. Never insert probes in personal data. Hold if the real topology, privileges, equivalent commit and abort behavior or fresh artifact startup cannot be verified.
+
+### Recovery and writer isolation
+
+- On the prepared Windows host with the pinned Git objects and installed dependencies, run `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\apps\api\scripts\r3c.ps1 -Nutrition` from the root. This [worker](../apps/api/scripts/nutrition-recovery.mjs) is synthetic only. The launcher rejects combining this mode with archive access. Require exit zero, the expected unsafe v2.0.0 findings, all three restored states and verified cleanup. Qualify deployed artifacts separately.
+- Before a switch in either direction, apply [the freeze and fence](#before-the-first-switch) to every instance, purge worker, tab and installed client. Require zero pending and failed operations, no requests in flight and closed old clients. Keep offline devices isolated and preserve their storage. Reconcile through a compatible client and server before releasing them. A server restore cannot recover an acknowledged but discarded confirmation.
+- Take a fresh, consistent [full database backup](#backup-and-isolated-restore). Restore separately to a transaction-capable destination. Apply the [nutrition checks](PHASE_7.md#7h-backup-and-restore-checklist) before reopening writes. Protect the incident snapshot and all later changes. If an old writer ran, treat affected confirmations and unsubmitted reviews as suspect even if the calorie value and revision match. Isolate, reconcile and require fresh confirmation under a separately approved recovery plan.
+- Until a patched fallback has passed the same cross-version drill and installed-client checks, keep writes paused on failure and repair forward under separate authorization. Never restore an older archive over newer writes.
+
 ## v2.0.0 production handoff (2026-12-14)
 
 [Production](https://fitness-app-qhgk.onrender.com) is live. The owner confirmed functional checks, health, readiness, installed mobile PWA updates, zero pending and zero failed operations, and the retained fallback. Keep Render Auto-Deploy disabled. Git merges and tags record the release. Any future deployment or rollback requires separate approval.
@@ -112,7 +133,7 @@ Only with authorization for a personal-data rerun, append `-RestoreBackup` to th
 Rehearse with synthetic data first. For any later authorized real backup use an access-controlled encrypted location outside the repository. Never copy personal data into development. CSV, JSON and the CLI export omit collections or metadata. Server backups exclude device queues.
 
 1. Pause edits and sync, verify pending and failed counts on all devices, and resolve outstanding work before cutover. Preserve browser storage. Stop all writers including scheduled purges and prevent restarts. If writes cannot be frozen, require a consistent managed snapshot with a tested point-in-time restore. Record UTC recovery time, source database, server/FCV and tool versions.
-2. Privately inventory all namespaces with `db.getCollectionInfos()`. For every collection record `countDocuments({})` and complete `getIndexes()` output, including empty collections. Expect exercises, plandays, sessions, setlogs, dailylogs, measurements, settings, conversations, messages and llmusages. Include any additional collections, options and view definitions. Investigate discrepancies. The fixture's 29 indexes are a reference only.
+2. Privately inventory all namespaces with `db.getCollectionInfos()`. For every collection record `countDocuments({})` and complete `getIndexes()` output, including empty collections. Expect exercises, plandays, sessions, setlogs, dailylogs, measurements, settings, conversations, messages and llmusages. For v2.1.0 also include the native `nutritiondecisions` ledger whenever present. It may be absent before first use. Investigate any missing expected history. Include all additional collections, options and view definitions. Compare against the actual source inventory.
 3. For a frozen database use compatible [mongodump](https://www.mongodb.com/docs/database-tools/mongodump/) and [mongorestore](https://www.mongodb.com/docs/database-tools/mongorestore/) versions. Example for a synthetic database named `fittrack_fixture` using private, permission-restricted Database Tools YAML files containing connection URIs. Source access is read-only. The restore URI must identify a separate empty disposable server without a database path, matching server version and FCV. Verify target identity independently and deny the restore host network access to the source. Run the dump and restore on their respective hosts. Transfer the encrypted archive and protected checksum securely.
 
 ```sh
@@ -129,7 +150,7 @@ mongorestore --config=isolated.yml --gzip --archive=full.archive.gz --stopOnErro
 
 ## Release and rollback
 
-These are operator instructions for a separately approved change window. Never restart or roll back to **38a477f**. Its startup seed overwrites customized exercises and plan days.
+These are operator instructions for a separately approved change window. The [v2.1.0 hold](#v210-release-hold-2026-12-15) takes precedence over the R6 fallback procedure. Never restart or roll back to **38a477f**. Its startup seed overwrites customized exercises and plan days.
 
 ### Before the first switch
 

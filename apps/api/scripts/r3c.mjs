@@ -39,7 +39,6 @@ const counts = {
   messages: 0,
   settings: 0,
 };
-const names = Object.keys(counts).sort();
 const digest = (b) => createHash('sha256').update(b).digest('hex');
 const run = (exe, args, opts = {}) =>
   execFileSync(exe, args, { windowsHide: true, stdio: 'pipe', timeout: 90000, ...opts });
@@ -159,9 +158,9 @@ async function boot(label, uri) {
   assert(output.length < 4096);
 }
 
-async function synthetic() {
+async function synthetic(label = 'candidate') {
   return fresh('fixture', async (db, uri, verify) => {
-    await boot('candidate', uri);
+    await boot(label, uri);
     stage = 'fixture data';
     const c = (n) => db.collection(n);
     const exercise = 'incline-db-press';
@@ -223,7 +222,8 @@ function indexes(list) {
 }
 
 // Database Tools archive prelude and namespace blocks are delimited by int32 -1.
-function inspect(bytes) {
+function inspect(bytes, expected = counts, indexCount = 29) {
+  const names = Object.keys(expected).sort();
   const buf = gunzipSync(bytes, { maxOutputLength: 32 * 1024 * 1024 });
   let offset = 4;
   assert.equal(buf.readUInt32LE(), 0x8199e26d);
@@ -259,17 +259,17 @@ function inspect(bytes) {
   }
   let total = 0;
   for (const [name, c] of collections) {
-    assert.equal(c.rows.length, counts[name]);
+    assert.equal(c.rows.length, expected[name]);
     c.rows.sort();
     total += c.indexes.length;
   }
-  assert.equal(total, 29);
+  assert.equal(total, indexCount);
   return { source, collections };
 }
 
-async function compare(db, collections) {
+async function compare(db, collections, expectedCounts = counts) {
   const all = await db.listCollections().toArray();
-  assert.deepEqual(all.map((c) => c.name).sort(), names);
+  assert.deepEqual(all.map((c) => c.name).sort(), Object.keys(expectedCounts).sort());
   const ids = new Set(),
     references = [],
     exercises = new Set(),
@@ -282,13 +282,16 @@ async function compare(db, collections) {
     assert.deepEqual(indexes(await coll.listIndexes().toArray()), expected.indexes);
     const result = await db.command({ validate: name, full: true, checkBSONConformance: true });
     assert(result.valid && !result.nNonCompliantDocuments);
-    assert.equal(await coll.countDocuments(), counts[name]);
+    assert.equal(await coll.countDocuments(), expectedCounts[name]);
     const rows = [];
     for await (const raw of coll.find({}, { raw: true })) {
       assert(Buffer.isBuffer(raw));
       rows.push(digest(raw));
       const doc = BSON.deserialize(raw);
-      assert(doc._id instanceof BSON.ObjectId);
+      if (name === 'nutritiondecisions') {
+        assert.match(doc._id, /^[a-f0-9]{64}$/);
+        assert.equal(doc._id, doc.revision);
+      } else assert(doc._id instanceof BSON.ObjectId);
       if (name === 'sessions') ids.add(doc._id.toHexString());
       if (name === 'setlogs') references.push(doc.sessionId.toHexString());
       if (name === 'exercises') exercises.add(doc.slug);
@@ -397,11 +400,26 @@ async function main() {
   }
 }
 
-main().catch((e) => {
-  const line = e.stack
-    ?.split('\n')
-    .find((s) => s.includes('r3c.mjs:'))
-    ?.match(/mjs:(\d+)/)?.[1];
-  report('failed during ' + stage + ' line ' + (line ?? 0));
-  process.exitCode = 1;
-});
+export {
+  compare,
+  counts,
+  digest,
+  execute,
+  fresh,
+  inspect,
+  report,
+  run,
+  synthetic,
+  target,
+  verified,
+};
+
+if (import.meta.main)
+  main().catch((e) => {
+    const line = e.stack
+      ?.split('\n')
+      .find((s) => s.includes('r3c.mjs:'))
+      ?.match(/mjs:(\d+)/)?.[1];
+    report('failed during ' + stage + ' line ' + (line ?? 0));
+    process.exitCode = 1;
+  });

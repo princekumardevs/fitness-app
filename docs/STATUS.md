@@ -1,8 +1,18 @@
 # FitTrack status
 
+## Phase 7H.2 — Database qualification (2026-12-15)
+
+Phase 7H.1 is committed locally at `e635ff6` on `feature/adaptive-lean-bulk`. The [7H.2 rehearsal and findings](PHASE_7.md#7h2--database-compatibility-and-recovery-2026-12-15) remain uncommitted. Production remains v2.0.0.
+
+**Hold v2.1.0.** Upgrade from `aea5c0d` preserved 643 synthetic documents, 10 collections and 29 indexes through two startups. Three full restores preserved 644–646 documents, 11 collections and 30 indexes including decision history, active targets, eligibility, cooldown and manual reset. Writable rollback to `aea5c0d` revived stale evidence after A→B→A edits and lost queued confirmations. The minimum compatibility patch is documented only.
+
+Node 24.24.0, MongoDB 8.0.40 and Database Tools 100.20.1. Both synthetic R3C modes passed with verified cleanup, including the expected unsafe rollback findings, restricted-role checks and standalone rejection in nutrition mode. Focused tests passed 45 API and 82 web. No full suites, Playwright, production, personal backups or external AI.
+
+Require separate fallback approval and qualification, [production transaction and permission checks](RELEASE.md#transaction-and-access-gates), hosted CI, installed-client and queue verification, a writer fence and a current verified recovery point before release. No push or deployment.
+
 ## Phase 7H.1 — v2.1.0 engineering validation (2026-12-15)
 
-Phase 7G is committed locally at `0bbbf5a` on `feature/adaptive-lean-bulk`. The [7H.1 validation changes](PHASE_7.md#7h1--engineering-release-validation-2026-12-15) remain uncommitted. Compare against the finalized `v2.0.0` tag (`aea5c0d`).
+Phase 7G is committed locally at `0bbbf5a` on `feature/adaptive-lean-bulk`. The [7H.1 validation changes](PHASE_7.md#7h1--engineering-release-validation-2026-12-15) were committed at `e635ff6`. Compare against the finalized `v2.0.0` tag (`aea5c0d`).
 
 Node 24.24.0 passed 824/824 unit and integration tests in 94 files (319 API, 258 web, 247 shared), up 66 from 758. Workspace and E2E typechecks, lint and the production build passed. The production audit reported zero vulnerabilities. Existing refused localhost requests appeared during web tests.
 
