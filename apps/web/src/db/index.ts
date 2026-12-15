@@ -78,7 +78,10 @@ export interface CachedDailyLog {
   weightKg?: number;
   steps?: number;
   sleepHours?: number;
-  calories?: number;
+  calories?: number | null;
+  calorieRevision?: string;
+  caloriesComplete?: boolean;
+  confirmedCalories?: number;
   proteinG?: number;
   note?: string;
   updatedAt: string;

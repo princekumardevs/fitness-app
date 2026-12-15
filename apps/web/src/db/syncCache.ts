@@ -1,4 +1,4 @@
-import type { ISetLog } from '@fitness-app/shared';
+import type { IDailyLog, ISetLog } from '@fitness-app/shared';
 import { apiClient, type SessionDetailResponse } from '../api/client.js';
 import { db, type SyncQueueItem } from './index.js';
 
@@ -33,6 +33,26 @@ async function readWithEdits<T, R>(
   }
 }
 
+// Use the same calorie binding for optimistic state, offline cache and in-flight GETs.
+export function applyDailyEdit(
+  log: IDailyLog | undefined,
+  payload: SyncQueueItem['payload'],
+  date: string,
+): IDailyLog {
+  if (
+    'caloriesComplete' in payload &&
+    (log?.calorieRevision !== payload.calorieRevision ||
+      log?.calories !== payload.confirmedCalories)
+  )
+    return log ?? { date };
+  const next = { ...log, ...payload, date } as IDailyLog;
+  if ('calories' in payload || next.calories !== next.confirmedCalories || next.calories == null) {
+    delete next.caloriesComplete;
+    delete next.confirmedCalories;
+  }
+  return next;
+}
+
 export function fetchDailyLog(date: string) {
   return readWithEdits(
     () => apiClient.getDailyLogs(date, date),
@@ -44,7 +64,7 @@ export function fetchDailyLog(date: string) {
           (edit.payload.date ?? edit.clientId.replace(/^daily-/, '')) !== date
         )
           continue;
-        log = edit.action === 'delete' ? undefined : { ...log, ...edit.payload, date };
+        log = edit.action === 'delete' ? undefined : applyDailyEdit(log, edit.payload, date);
       }
       if (!log) return [];
       await db.cachedDailyLogs.put({ ...log, updatedAt: new Date().toISOString() });

@@ -6,6 +6,7 @@ interface MuscleTarget {
 }
 
 export interface ISettings {
+  nutrition?: unknown;
   targets: Record<string, MuscleTarget>;
   increments: Record<string, number>;
   timezone: string;
@@ -28,6 +29,7 @@ const DEFAULT_TARGETS: Record<string, MuscleTarget> = {
 
 const SettingsSchema = new Schema<ISettings>(
   {
+    nutrition: { type: Schema.Types.Mixed },
     targets: {
       type: Schema.Types.Mixed,
       default: DEFAULT_TARGETS,
@@ -43,4 +45,3 @@ const SettingsSchema = new Schema<ISettings>(
 
 export const Settings = model<ISettings>('Settings', SettingsSchema);
 export { DEFAULT_TARGETS };
-

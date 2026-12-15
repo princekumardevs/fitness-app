@@ -20,6 +20,36 @@ describe('syncManager', () => {
     vi.restoreAllMocks();
   });
 
+  it('keeps a pending confirmation separate and visible after fallback rejection', async () => {
+    const date = '2024-03-22';
+    const queue = (opId: string, payload: Record<string, unknown>) =>
+      enqueueOperation(
+        {
+          entity: 'daily',
+          action: 'upsert',
+          clientId: 'daily-' + date,
+          opId,
+          payload: { date, ...payload },
+          updatedAt: new Date().toISOString(),
+        },
+        { autoFlush: false },
+      );
+    await queue('confirm', { caloriesComplete: true, confirmedCalories: 2500 });
+    await queue('edit', { calories: 2400 });
+    expect(await db.syncQueue.count()).toBe(2);
+    vi.spyOn(apiClient, 'sync').mockResolvedValue({
+      results: [
+        { id: 'confirm', status: 'conflict' },
+        { id: 'edit', status: 'applied' },
+      ],
+    });
+    await flushSyncQueue();
+    expect(await getFailedSyncOperations()).toMatchObject([
+      { opId: 'confirm', payload: { confirmedCalories: 2500 } },
+    ]);
+    expect((await db.cachedDailyLogs.get(date))?.caloriesComplete).toBeUndefined();
+  });
+
   it('enqueues an operation and updates cache', async () => {
     await enqueueOperation(
       {

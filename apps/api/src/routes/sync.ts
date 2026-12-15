@@ -1,6 +1,9 @@
+import { withDailyWrite } from '../services/nutritionTransaction.js';
+import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import {
   checkIdentity,
+  duplicateKey,
   IdentityError,
   insertIfAbsent,
   insertSession,
@@ -42,7 +45,7 @@ const syncSetPayloadSchema = z.looseObject({
   severity: integer.min(1).max(5).optional().nullable(),
 });
 
-const syncDailyPayloadSchema = z.looseObject({
+const syncDailyPayloadSchema = z.strictObject({
   date: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, 'Invalid date format')
@@ -50,6 +53,8 @@ const syncDailyPayloadSchema = z.looseObject({
   weightKg: z.number().min(30).max(300).optional().nullable(),
   steps: integer.min(0).max(100000).optional().nullable(),
   sleepHours: z.number().min(0).max(24).optional().nullable(),
+  note: z.string().nullable().optional(),
+  calorieRevision: z.uuid().optional(),
   calories: z.number().min(0).max(20000).optional().nullable(),
   proteinG: z.number().min(0).max(1000).optional().nullable(),
 });
@@ -482,6 +487,20 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
           continue;
         }
 
+        // Leave unsupported evidence in the queue for a compatible client.
+        if (
+          'caloriesComplete' in op.payload ||
+          'confirmedCalories' in op.payload ||
+          'confirmationAt' in op.payload ||
+          ('calorieRevision' in op.payload && !('calories' in op.payload))
+        ) {
+          results.push({
+            id: op.id,
+            status: 'conflict',
+            error: 'Retry calorie confirmation after upgrading FitTrack.',
+          });
+          continue;
+        }
         if (op.action === 'upsert') {
           const validPayload = syncDailyPayloadSchema.safeParse(op.payload, apiValidation);
           if (!validPayload.success) {
@@ -492,6 +511,10 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
             });
             continue;
           }
+          const calorieRevision =
+            'calories' in op.payload
+              ? (validPayload.data.calorieRevision ?? randomUUID())
+              : undefined;
           let existing = await DailyLog.findOne({ date });
           if (!existing) {
             const newDaily = new DailyLog({
@@ -499,12 +522,22 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
               weightKg: op.payload['weightKg'] as number | undefined,
               steps: op.payload['steps'] as number | undefined,
               sleepHours: op.payload['sleepHours'] as number | undefined,
+              ...('weightKg' in op.payload ? { weightRevision: randomUUID() } : {}),
+              calorieRevision,
               calories: op.payload['calories'] as number | undefined,
               proteinG: op.payload['proteinG'] as number | undefined,
               note: op.payload['note'] as string | undefined,
               updatedAt: opDate,
             });
-            if (await insertIfAbsent(DailyLog, { date }, newDaily)) {
+            if (
+              await withDailyWrite((session) =>
+                insertIfAbsent(DailyLog, { date }, newDaily, session),
+              ).catch((error) => {
+                // A transaction must abort before resolving a competing first insert.
+                if (duplicateKey(error, 'date')) return false;
+                throw error;
+              })
+            ) {
               results.push({ id: op.id, status: 'applied' });
               continue;
             }
@@ -516,11 +549,13 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
             continue;
           }
 
+          if ('weightKg' in op.payload) existing.weightRevision = randomUUID();
           if ('weightKg' in op.payload)
             existing.weightKg = op.payload['weightKg'] as number | undefined;
           if ('steps' in op.payload) existing.steps = op.payload['steps'] as number | undefined;
           if ('sleepHours' in op.payload)
             existing.sleepHours = op.payload['sleepHours'] as number | undefined;
+          if (calorieRevision) existing.calorieRevision = calorieRevision;
           if ('calories' in op.payload)
             existing.calories = op.payload['calories'] as number | undefined;
           if ('proteinG' in op.payload)
@@ -532,14 +567,24 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
             if (field in op.payload) existing.markModified(field);
           }
           existing.markModified('updatedAt');
-          const saved = await DailyLog.updateOne(
-            { _id: existing._id, ...notNewer },
-            existing.$getChanges(),
-            { timestamps: false, runValidators: true },
+          const current = existing;
+          const saved = await withDailyWrite(async (session) =>
+            DailyLog.updateOne(
+              { _id: current._id, ...notNewer },
+              {
+                ...current.$getChanges(),
+                ...('calories' in op.payload
+                  ? { $unset: { caloriesComplete: 1, confirmedCalories: 1, confirmationAt: 1 } }
+                  : {}),
+              },
+              { session, timestamps: false, runValidators: true },
+            ),
           );
           results.push({ id: op.id, status: saved.matchedCount ? 'applied' : 'skipped' });
         } else if (op.action === 'delete') {
-          const removed = await DailyLog.deleteOne({ date, ...notNewer });
+          const removed = await withDailyWrite(async (session) =>
+            DailyLog.deleteOne({ date, ...notNewer }, { session }),
+          );
           results.push({
             id: op.id,
             status:
@@ -548,7 +593,11 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
         }
       }
     } catch (err) {
-      results.push({ id: op.id, status: 'conflict', error: (err as Error).message });
+      results.push({
+        id: op.id,
+        status: 'conflict',
+        error: op.entity === 'daily' ? 'Daily write failed' : (err as Error).message,
+      });
     } finally {
       lifecycle?.finish();
     }

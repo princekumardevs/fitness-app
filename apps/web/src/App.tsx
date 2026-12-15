@@ -849,7 +849,12 @@ function MainApp() {
   const saveDailyMutation = useMutation({
     mutationFn: (data: Partial<IDailyLog>) => {
       const date = data.date ?? selectedDailyDate;
-      return write(qc, operation('daily', 'daily-' + date, { ...data, date }));
+      const payload = { ...data, date };
+      // A full-form save of another metric must not invalidate confirmed intake.
+      if (currentDailyLog?.date === date && currentDailyLog.calories === data.calories) {
+        delete payload.calories;
+      }
+      return write(qc, operation('daily', 'daily-' + date, payload));
     },
   });
 

@@ -1,3 +1,5 @@
+import { withDailyWrite } from '../services/nutritionTransaction.js';
+import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
 import { apiValidation, integer } from '../validation.js';
@@ -38,8 +40,8 @@ dailyRouter.get('/daily', requireAuth, async (req, res) => {
 
     const logs = await DailyLog.find(filter).sort({ date: 1 });
     res.status(200).json(logs);
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+  } catch {
+    res.status(500).json({ error: 'Daily log unavailable' });
   }
 });
 
@@ -56,6 +58,16 @@ dailyRouter.put('/daily/:date', requireAuth, async (req, res) => {
     return;
   }
 
+  if (
+    req.body &&
+    typeof req.body === 'object' &&
+    ['caloriesComplete', 'confirmedCalories', 'calorieRevision', 'confirmationAt'].some(
+      (key) => key in req.body,
+    )
+  ) {
+    res.status(409).json({ error: 'Nutrition metadata is unsupported on this release.' });
+    return;
+  }
   const parsed = updateDailyLogSchema.safeParse(req.body, apiValidation);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid input' });
@@ -63,14 +75,26 @@ dailyRouter.put('/daily/:date', requireAuth, async (req, res) => {
   }
 
   try {
-    const updated = await DailyLog.findOneAndUpdate(
-      { date },
-      { $set: { ...parsed.data, date } },
-      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
+    const updated = await withDailyWrite(async (session) =>
+      DailyLog.findOneAndUpdate(
+        { date },
+        {
+          $set: {
+            ...parsed.data,
+            ...('weightKg' in parsed.data ? { weightRevision: randomUUID() } : {}),
+            date,
+            ...('calories' in parsed.data ? { calorieRevision: randomUUID() } : {}),
+          },
+          ...('calories' in parsed.data
+            ? { $unset: { caloriesComplete: 1, confirmedCalories: 1, confirmationAt: 1 } }
+            : {}),
+        },
+        { session, upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
+      ),
     );
 
     res.status(200).json(updated);
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+  } catch {
+    res.status(500).json({ error: 'Daily log unavailable' });
   }
 });

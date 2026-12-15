@@ -414,7 +414,7 @@ export interface WeeklyReviewSession {
 export interface WeeklyReviewDailyLog {
   date: string;
   weightKg?: number;
-  calories?: number;
+  calories?: number | null;
   proteinG?: number;
   sleepHours?: number;
 }
