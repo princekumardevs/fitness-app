@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { IDailyLog, ISetLog } from '@fitness-app/shared';
 import type { SessionDetailResponse } from '../api/client.js';
-import { applySetEdit } from './syncCache.js';
+import { applyDailyEdit, applySetEdit } from './syncCache.js';
 import { submitOperations, subscribeToSyncResults, type Mutation } from './syncManager.js';
 
 let lastWrite = 0;
@@ -14,6 +14,12 @@ export function operation(
   payload: Mutation['payload'],
   action: Mutation['action'] = 'upsert',
 ): Mutation {
+  if (entity === 'daily') {
+    payload = Object.fromEntries(
+      Object.entries(payload).filter(([, value]) => value !== undefined),
+    );
+    if ('calories' in payload) payload.calorieRevision = crypto.randomUUID();
+  }
   lastWrite = Math.max(Date.now(), lastWrite + 1);
   return {
     entity,
@@ -52,7 +58,7 @@ export function write(qc: QueryClient, op: Mutation, children: Mutation[] = []) 
       const key = ['daily', payload.date];
       void qc.cancelQueries({ queryKey: key }, { revert: false });
       qc.setQueryData<IDailyLog[]>(key, (old) => [
-        { ...old?.[0], ...payload, date: String(payload.date), updatedAt },
+        { ...applyDailyEdit(old?.[0], payload, String(payload.date)), updatedAt },
       ]);
       return;
     }

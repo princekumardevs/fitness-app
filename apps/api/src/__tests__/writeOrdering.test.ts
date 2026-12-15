@@ -269,3 +269,45 @@ it('keeps a REST set undo newer than the acknowledged deletion on replay', async
   expect(await sync(newer)).toMatchObject([{ status: 'applied' }]);
   expect((await SetLog.findById(key))?.deletedAt?.toISOString()).toBe(newer.updatedAt);
 });
+
+it('invalidates rollback evidence across REST and sync without consuming unsupported confirmations', async () => {
+  const date = '2024-03-22';
+  const daily = (n: number, data: Record<string, unknown>) =>
+    ordered('daily', 'daily-' + date, n, { date, ...data });
+  const confirmation = { confirmedCalories: 2500, caloriesComplete: true };
+  const original = await DailyLog.create({
+    date,
+    calories: 2500,
+    ...confirmation,
+    confirmationAt: new Date(),
+    calorieRevision: 'legacy',
+  });
+  const put = (data: object) =>
+    request(app)
+      .put('/api/v1/daily/' + date)
+      .set('Cookie', cookie)
+      .send(data);
+  await put(confirmation).expect(409);
+  expect((await put({ steps: 123 }).expect(200)).body).toMatchObject({
+    ...confirmation,
+    calorieRevision: 'legacy',
+  });
+  const changed = (await put({ calories: 2400 }).expect(200)).body;
+  expect(changed.calorieRevision).not.toBe('legacy');
+  expect(
+    (
+      await sync(
+        daily(1, { calories: 2500 }),
+        daily(2, confirmation),
+        daily(3, { ...confirmation, calories: 2000 }),
+      )
+    ).map((r) => r.status),
+  ).toEqual(['applied', 'conflict', 'conflict']);
+  const saved = await DailyLog.findById(original._id).lean();
+  expect(saved).toMatchObject({ calories: 2500, steps: 123, calorieRevision: expect.any(String) });
+  expect(saved?.calorieRevision).not.toBe(changed.calorieRevision);
+  for (const field of ['caloriesComplete', 'confirmedCalories', 'confirmationAt'])
+    expect(saved).not.toHaveProperty(field);
+  expect(await sync(daily(4, { calories: null }))).toMatchObject([{ status: 'applied' }]);
+  expect((await DailyLog.findById(original._id))?.calorieRevision).not.toBe(saved?.calorieRevision);
+});

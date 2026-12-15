@@ -1,10 +1,4 @@
-import {
-  db,
-  type SyncQueueItem,
-  type CachedDailyLog,
-  type CachedSession,
-  type CachedSet,
-} from './index.js';
+import { db, type SyncQueueItem, type CachedSession, type CachedSet } from './index.js';
 import { apiClient, ApiError } from '../api/client.js';
 import {
   batches,
@@ -14,7 +8,7 @@ import {
   wireOperation,
   type Batch,
 } from './syncBatch.js';
-import { applySetEdit, recordAppliedEdit } from './syncCache.js';
+import { applyDailyEdit, applySetEdit, recordAppliedEdit } from './syncCache.js';
 
 const MAX_RETRIES = 5;
 
@@ -73,8 +67,21 @@ export async function retryFailedOperation(id: number): Promise<void> {
 }
 
 export async function dismissFailedOperation(id: number): Promise<void> {
-  await db.transaction('rw', db.syncQueue, async () => {
-    if ((await db.syncQueue.get(id))?.status === 'failed') await db.syncQueue.delete(id);
+  await db.transaction('rw', db.syncQueue, db.cachedDailyLogs, async () => {
+    const item = await db.syncQueue.get(id);
+    if (item?.status !== 'failed') return;
+    if (item.entity === 'daily' && 'caloriesComplete' in item.payload) {
+      // A discarded optimistic confirmation cannot become a saved one offline.
+      const date = String(item.payload.date);
+      const cached = await db.cachedDailyLogs.get(date);
+      if (cached?.updatedAt === item.updatedAt) {
+        await db.cachedDailyLogs.update(date, {
+          caloriesComplete: undefined,
+          confirmedCalories: undefined,
+        });
+      }
+    }
+    await db.syncQueue.delete(id);
   });
   notifyListeners();
   wake();
@@ -97,7 +104,13 @@ async function coalesce(op: Mutation): Promise<void> {
   const current = pending
     .filter((item) => item.status !== 'failed' && item.entity === op.entity)
     .at(-1);
-  if (current?.id === undefined) {
+  // A confirmation must never inherit a pending calorie write or its timestamp.
+  if (
+    current?.id === undefined ||
+    (op.entity === 'daily' &&
+      Object.hasOwn(current.payload, 'caloriesComplete') !==
+        Object.hasOwn(op.payload, 'caloriesComplete'))
+  ) {
     await db.syncQueue.add({ ...op, status: 'pending', retryCount: 0, createdAt: Date.now() });
     return;
   }
@@ -156,7 +169,7 @@ async function updateCache(op: Mutation): Promise<void> {
   if (op.entity === 'daily' && op.action === 'upsert') {
     const date = (payload.date as string) || clientId.replace(/^daily-/, '');
     const cached = await db.cachedDailyLogs.get(date);
-    await db.cachedDailyLogs.put({ ...cached, ...payload, date, updatedAt } as CachedDailyLog);
+    await db.cachedDailyLogs.put({ ...applyDailyEdit(cached, payload, date), updatedAt });
   } else if (op.entity === 'session') {
     const cached = await db.cachedSessions.get(clientId);
     if (op.action === 'delete') {

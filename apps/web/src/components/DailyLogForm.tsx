@@ -134,7 +134,7 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
       weightKg: weightKg !== null && !isNaN(weightKg) ? weightKg : undefined,
       steps: steps !== null && !isNaN(steps) ? steps : undefined,
       sleepHours: sleepHours !== null && !isNaN(sleepHours) ? sleepHours : undefined,
-      calories: calories !== null && !isNaN(calories) ? calories : undefined,
+      calories: calories ?? (initialData?.calories != null ? null : undefined),
       proteinG: proteinG !== null && !isNaN(proteinG) ? proteinG : undefined,
       note: note.trim() ? note.trim() : undefined,
     });

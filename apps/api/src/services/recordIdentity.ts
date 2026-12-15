@@ -1,4 +1,10 @@
-import { Types, type QueryFilter, type HydratedDocument, type Model } from 'mongoose';
+import {
+  type ClientSession,
+  Types,
+  type QueryFilter,
+  type HydratedDocument,
+  type Model,
+} from 'mongoose';
 import { Session, type ISession } from '../models/Session.js';
 import { SetLog } from '../models/SetLog.js';
 
@@ -61,17 +67,18 @@ export async function insertIfAbsent<T>(
   model: Model<T>,
   filter: QueryFilter<T>,
   candidate: HydratedDocument<T>,
+  session?: ClientSession,
 ): Promise<boolean> {
   await candidate.validate();
   try {
     const result = await model.updateOne(
       filter,
       { $setOnInsert: candidate.toObject() },
-      { upsert: true, timestamps: false },
+      { upsert: true, timestamps: false, session },
     );
     return result.upsertedCount === 1;
   } catch (error) {
-    if (duplicateKey(error, Object.keys(filter)[0]!)) return false;
+    if (!session && duplicateKey(error, Object.keys(filter)[0]!)) return false;
     throw error;
   }
 }

@@ -45,7 +45,7 @@ export interface DailyExportRecord {
   weightKg?: number;
   steps?: number;
   sleepHours?: number;
-  calories?: number;
+  calories?: number | null;
   proteinG?: number;
   note?: string;
 }
