@@ -10,8 +10,7 @@ import { analyticsStatus } from './workoutHistory.js';
 import { PlanDay } from '../models/PlanDay.js';
 import { Session } from '../models/Session.js';
 
-export async function loadAdherence(weeks: number) {
-  const today = getTodayDateIST();
+export async function loadAdherence(weeks: number, today = getTodayDateIST()) {
   const from = shiftDateIST(today, 1 - 7 * weeks);
   const [plan, sessions] = await Promise.all([
     PlanDay.find().select('key kind'),
@@ -64,5 +63,5 @@ export async function loadAdherence(weeks: number) {
       unexcused: result.unexcusedSkips,
     };
   });
-  return { sessions, adherence: summarize(from, today), weeklyBreakdown };
+  return { hasPlan: plan.length > 0, sessions, adherence: summarize(from, today), weeklyBreakdown };
 }

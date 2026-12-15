@@ -378,12 +378,23 @@ it('requires confirmed valid goals and serializes concurrent opt-in and edits', 
   expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
   expect(await Settings.countDocuments()).toBe(1);
   const settings = await Settings.findOne().lean().orFail();
-  expect(await get()).toEqual({ version: 1, enabled: true, revision: 1, config });
-  await put({ ...change, revision: 1, config: { ...config, acceptedKcal: 2600 } }).expect(200);
+  expect(await get()).toEqual({
+    version: 1,
+    enabled: true,
+    revision: 1,
+    config,
+    effectiveDate: expect.any(String),
+  });
+  await put({ ...change, revision: 1, config: { ...config, acceptedKcal: 2600 } }).expect(503);
+  await put({
+    ...change,
+    revision: 1,
+    config: { ...config, macros: { ...config.macros, proteinPerKg: 1.9 } },
+  }).expect(200);
   expect(await get()).toMatchObject({
     revision: 2,
     resetDate: expect.any(String),
-    config: { acceptedKcal: 2600 },
+    config: { acceptedKcal: 2500, macros: { proteinPerKg: 1.9 } },
   });
   await put({ ...change, revision: 1 }).expect(409);
   await put({ ...change, revision: 2, enabled: false }).expect(200);

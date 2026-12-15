@@ -266,7 +266,12 @@ function relevantDailyRows(from: string, to: string) {
     .toArray();
 }
 
-function Recommendation({ settings, now }: { settings: Settings; now: Date }) {
+type CoachProps = { onAskCoach?: (question: string) => void };
+function Recommendation({
+  settings,
+  now,
+  onAskCoach,
+}: { settings: Settings; now: Date } & CoachProps) {
   const today = getTodayDateIST(now);
   const end = settings.lastAdjustmentAt ? today : getWeekRange(today).weekStart;
   const from = shiftDateIST(end, settings.lastAdjustmentAt ? -14 : -21);
@@ -317,7 +322,21 @@ function Recommendation({ settings, now }: { settings: Settings; now: Date }) {
     return <p>Stale recommendation. Goal or date changed. Reopen to refresh.</p>;
   if (review.dismissed)
     return <p>Dismissed for this evidence. Current target {settings.acceptedKcal} kcal/day.</p>;
-  return <Evidence review={review} />;
+  return (
+    <>
+      <Evidence review={review} />
+      {onAskCoach && (
+        <Button
+          size="sm"
+          onClick={() =>
+            onAskCoach('Explain my current adaptive nutrition recommendation and weekly context.')
+          }
+        >
+          Explain with coach
+        </Button>
+      )}
+    </>
+  );
 }
 
 const decisionsKey = ['nutrition-decisions'];
@@ -343,9 +362,15 @@ function DecisionHistory() {
             {query.data.map((row) => (
               <li key={row.revision} className="border-t border-border py-2">
                 {getTodayDateIST(new Date(row.decidedAt))} ·{' '}
-                {row.outcome === 'accepted' ? 'Accepted' : 'Dismissed proposal'} ·{' '}
-                {row.previousKcal} → {row.proposedKcal} kcal
-                <p className="text-muted">{reasons[row.reason]}</p>
+                {row.outcome === 'manual'
+                  ? 'Manual change'
+                  : row.outcome === 'accepted'
+                    ? 'Accepted'
+                    : 'Dismissed proposal'}{' '}
+                · {row.previousKcal} → {row.proposedKcal} kcal
+                <p className="text-muted">
+                  {row.reason === 'manual' ? 'User-confirmed target' : reasons[row.reason]}
+                </p>
               </li>
             ))}
           </ol>
@@ -434,7 +459,7 @@ function DecisionControls({ review }: { review: NutritionReview }) {
 }
 
 const goalKey = ['settings', 'nutrition'];
-function PreviewSession() {
+function PreviewSession({ onAskCoach }: CoachProps) {
   const client = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [online, setOnline] = useState(navigator.onLine);
@@ -465,6 +490,7 @@ function PreviewSession() {
     onSuccess: async (saved) => {
       await client.cancelQueries({ queryKey: goalKey });
       client.setQueryData(goalKey, saved);
+      void client.invalidateQueries({ queryKey: decisionsKey });
       setEditing(false);
     },
   });
@@ -548,6 +574,7 @@ function PreviewSession() {
               </p>
             ) : (
               <Recommendation
+                onAskCoach={onAskCoach}
                 key={today + goal.revision}
                 settings={{
                   ...goal.config,
@@ -563,7 +590,7 @@ function PreviewSession() {
   );
 }
 
-export function NutritionPreview() {
+export function NutritionPreview({ onAskCoach }: CoachProps) {
   const [open, setOpen] = useState(false);
   return (
     <Card className="min-w-0 flex flex-col gap-3 text-sm [overflow-wrap:anywhere]">
@@ -575,7 +602,7 @@ export function NutritionPreview() {
       >
         Lean bulk <span aria-hidden="true">{open ? '−' : '+'}</span>
       </button>
-      {open && <PreviewSession />}
+      {open && <PreviewSession onAskCoach={onAskCoach} />}
     </Card>
   );
 }

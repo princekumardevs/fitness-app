@@ -4,6 +4,7 @@ import type {
   ISetLog,
   IDailyLog,
   NutritionGoal,
+  WeeklyContext,
   NutritionChoice,
   NutritionReview,
   NutritionDecision,
@@ -288,6 +289,7 @@ export const api = {
   },
 
   // Daily logs
+  getNutritionContext: () => request<WeeklyContext[]>('/nutrition/context', { cache: 'no-store' }),
   getNutritionReview: () =>
     request<NutritionReview>('/nutrition/recommendation', { cache: 'no-store' }),
   getNutritionDecisions: () =>

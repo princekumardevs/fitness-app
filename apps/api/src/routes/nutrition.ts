@@ -1,3 +1,7 @@
+import { nutritionContext } from '../services/nutritionContext.js';
+import { mongoose } from '../db.js';
+import { transactionOptions } from '../services/nutritionTransaction.js';
+import { recordManualChange } from '../services/nutritionDecisions.js';
 import { supportsDecisions } from '../services/nutritionTransaction.js';
 import {
   decideNutrition,
@@ -78,13 +82,37 @@ nutritionRouter.put(path, requireAuth, async (req, res) => {
       res.json(previous);
       return;
     }
+    const now = new Date();
     const nutrition: NutritionGoal = {
+      effectiveDate: getTodayDateIST(now),
       version: 1,
       revision: revision + 1,
       enabled,
       config,
-      ...(previous.config ? { resetDate: getTodayDateIST() } : {}),
+      ...(previous.config ? { resetDate: getTodayDateIST(now) } : {}),
     };
+    if (settings && previous.config && previous.config.acceptedKcal !== config.acceptedKcal) {
+      if (!(await supportsDecisions())) {
+        res.status(503).json({ error: 'Target changes require MongoDB transactions' });
+        return;
+      }
+      const updated = await mongoose.connection.transaction(async (session) => {
+        const result = await Settings.updateOne(
+          { _id: settings._id, 'nutrition.revision': revision },
+          { $set: { nutrition } },
+          { session },
+        );
+        if (!result.matchedCount) return false;
+        await recordManualChange(previous, nutrition, now.toISOString(), session);
+        return true;
+      }, transactionOptions);
+      if (!updated) {
+        conflict();
+        return;
+      }
+      res.json(nutrition);
+      return;
+    }
     // Reuse any historical singleton. Concurrent first saves share the built-in _id constraint.
     const saved = await Settings.findOneAndUpdate(
       {
@@ -146,4 +174,11 @@ nutritionRouter.post('/nutrition/decisions', requireAuth, async (req, res) => {
     return;
   }
   await respond(res, () => decideNutrition(input.data));
+});
+nutritionRouter.get('/nutrition/context', requireAuth, async (_req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store').json(await nutritionContext());
+  } catch {
+    res.status(503).json({ error: 'Weekly context unavailable' });
+  }
 });

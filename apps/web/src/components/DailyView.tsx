@@ -210,7 +210,7 @@ export const DailyView: React.FC<DailyViewProps> = ({
 
       {/* Adaptive Maintenance Card */}
       <MaintenanceCard maintenance={maintenance} weeksAvailable={qualifyingWeeks} />
-      <NutritionPreview />
+      <NutritionPreview onAskCoach={onAskCoach} />
 
       {/* Body Measurements */}
       <MeasurementsSection

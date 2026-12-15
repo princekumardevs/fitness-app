@@ -10,6 +10,9 @@ import {
   type NutritionReview,
 } from '@fitness-app/shared';
 import { app } from '../app.js';
+import { Session, SetLog } from '../models/index.js';
+import { Measurement } from '../models/Measurement.js';
+import { executeCoachTool } from '../services/coachTools.js';
 import { connectDb, disconnectDb, mongoose } from '../db.js';
 import { DailyLog, Settings } from '../models/index.js';
 
@@ -114,7 +117,13 @@ it('rolls back target and cooldown when history insertion fails and permits retr
   );
   const res = await post(input).expect(503);
   expect(res.text).not.toContain('private details');
-  expect((await get(settings)).body).toEqual({ version: 1, config, revision: 1, enabled: true });
+  expect((await get(settings)).body).toEqual({
+    version: 1,
+    config,
+    revision: 1,
+    enabled: true,
+    effectiveDate: expect.any(String),
+  });
   expect(await history()).toEqual([]);
   await post(input).expect(200);
   expect(await history()).toHaveLength(1);
@@ -133,7 +142,9 @@ it('rejects stale evidence including A to B to A and stale goal revisions', asyn
     200,
   );
   await post(refreshed).expect(409);
-  expect(await history()).toEqual([]);
+  expect(await history()).toEqual([
+    expect.objectContaining({ outcome: 'manual', previousKcal: 2500, proposedKcal: 2450 }),
+  ]);
 });
 
 it('dismisses once without moving the target and reopens on new evidence', async () => {
@@ -149,6 +160,70 @@ it('dismisses once without moving the target and reopens on new evidence', async
   await post({ ...(await choice()), outcome: 'dismissed' }).expect(200);
   await put('/api/v1/daily/' + start, { weightKg: 60 }).expect(200);
   expect((await review()).dismissed).toBe(true);
+});
+
+it('rolls back manual targets on insert failure and serializes competing saves', async () => {
+  const edit = { ...change, revision: 1, config: { ...config, acceptedKcal: 2600 } };
+  vi.spyOn(mongoose.mongo.Collection.prototype, 'insertOne').mockRejectedValueOnce(
+    new Error('private'),
+  );
+  await put(settings, edit).expect(500);
+  expect((await get(settings)).body.config.acceptedKcal).toBe(2500);
+  expect(await history()).toEqual([]);
+  const results = await Promise.all([put(settings, edit), put(settings, edit)]);
+  expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+  expect(await history()).toEqual([
+    expect.objectContaining({
+      outcome: 'manual',
+      previousKcal: 2500,
+      proposedKcal: 2600,
+      previousSince: expect.any(String),
+    }),
+  ]);
+  expect((await get(settings)).body).toMatchObject({ revision: 2, config: { acceptedKcal: 2600 } });
+});
+
+it('reports comparable sets, sparse context and authoritative evidence without granting coach writes', async () => {
+  const earlier = shiftDateIST(start, 7),
+    later = shiftDateIST(start, 14);
+  const input = await choice();
+  await DailyLog.updateOne({ date: later }, { $set: { sleepHours: 7, steps: 5000 } });
+  await Measurement.create({ date: later, waist: 80 });
+  for (const [i, date] of [earlier, later].entries()) {
+    const session = await Session.create({ date, planDayKey: 'D1', status: 'completed' });
+    for (const exercise of ['curl', 'press']) {
+      await SetLog.create({
+        sessionId: session._id,
+        exercise,
+        setIndex: 1,
+        load: 10,
+        loadUnit: exercise === 'press' && i ? 'total' : 'perHand',
+        reps: 8 + i,
+        updatedAt: new Date(),
+        clientId: exercise + i,
+      });
+    }
+  }
+  const weeks = (await get(base + 'context').expect(200)).body;
+  expect(weeks.at(-1)).toMatchObject({
+    start: later,
+    steps: { days: 1, mean: null },
+    sleep: { days: 1, mean: null },
+    measurements: [{ site: 'waist', cm: 80 }],
+    strength: [{ exercise: 'curl', before: 8, after: 9 }],
+  });
+  expect(weeks.at(-2).measurements).toEqual([]);
+  const tool = await executeCoachTool('get_adaptive_nutrition', { acceptedKcal: 9999 });
+  expect(tool.result).toMatchObject({
+    goal: { config: { acceptedKcal: 2500 } },
+    proposedKcal: 2600,
+    action: 'increase',
+    context: expect.any(Array),
+    weeks: expect.any(Array),
+  });
+  expect((await executeCoachTool('accept_nutrition', input)).error).toBeTruthy();
+  expect(await history()).toEqual([]);
+  expect(await choice()).toEqual(input);
 });
 
 it('holds outside bounds and never counts legacy calorie entries', async () => {

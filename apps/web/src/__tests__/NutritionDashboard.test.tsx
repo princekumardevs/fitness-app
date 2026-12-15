@@ -15,6 +15,7 @@ vi.mock('../components/WeightChart.tsx', () => ({ WeightChart: () => <div>Weight
 const today = '2026-12-14';
 const goal: NutritionGoal = {
   enabled: true,
+  effectiveDate: '2026-12-07',
   revision: 2,
   version: 1,
   config: {
@@ -34,6 +35,8 @@ const logs = Array.from({ length: 15 }, (_, i) => ({
 }));
 const decision: NutritionDecision = {
   outcome: 'accepted',
+  previousSince: '2026-11-01',
+  previousProteinPerKg: 2,
   decidedAt: '2026-12-06T19:00:00Z',
   previousKcal: 2500,
   proposedKcal: 2600,
@@ -65,6 +68,17 @@ it('places accepted changes on IST dates and compounds the configured range from
     cooling: true,
   });
   expect(data.weeks[2]).toMatchObject({ calorieRatio: 100, cooling: false });
+});
+it('never extrapolates a current goal backwards and separates manual edits from cooldown', () => {
+  const legacy = dashboardData({ ...goal, effectiveDate: undefined }, today, logs, []);
+  expect(legacy.weeks[1]).toMatchObject({ calorieRatio: null, proteinRatio: null });
+  const partial = dashboardData({ ...goal, effectiveDate: '2026-12-10' }, today, logs, []);
+  expect(partial.weeks[1]).toMatchObject({ calorieRatio: null, proteinRatio: null });
+  const manual = dashboardData(goal, today, logs, [
+    { ...decision, outcome: 'manual', reason: 'manual', previousSince: undefined },
+  ]);
+  expect(manual.weeks[2]?.calorieRatio).toBeNull();
+  expect(manual.weeks[1]).toMatchObject({ calorieRatio: 100, compared: 6, cooling: false });
 });
 it('preserves gaps and excludes partial, mismatched and absent data', () => {
   expect(dashboardData(goal, today, logs.slice(7, 12), []).trend).toBe(61);

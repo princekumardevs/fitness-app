@@ -6,6 +6,7 @@
   workingSetFilter,
 } from './workoutHistory.js';
 import { loadAdherence } from './adherence.js';
+import { nutritionFacts } from './nutritionCoach.js';
 import { Settings } from '../models/Settings.js';
 import type { ToolDefinition } from './llm/types.js';
 import {
@@ -722,6 +723,12 @@ export const coachFunctionDeclarations: ToolDefinition[] = [
       properties: {},
     },
   },
+  {
+    name: 'get_adaptive_nutrition',
+    description:
+      'Read saved goals, authoritative nutrition review and evidence, recent decisions and comparable weekly context. No writes.',
+    parameters: { type: 'object', properties: {} },
+  },
 ];
 
 // ─── Dispatcher ─────────────────────────────────────────────────────────────
@@ -754,6 +761,8 @@ export async function executeCoachTool(
         return { result: await get_meals(args as { days?: number }) };
       case 'get_plan':
         return { result: await get_plan() };
+      case 'get_adaptive_nutrition':
+        return { result: await nutritionFacts() };
       default:
         return { error: `Unknown tool name: ${toolName}` };
     }

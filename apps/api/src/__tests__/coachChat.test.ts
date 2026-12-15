@@ -64,6 +64,21 @@ describe('Coach Chat API (POST /api/v1/coach/chat)', () => {
     ).toEqual(['49', '50', '51', '52', '53', 'latest']);
   });
 
+  it('never streams or persists a provider invented adjustment for an adaptive request', async () => {
+    toolCallMock
+      .mockResolvedValueOnce({ toolCalls: [{ id: 't', name: 'get_adaptive_nutrition', args: {} }] })
+      .mockResolvedValueOnce({ text: 'I changed your calorie target to 9999 kcal.' });
+    const response = await request(app)
+      .post('/api/v1/coach/chat')
+      .set('Cookie', ['token=' + authToken])
+      .send({ message: 'Explain adaptive nutrition' })
+      .expect(200);
+    expect(response.text).not.toContain('9999');
+    const reply = await Message.findOne({ role: 'assistant' }).orFail();
+    expect(reply.content).toContain('Authoritative nutrition review unavailable');
+    expect(reply.content).not.toContain('9999');
+  });
+
   it('does not save empty replies or disclose provider errors', async () => {
     toolCallMock
       .mockResolvedValueOnce({ text: '   ' })

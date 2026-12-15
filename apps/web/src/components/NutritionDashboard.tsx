@@ -10,6 +10,7 @@ import {
   type IDailyLog,
   type NutritionGoal,
   type NutritionDecision,
+  type WeeklyContext,
 } from '@fitness-app/shared';
 import { db } from '../db/index.ts';
 import { apiClient } from '../api/client.ts';
@@ -42,7 +43,21 @@ export function dashboardData(
   const accepted = (history ?? [])
     .filter((d) => d.outcome === 'accepted')
     .sort((a, b) => a.decidedAt.localeCompare(b.decidedAt));
-  const adjustments = accepted
+  const changes = (history ?? [])
+    .filter((d) => d.outcome !== 'dismissed')
+    .sort((a, b) => a.decidedAt.localeCompare(b.decidedAt));
+  function reference(date: string) {
+    if (!history || changes.some((d) => dateOf(d) === date)) return null;
+    const next = changes.find((d) => dateOf(d) > date);
+    if (next)
+      return next.previousSince && date > next.previousSince
+        ? { kcal: next.previousKcal, protein: next.previousProteinPerKg }
+        : null;
+    return goal.effectiveDate && date > goal.effectiveDate
+      ? { kcal: config.acceptedKcal, protein: config.macros.proteinPerKg }
+      : null;
+  }
+  const adjustments = changes
     .map((d) => ({ date: dateOf(d), kcal: d.proposedKcal }))
     .filter((a) => a.date >= start && a.date <= today);
   const trend = points.at(-1)?.movingAverage;
@@ -70,15 +85,10 @@ export function dashboardData(
     const protein = rows.flatMap((d) =>
       d.proteinG != null && d.proteinG >= 0 ? [d.proteinG] : [],
     );
-    const comparable = complete.flatMap((d) => {
-      if (
-        !history ||
-        (goal.resetDate && d.date <= goal.resetDate) ||
-        adjustments.some((a) => a.date === d.date)
-      )
-        return [];
-      const target = accepted.find((a) => dateOf(a) > d.date)?.previousKcal ?? config.acceptedKcal;
-      return [d.calories! / target];
+    const eligible = complete.filter((d) => !changes.some((a) => dateOf(a) === d.date));
+    const comparable = eligible.flatMap((d) => {
+      const target = reference(d.date);
+      return target ? [d.calories! / target.kcal] : [];
     });
     const events = history?.filter((d) => dateOf(d) >= first && dateOf(d) <= end);
     const last = accepted.filter((d) => dateOf(d) <= end).at(-1);
@@ -87,10 +97,13 @@ export function dashboardData(
       (!goal.resetDate || goal.resetDate > end || dateOf(last) > goal.resetDate) &&
       shiftDateIST(dateOf(last), 15) > end,
     );
+    const proteinRows = rows.filter(
+      (d) => d.proteinG != null && d.proteinG >= 0 && !changes.some((a) => dateOf(a) === d.date),
+    );
+    const rates = proteinRows.map((d) => reference(d.date)?.protein);
+    const rate = rates[0];
     const proteinTarget =
-      kg != null && (!goal.resetDate || first > goal.resetDate)
-        ? Math.round(kg * config.macros.proteinPerKg)
-        : null;
+      kg != null && rate && rates.every((r) => r === rate) ? Math.round(kg * rate) : null;
     return {
       first,
       end,
@@ -111,13 +124,18 @@ export function dashboardData(
         kg != null && prev != null
           ? signed(kg - prev) + ' kg · ' + signed((100 * (kg - prev)) / prev) + '%'
           : null,
-      calorieRatio: comparable.length
-        ? Math.round((100 * comparable.reduce((a, b) => a + b, 0)) / comparable.length)
-        : null,
+      calorieRatio:
+        comparable.length && comparable.length === eligible.length
+          ? Math.round((100 * comparable.reduce((a, b) => a + b, 0)) / comparable.length)
+          : null,
       compared: comparable.length,
       proteinRatio:
         proteinTarget && protein.length
-          ? Math.round((100 * protein.reduce((a, b) => a + b, 0)) / protein.length / proteinTarget)
+          ? Math.round(
+              (100 * proteinRows.reduce((a, b) => a + b.proteinG!, 0)) /
+                proteinRows.length /
+                proteinTarget,
+            )
           : null,
     };
   }).reverse();
@@ -173,13 +191,20 @@ function Timeline({ goal, today, stale }: { goal: NutritionGoal; today: string; 
     retry: false,
     staleTime: 0,
   });
+  const context = useQuery({
+    queryKey: ['insights', 'nutrition-context', today],
+    queryFn: () => apiClient.getNutritionContext(),
+    enabled: !stale,
+    retry: false,
+    staleTime: 0,
+  });
   if (logs.isError) return <p>Daily data unavailable.</p>;
   if (!logs.data) return <p>Loading weekly reviews…</p>;
   const data = dashboardData(
     goal,
     today,
     logs.data.rows,
-    history.isError ? undefined : history.data,
+    history.isError || history.isFetching ? undefined : history.data,
   );
   const { macros, trend } = data;
   return (
@@ -210,7 +235,7 @@ function Timeline({ goal, today, stale }: { goal: NutritionGoal; today: string; 
           <WeightChart points={data.points} trendBand={data.band} adjustments={data.adjustments} />
           <p className="text-muted">
             Shading follows the configured weekly range from the first available trend. Dashed lines
-            mark accepted kcal changes.
+            mark accepted and manual kcal changes.
           </p>
         </>
       )}
@@ -218,6 +243,7 @@ function Timeline({ goal, today, stale }: { goal: NutritionGoal; today: string; 
       <p className="text-muted">
         Change compares weekly means. Calories use confirmed days against the applicable target,
         excluding change days. Protein uses logged days against the weekly weight-based target.
+        Unknown targets leave adherence unavailable. Sleep and steps need four days per week.
       </p>
       {data.weeks.map((w) => (
         <details key={w.first} className="border-t border-border py-2">
@@ -233,10 +259,13 @@ function Timeline({ goal, today, stale }: { goal: NutritionGoal; today: string; 
           <p>
             Calories{' '}
             {w.calorieRatio == null
-              ? '—'
+              ? 'unavailable'
               : w.calorieRatio + '% of target (' + w.compared + ' days)'}{' '}
-            · Protein {w.proteinRatio == null ? '—' : w.proteinRatio + '% of target'}
+            · Protein {w.proteinRatio == null ? 'unavailable' : w.proteinRatio + '% of target'}
           </p>
+          {w.state !== 'In progress' && (
+            <Context rows={context.isError ? undefined : context.data} start={w.first} />
+          )}
           {w.events?.length ? (
             w.events.map((d) => (
               <p key={d.revision}>
@@ -283,5 +312,59 @@ export function NutritionDashboard({
       </button>
       {open && <Timeline goal={goal} today={today} stale={stale} />}
     </section>
+  );
+}
+
+function Context({ rows, start }: { rows?: WeeklyContext[]; start: string }) {
+  const index = rows?.findIndex((r) => r.start === start) ?? -1;
+  const week = rows?.[index],
+    prior = rows?.[index - 1];
+  if (!week || !prior) return <p>Weekly context unavailable.</p>;
+  const metric = (m: WeeklyContext['steps']) => (m.mean ?? '—') + ' (' + m.days + '/7)';
+  const training = (w: WeeklyContext) =>
+    w.training ? w.training.completed + '/' + w.training.planned : '—';
+  const measurements = week.measurements.flatMap((m) => {
+    const before = prior.measurements.find((p) => p.site === m.site);
+    return before
+      ? [
+          m.site +
+            ' ' +
+            before.cm +
+            ' → ' +
+            m.cm +
+            ' cm (' +
+            before.days +
+            '/' +
+            m.days +
+            ' readings)',
+        ]
+      : [];
+  });
+  return (
+    <div className="my-2 border-l border-border pl-2">
+      <p>
+        Weeks starting {prior.start} → {week.start}
+      </p>
+      <p>
+        Training · {training(prior)} → {training(week)} completed (current plan)
+      </p>
+      <p>
+        Sleep (h) · {metric(prior.sleep)} → {metric(week.sleep)}
+      </p>
+      <p>
+        Steps · {metric(prior.steps)} → {metric(week.steps)}
+      </p>
+      <p>{measurements.join(' · ') || 'No paired measurements'}</p>
+      {week.strength.length ? (
+        week.strength.slice(0, 2).map((s) => (
+          <p key={s.exercise + s.unit + s.load}>
+            {s.exercise} · {s.load} kg {s.unit === 'perHand' ? 'per hand' : 'total'} · best reps{' '}
+            {s.before} → {s.after} ({s.priorSessions}/{s.sessions} sessions)
+          </p>
+        ))
+      ) : (
+        <p>No comparable working sets</p>
+      )}
+    </div>
   );
 }

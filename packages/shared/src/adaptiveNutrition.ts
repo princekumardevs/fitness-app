@@ -264,6 +264,7 @@ export interface NutritionGoal {
   config: LeanBulkConfig | null;
   // After reconfiguration only full calibration weeks following this IST day qualify.
   resetDate?: string;
+  effectiveDate?: string;
   lastAdjustmentAt?: string;
 }
 
@@ -282,13 +283,31 @@ export interface NutritionChoice {
   outcome: 'accepted' | 'dismissed';
   confirmed: true;
 }
-export interface NutritionDecision extends Pick<
-  NutritionChoice,
-  'revision' | 'proposedKcal' | 'outcome'
-> {
+export interface NutritionDecision extends Pick<NutritionChoice, 'revision' | 'proposedKcal'> {
   version: 1;
   algorithm: string;
   previousKcal: number;
   decidedAt: string;
-  reason: NutritionResult['reason'];
+  outcome: NutritionChoice['outcome'] | 'manual';
+  reason: NutritionResult['reason'] | 'manual';
+  previousSince?: string;
+  previousProteinPerKg?: number;
+}
+
+export interface WeeklyContext {
+  start: string;
+  end: string;
+  training: { completed: number; planned: number; excused: number } | null;
+  sleep: { days: number; mean: number | null };
+  steps: { days: number; mean: number | null };
+  measurements: { site: string; cm: number; days: number }[];
+  strength: {
+    exercise: string;
+    unit: string;
+    load: number;
+    before: number;
+    after: number;
+    priorSessions: number;
+    sessions: number;
+  }[];
 }

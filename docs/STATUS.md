@@ -1,8 +1,14 @@
 # FitTrack status
 
+## Phase 7G — Context and read-only coach (2026-12-14)
+
+Phase 7F is committed locally at `df4d3a1` on `feature/adaptive-lean-bulk`. [Phase 7G](PHASE_7.md#7g--context-historical-targets-and-coach-explanations) remains uncommitted. Manual changes to an existing target require a transaction-capable database and append a manual history entry. Unknown historical intervals show unavailable adherence. Weekly reviews include comparable training, measurement, sleep and step observations. The existing coach explains server facts on demand. The deterministic calculator is unchanged.
+
+Node 24.24.0 passed 76 targeted tests (51 API and 25 web), workspace typecheck, lint and build. Tests used synthetic MongoDB instances, fake IndexedDB and mocked AI. Browser suites and coverage were skipped. No production access, push or deployment.
+
 ## Phase 7F — Adaptive dashboard and weekly reviews (2026-12-14)
 
-Phase 7E is committed locally at `3c70168` on `feature/adaptive-lean-bulk`. [Phase 7F](PHASE_7.md#7f--daily-dashboard-and-weekly-reviews) remains uncommitted. Daily → Lean bulk adds a collapsible trajectory, current macro targets, adjustment markers and calendar-week reviews. The calculator and decision API are unchanged. Historical adherence uses available target references. Offline views depend on cached settings and local days.
+Phase 7E is committed locally at `3c70168` on `feature/adaptive-lean-bulk`. [Phase 7F](PHASE_7.md#7f--daily-dashboard-and-weekly-reviews) was validated before commit. Daily → Lean bulk adds a collapsible trajectory, current macro targets, adjustment markers and calendar-week reviews. The calculator and decision API are unchanged. Historical adherence uses available target references. Offline views depend on cached settings and local days.
 
 Node 24.24.0 passed 24 targeted web tests, workspace typecheck, lint and build. Synthetic headless Chrome checks at 320, 375 and 414 CSS pixels verified the expanded dashboard, adjustment marker and confirmation controls without horizontal overflow. No full suites, coverage, production access, push or deployment. See the [Phase 7H restore checklist](PHASE_7.md#7h-backup-and-restore-checklist) for transaction support and the native decision collection.
 

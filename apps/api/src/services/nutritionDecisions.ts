@@ -21,13 +21,45 @@ const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(valu
 interface RecordEntry extends NutritionDecision {
   _id: string;
   goal: NutritionGoal;
-  result: NutritionReview['result'];
-  days: NutritionReview['days'];
-  evidenceKey: string;
-  sources: (string | null)[][];
+  result?: NutritionReview['result'];
+  days?: NutritionReview['days'];
+  evidenceKey?: string;
+  nextGoal?: NutritionGoal;
+  sources?: (string | null)[][];
 }
 function history() {
   return mongoose.connection.db!.collection<RecordEntry>('nutritiondecisions');
+}
+
+export async function recordManualChange(
+  previous: NutritionGoal,
+  next: NutritionGoal,
+  decidedAt: string,
+  session: ClientSession,
+) {
+  const revision = hash(['manual', previous.revision, next.revision, next.config]);
+  await history().insertOne(
+    {
+      _id: revision,
+      revision,
+      version: 1,
+      algorithm: 'manual',
+      reason: 'manual',
+      outcome: 'manual',
+      goal: previous,
+      nextGoal: next,
+      previousKcal: previous.config!.acceptedKcal,
+      proposedKcal: next.config!.acceptedKcal,
+      decidedAt,
+      ...(previous.enabled && previous.effectiveDate
+        ? {
+            previousSince: previous.effectiveDate,
+            previousProteinPerKg: previous.config!.macros.proteinPerKg,
+          }
+        : {}),
+    },
+    { session },
+  );
 }
 
 export class StaleReview extends Error {}
@@ -100,6 +132,8 @@ export async function reviewNutrition() {
 }
 
 function summary({
+  previousSince,
+  previousProteinPerKg,
   _id,
   version,
   algorithm,
@@ -111,6 +145,7 @@ function summary({
 }: RecordEntry): NutritionDecision {
   return {
     revision: _id,
+    ...(previousSince ? { previousSince, previousProteinPerKg } : {}),
     version,
     algorithm,
     previousKcal,
@@ -170,6 +205,7 @@ export async function decideNutrition(input: NutritionChoice) {
         revision: goal.revision + 1,
         config: { ...goal.config, acceptedKcal: result.proposedKcal },
         lastAdjustmentAt: decidedAt,
+        effectiveDate: getTodayDateIST(now),
       };
       const saved = await Settings.updateOne(
         { _id: settings._id, 'nutrition.revision': goal.revision },
@@ -180,6 +216,12 @@ export async function decideNutrition(input: NutritionChoice) {
     }
     const entry: RecordEntry = {
       sources,
+      ...(goal.effectiveDate
+        ? {
+            previousSince: goal.effectiveDate,
+            previousProteinPerKg: goal.config.macros.proteinPerKg,
+          }
+        : {}),
       _id: input.revision,
       revision: input.revision,
       version: 1,

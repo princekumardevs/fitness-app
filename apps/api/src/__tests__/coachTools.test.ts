@@ -34,7 +34,7 @@ describe('Coach Insight Tools (coachTools.ts)', () => {
   });
 
   describe('Function Declarations', () => {
-    it('defines 11 expected coach tools', () => {
+    it('defines 12 expected coach tools', () => {
       const names = coachFunctionDeclarations.map((d) => d.name);
       expect(names).toEqual([
         'get_weight_trend',
@@ -48,6 +48,7 @@ describe('Coach Insight Tools (coachTools.ts)', () => {
         'get_deload',
         'get_meals',
         'get_plan',
+        'get_adaptive_nutrition',
       ]);
     });
   });

@@ -77,13 +77,31 @@ Open **Daily → Lean bulk** for the accepted target, configured weekly band and
 
 Expand **Trajectory & weekly reviews** for six completed IST calendar weeks and the current week through today. The shared seven-day average requires four valid weights. The latest two rolling weeks give the current percentage change. Current macro targets use the latest trend and accepted kcal. No fat or carbohydrate intake is inferred. The chart starts its reference range at the first available trend and compounds the configured lower and upper weekly percentages over elapsed days. It stops at today. Dashed markers show accepted targets on IST decision dates.
 
-Weekly changes compare adjacent completed weekly means. Coverage counts weights, exact confirmed calorie entries and recorded protein independently. Calorie adherence averages daily intake-to-target ratios using accepted changes and the current goal as references. Exclude adjustment dates and days through a known configuration reset. Protein compares logged mean grams to the current configured rate times that week's mean weight. These comparisons are estimates because manual goal edits have no complete historical ledger. A dash means unavailable. Recorded outcomes and cooldown are shown by decision date. Holds and maintains have no history record.
+Weekly changes compare adjacent completed weekly means. Coverage counts weights, exact confirmed calorie entries and recorded protein independently. Calorie adherence averages daily intake-to-target ratios using accepted changes and the current goal as references. Exclude adjustment dates and days through a known configuration reset. Protein compares logged mean grams to the current configured rate times that week's mean weight. Phase 7G limits adherence to documented target intervals. A dash means unavailable. Recorded outcomes and cooldown are shown by decision date. Holds and maintains have no history record.
 
 Cached settings can support read-only access within the query cache lifetime. Offline timelines use available Dexie days and mark the snapshot stale. Missing cached days cannot establish missing intake. Decision history may be unavailable. Pending and failed operations are indicated separately and keep the existing decision safeguards. No new persistence, navigation, calculation rules or API endpoints.
+
+## 7G — Context, historical targets and coach explanations
+
+### Target history
+
+The first confirmed configuration establishes an IST effective date. Subsequent manual calorie changes append a version 1 `manual` outcome in `nutritiondecisions` in the same snapshot transaction as the settings revision check and update. The record preserves the previous and new configurations, amounts and server timestamp. This path requires transaction support and returns 503 on standalone MongoDB. A failed insert rolls back the settings change. Concurrent saves of one revision have one winner. Manual changes restart calibration and do not start an algorithmic cooldown.
+
+Accepted and manual records preserve the preceding enabled interval's start and protein rate when known. The dashboard compares only days strictly after the effective date and before a change. It excludes change days, ignores dismissals as target changes and marks adherence unavailable when history is missing or any included day lacks a reliable target. An edit to other settings can leave an earlier interval unknown. Never backfill old logs using today's target or infer a start date from an old decision. The existing trajectory remains a reference using the current gain band.
+
+### Comparable weekly context
+
+Authenticated `GET /api/v1/nutrition/context` supplies seven closed Monday–Sunday IST weeks. The earliest week provides a baseline for the next six reviews. Compare adjacent weeks only. Show completion against the current training plan, available-day counts and means for sleep and steps (minimum four observations per mean), and latest paired circumference readings at the same site. Compare best working-set reps only for completed sessions with matching exercise, load unit and positive load. Omit unmatched comparisons. Session counts describe sample size. Up to two matches appear per review.
+
+These observations describe synchronized records. They cannot establish cause, body composition or a need to adjust intake. The calculator, eligibility checks and acceptance transaction do not consume context.
+
+### Existing coach
+
+**Explain with coach** opens the existing composer with a question. Opening the dashboard does not contact a provider. The read-only `get_adaptive_nutrition` tool returns the saved goal, authoritative review and coverage when available, four recent decisions and two completed context weeks. Existing provider budgets may truncate the tool payload. Adaptive replies use model-selected sections with server-rendered facts. The coach has no target mutation or acceptance tool. Only Daily can submit the confirmed choice. Unsent changes on other devices are invisible.
 
 ### 7H backup and restore checklist
 
 - Verify the [transaction requirements](#atomicity-and-deployment) before enabling adaptive decisions. Test restore on an isolated transaction-capable deployment with all writers updated together.
 - Capture a consistent snapshot of the existing database including Settings, DailyLog and the additional native `nutritiondecisions` collection. Include the latter explicitly in collection allowlists. An ordinary application export or a list of registered Mongoose models is insufficient.
 - Preserve BSON types, embedded evidence, revision strings, timestamps, source IDs, Settings target and cooldown, and daily confirmation metadata. Keep the unique `_id` index on decision revisions and existing DailyLog date uniqueness. No new secondary indexes or Dexie stores are required.
-- Compare restored counts, IDs and ordered index definitions. Check the latest applicable acceptance against Settings, allowing subsequent explicit goal resets. Verify history, dismissal suppression and idempotent receipt retrieval on synthetic fixtures. Never reconstruct active targets by replaying decisions.
+- Compare restored counts, IDs and ordered index definitions. Check the latest applicable accepted or manual target against Settings. Preserve effective dates, prior interval fields and both manual configuration snapshots. Verify history, dismissal suppression and idempotent receipt retrieval on synthetic fixtures. Never reconstruct active targets by replaying decisions.
