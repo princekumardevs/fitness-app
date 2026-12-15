@@ -1,8 +1,20 @@
 # FitTrack status
 
+## Phase 7H.1 — v2.1.0 engineering validation (2026-12-15)
+
+Phase 7G is committed locally at `0bbbf5a` on `feature/adaptive-lean-bulk`. The [7H.1 validation changes](PHASE_7.md#7h1--engineering-release-validation-2026-12-15) remain uncommitted. Compare against the finalized `v2.0.0` tag (`aea5c0d`).
+
+Node 24.24.0 passed 824/824 unit and integration tests in 94 files (319 API, 258 web, 247 shared), up 66 from 758. Workspace and E2E typechecks, lint and the production build passed. The production audit reported zero vulnerabilities. Existing refused localhost requests appeared during web tests.
+
+All 52 browser checks passed (48 standard and 4 production PWA), up four from 48. Pixel 7 Chromium and iPhone 13 WebKit each passed 26. The [isolated harness](TESTING.md#adaptive-nutrition) uses a disposable MongoDB 7.0.24 replica set for the new workflows. Two initial parallel startup timeouts occurred before the nutrition assertions. The affected checks passed with one worker and a 90-second budget limited to the new scenarios.
+
+No release-blocking application defect was reproduced. Git diff checks and Prettier on the changed files passed. Repository-wide `format:check` flagged 20 tracked files identical to v2.0.0 and one ignored local tool file. All were left untouched.
+
+Keep release on hold pending hosted CI, transaction and permission verification, a [recovery drill](PHASE_7.md#7h-backup-and-restore-checklist), compatible rollback and installed-client checks. No production or personal backup access, external AI, dependency changes, push or deployment.
+
 ## Phase 7G — Context and read-only coach (2026-12-14)
 
-Phase 7F is committed locally at `df4d3a1` on `feature/adaptive-lean-bulk`. [Phase 7G](PHASE_7.md#7g--context-historical-targets-and-coach-explanations) remains uncommitted. Manual changes to an existing target require a transaction-capable database and append a manual history entry. Unknown historical intervals show unavailable adherence. Weekly reviews include comparable training, measurement, sleep and step observations. The existing coach explains server facts on demand. The deterministic calculator is unchanged.
+Phase 7F is committed locally at `df4d3a1` on `feature/adaptive-lean-bulk`. [Phase 7G](PHASE_7.md#7g--context-historical-targets-and-coach-explanations) was validated before commit. Manual changes to an existing target require a transaction-capable database and append a manual history entry. Unknown historical intervals show unavailable adherence. Weekly reviews include comparable training, measurement, sleep and step observations. The existing coach explains server facts on demand. The deterministic calculator is unchanged.
 
 Node 24.24.0 passed 76 targeted tests (51 API and 25 web), workspace typecheck, lint and build. Tests used synthetic MongoDB instances, fake IndexedDB and mocked AI. Browser suites and coverage were skipped. No production access, push or deployment.
 

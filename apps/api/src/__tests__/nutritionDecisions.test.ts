@@ -183,6 +183,39 @@ it('rolls back manual targets on insert failure and serializes competing saves',
   expect((await get(settings)).body).toMatchObject({ revision: 2, config: { acceptedKcal: 2600 } });
 });
 
+it('preserves an identical save and keeps manual history separate from accepted cooldown', async () => {
+  const original = (await get(settings)).body;
+  const input = await choice();
+  expect((await put(settings, { ...change, revision: 1 }).expect(200)).body).toEqual(original);
+  const accepted = (await post(input).expect(200)).body;
+  const updated = { ...config, acceptedKcal: 2450, macros: { proteinPerKg: 1.8, fatPerKg: 1 } };
+  const manual = (await put(settings, { ...change, revision: 2, config: updated }).expect(200))
+    .body;
+  expect(manual).toMatchObject({ revision: 3, config: updated, resetDate: original.effectiveDate });
+  expect(manual.lastAdjustmentAt).toBeUndefined();
+  await get(base + 'recommendation').expect(409);
+  expect((await post(input).expect(200)).body).toEqual(accepted);
+  expect((await get(settings)).body).toEqual(manual);
+  expect(await history()).toEqual([
+    expect.objectContaining({
+      outcome: 'manual',
+      previousKcal: 2600,
+      previousProteinPerKg: 2,
+      previousSince: original.effectiveDate,
+      proposedKcal: 2450,
+    }),
+    accepted,
+  ]);
+  const record = await mongoose.connection.db!.collection('nutritiondecisions').findOne({
+    outcome: 'manual',
+  });
+  expect(record?.goal).toMatchObject({
+    config: { ...config, acceptedKcal: 2600 },
+    lastAdjustmentAt: accepted.decidedAt,
+  });
+  expect(record?.nextGoal).toEqual(manual);
+});
+
 it('reports comparable sets, sparse context and authoritative evidence without granting coach writes', async () => {
   const earlier = shiftDateIST(start, 7),
     later = shiftDateIST(start, 14);

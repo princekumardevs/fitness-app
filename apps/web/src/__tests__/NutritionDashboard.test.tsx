@@ -80,6 +80,23 @@ it('never extrapolates a current goal backwards and separates manual edits from 
   expect(manual.weeks[2]?.calorieRatio).toBeNull();
   expect(manual.weeks[1]).toMatchObject({ calorieRatio: 100, compared: 6, cooling: false });
 });
+it('compares each side of a midweek manual adjustment against its own saved target', () => {
+  const manual = {
+    ...decision,
+    outcome: 'manual',
+    reason: 'manual',
+    decidedAt: '2026-12-09T19:00:00Z',
+  } as const;
+  const days = logs.map((d) => {
+    const calories = d.date < '2026-12-10' ? 2500 : d.date === '2026-12-10' ? 0 : 2600;
+    return { ...d, calories, confirmedCalories: calories };
+  });
+  const current = { ...goal, effectiveDate: '2026-12-10', resetDate: '2026-12-10' };
+  const { weeks } = dashboardData(current, today, days, [manual]);
+  expect(weeks[1]).toMatchObject({ complete: 7, compared: 6, calorieRatio: 100, cooling: false });
+  const unknown = dashboardData(current, today, days, [{ ...manual, previousSince: undefined }]);
+  expect(unknown.weeks[1]).toMatchObject({ calorieRatio: null, proteinRatio: null });
+});
 it('preserves gaps and excludes partial, mismatched and absent data', () => {
   expect(dashboardData(goal, today, logs.slice(7, 12), []).trend).toBe(61);
   const rows = logs.slice(7, 11).map((d, i) => ({

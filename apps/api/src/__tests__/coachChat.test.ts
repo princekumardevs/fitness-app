@@ -94,6 +94,21 @@ describe('Coach Chat API (POST /api/v1/coach/chat)', () => {
     expect(await Message.countDocuments({ role: 'assistant' })).toBe(0);
   });
 
+  it('ends an adaptive explanation safely if the provider fails after reading the tool', async () => {
+    toolCallMock
+      .mockResolvedValueOnce({ toolCalls: [{ id: 't', name: 'get_adaptive_nutrition', args: {} }] })
+      .mockRejectedValueOnce(new Error('private provider details'));
+    const response = await request(app)
+      .post('/api/v1/coach/chat')
+      .set('Cookie', ['token=' + authToken])
+      .send({ message: 'Explain my current adaptive nutrition recommendation and weekly context.' })
+      .expect(200);
+    expect(response.text).toContain('event: tool_result');
+    expect(response.text).toContain('event: error');
+    expect(response.text).not.toMatch(/private provider details|event: (delta|done)/);
+    expect(await Message.countDocuments({ role: 'assistant' })).toBe(0);
+  });
+
   afterAll(async () => {
     await disconnectDb();
     if (mongod) await mongod.stop();

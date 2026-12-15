@@ -99,6 +99,19 @@ These observations describe synchronized records. They cannot establish cause, b
 
 **Explain with coach** opens the existing composer with a question. Opening the dashboard does not contact a provider. The read-only `get_adaptive_nutrition` tool returns the saved goal, authoritative review and coverage when available, four recent decisions and two completed context weeks. Existing provider budgets may truncate the tool payload. Adaptive replies use model-selected sections with server-rendered facts. The coach has no target mutation or acceptance tool. Only Daily can submit the confirmed choice. Unsent changes on other devices are invisible.
 
+## 7H.1 — Engineering release validation (2026-12-15)
+
+The v2.1.0 comparison starts at the deployed `v2.0.0` tag (`aea5c0d`). Changes between that tag and the Phase 7 branch point (`a63414b`) were documentation only. Phase 7G ends at `0bbbf5a`. Dependency manifests, lockfile and IndexedDB v5 stores are unchanged. Existing records require no inferred confirmations or target backfill.
+
+| Area                           | Release checks                                                                                                                                          |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Disabled goal and existing app | Existing workouts, daily logging, analytics, legacy v5 caches, pending replay and failed-row retention                                                  |
+| Evidence and decisions         | Explicit historical confirmation, calorie and weight revisions, A→B→A edits, concurrent outcomes, dismissal, retry, cooldown and failed inserts         |
+| History and dashboard          | Manual changes after acceptance, prior configuration snapshots, midweek target ratios, unknown intervals, missing observations and mobile chart markers |
+| Coach                          | Read-only tool, server-derived answers and safe failure after a tool read with a mocked provider                                                        |
+
+The [browser workflow](TESTING.md#adaptive-nutrition) runs against synthetic MongoDB with transaction support. See [status](STATUS.md) for totals and remaining gates. This local checkpoint excludes hosted CI, installed devices, production topology, personal backups, deployment and rollback rehearsal. The v2.0.0 fallback predates nutrition writes. Qualify rollback and queue handling separately before releasing v2.1.0.
+
 ### 7H backup and restore checklist
 
 - Verify the [transaction requirements](#atomicity-and-deployment) before enabling adaptive decisions. Test restore on an isolated transaction-capable deployment with all writers updated together.

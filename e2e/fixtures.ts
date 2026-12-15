@@ -6,7 +6,7 @@ import { once } from 'node:events';
 import { resolve } from 'node:path';
 import bcrypt from 'bcryptjs';
 import express from 'express';
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import { MongoMemoryReplSet, MongoMemoryServer } from 'mongodb-memory-server';
 import { createServer as createViteServer } from 'vite';
 import { mongoose } from '../apps/api/src/db.js';
 import { initializePlan } from '../apps/api/src/seed/seedPlan.js';
@@ -23,9 +23,10 @@ async function listen(server: Server) {
 
 type Stack = { origin: string; passcode: string };
 
-export const test = base.extend<object, { stack: Stack }>({
+export const test = base.extend<object, { stack: Stack; transactions: boolean }>({
+  transactions: [false, { scope: 'worker', option: true }],
   stack: [
-    async ({ browser: _browser }, provide, workerInfo) => {
+    async ({ browser: _browser, transactions }, provide, workerInfo) => {
       const root = process.cwd();
       const passcode = randomBytes(16).toString('hex');
       Object.assign(process.env, {
@@ -33,13 +34,16 @@ export const test = base.extend<object, { stack: Stack }>({
         JWT_SECRET: randomBytes(32).toString('hex'),
         PASSCODE_HASH: bcrypt.hashSync(passcode, 4),
       });
-      const mongo = new MongoMemoryServer({
-        instance: { ip: '127.0.0.1' },
-        binary: {
-          version: '7.0.24',
-          downloadDir: resolve(root, 'node_modules/.cache/mongodb-memory-server'),
-        },
-      });
+      const binary = {
+        version: '7.0.24',
+        downloadDir: resolve(root, 'node_modules/.cache/mongodb-memory-server'),
+      };
+      const mongo = transactions
+        ? new MongoMemoryReplSet({
+            binary,
+            replSet: { name: 'fittrack', count: 1, ip: '127.0.0.1', storageEngine: 'wiredTiger' },
+          })
+        : new MongoMemoryServer({ instance: { ip: '127.0.0.1' }, binary });
       const api = express();
       const backend = createServer(api);
       const frontend = createServer();
@@ -49,7 +53,7 @@ export const test = base.extend<object, { stack: Stack }>({
           throw new Error('Disposable MongoDB startup failed');
         });
         const uri = mongo.getUri('fittrack_e2e');
-        if (!/^mongodb:\/\/127\.0\.0\.1:\d+\/fittrack_e2e$/.test(uri))
+        if (!/^mongodb:\/\/127\.0\.0\.1:\d+\/fittrack_e2e(?:\?replicaSet=fittrack)?$/.test(uri))
           throw new Error('Unsafe MongoDB target');
         await mongoose.connect(uri).catch(() => {
           throw new Error('Disposable database connection failed');
@@ -119,10 +123,12 @@ export const test = base.extend<object, { stack: Stack }>({
   baseURL: async ({ stack }, provide) => {
     await provide(stack.origin);
   },
-  context: async ({ context, stack }, provide) => {
+  context: async ({ context, stack, transactions }, provide) => {
     for (const collection of Object.values(mongoose.connection.collections)) {
       await collection.deleteMany({});
     }
+    // The decision ledger uses the native driver, outside Mongoose's model registry.
+    if (transactions) await mongoose.connection.db!.collection('nutritiondecisions').deleteMany({});
     await initializePlan();
     await context.routeWebSocket(/.*/, (socket) => socket.close());
     await context.route('**/*', (route) =>

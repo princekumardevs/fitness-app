@@ -41,6 +41,15 @@ The first run needs the matching browser binaries and Memory Server's mongod 7.0
 - Pixel 7 runs Chromium and iPhone 13 runs WebKit. Browser requests outside the frontend origin and WebSockets are blocked. The test API stubs coach chat and log parsing.
 - Screenshots are attached under ignored `test-results/`. Treat any debug traces as sensitive because they may include temporary cookies.
 
+### Adaptive nutrition
+
+Run `npm run test:e2e -- nutrition.spec.ts` to isolate the two standard scenarios on both mobile engines. The default full run includes them. The PWA suite remains separate. Use the default one worker locally to limit contention during cold starts.
+
+- Only files opting into `test.use({ transactions: true })` start a single-node WiredTiger replica set. The harness checks the loopback URI and test database before connecting. Each transaction test clears the native `nutritiondecisions` collection as well as the Mongoose collections. Other browser tests retain standalone MongoDB.
+- Use synthetic days relative to the last closed IST week. With four confirmed days, edit Sunday's calories offline and confirm them. Inspect separate pending rows and the shared revision, reconnect, check the saved intake and fifth confirmation, then accept explicitly. Reopen the app to verify cooldown, history, the trajectory marker and viewport width.
+- With full coverage, change weight away and back through the authenticated test API. Require stale rejection before refreshing and dismissing. Verify suppression after reload, manual history, recalibration and the disabled goal.
+- For API races and rollback use `nutritionDecisions` and `writeOrdering`. For provider failures use `coachChat` with the mocked service. Browser chat is stubbed. For historical ratios, sparse charts, queue conflicts and legacy v5 replay use `NutritionDashboard`, `NutritionPreview`, `syncManager` and `legacyV5`.
+
 ### Offline and reconnect checks
 
 - `workout-sync.spec.ts` starts a live workout online and logs and edits sets offline. It checks committed IndexedDB rows, sync requests and disposable API reads. A held response tests edits during upload. A rejected operation survives reload until manual retry.
