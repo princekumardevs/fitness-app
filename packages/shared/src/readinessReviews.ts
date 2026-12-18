@@ -268,6 +268,7 @@ export function evaluateStructuredDeload(
 // --- PR Timeline Across All Exercises ---
 
 export interface PRTimelineSet {
+  loadUnit?: 'total' | 'perHand';
   exercise: string;
   load?: number;
   reps?: number;
@@ -277,12 +278,14 @@ export interface PRTimelineSet {
 }
 
 export interface PRTimelineSession {
+  bodyweightKg?: number;
   sessionId: string;
   date: string;
   sets: PRTimelineSet[];
 }
 
 export interface PRTimelineEvent {
+  loadUnit?: 'total' | 'perHand';
   id: string;
   date: string;
   exerciseSlug: string;
@@ -316,21 +319,30 @@ export function calculatePRTimeline(
       if (load <= 0 || reps <= 0) continue;
 
       const slug = set.exercise;
+      const key = slug + '-' + (set.loadUnit ?? '');
       const name = exerciseMap[slug] || slug;
-      const est1RM = reps <= MAX_REPS_FOR_1RM_ESTIMATE ? calculate1RM(load, reps) : undefined;
+      const est1RM =
+        reps <= MAX_REPS_FOR_1RM_ESTIMATE
+          ? slug === 'weighted-pull-up'
+            ? session.bodyweightKg
+              ? calculate1RM(load + session.bodyweightKg, reps)
+              : undefined
+            : calculate1RM(load, reps)
+          : undefined;
 
-      const hasHistory = runningMaxLoad[slug] !== undefined;
-      const prevLoad = runningMaxLoad[slug] || 0;
-      const prev1RM = runningBest1RM[slug] || 0;
+      const hasHistory = runningMaxLoad[key] !== undefined;
+      const prevLoad = runningMaxLoad[key] || 0;
+      const prev1RM = runningBest1RM[key] || 0;
 
       if (!hasHistory) {
-        runningMaxLoad[slug] = load;
-        if (est1RM !== undefined) runningBest1RM[slug] = est1RM;
+        runningMaxLoad[key] = load;
+        if (est1RM !== undefined) runningBest1RM[key] = est1RM;
         events.push({
-          id: `${session.sessionId}-${slug}-${session.date}-first`,
+          id: `${session.sessionId}-${key}-${session.date}-first`,
           date: session.date,
           exerciseSlug: slug,
           exerciseName: name,
+          loadUnit: set.loadUnit,
           type: 'first_recorded',
           load,
           reps,
@@ -344,14 +356,15 @@ export function calculatePRTimeline(
       } else if (load > prevLoad) {
         const improvement = Math.round((load - prevLoad) * 10) / 10;
         const improvementPercent = Math.round((improvement / (prevLoad || 1)) * 100);
-        runningMaxLoad[slug] = load;
-        if (est1RM !== undefined && est1RM > prev1RM) runningBest1RM[slug] = est1RM;
+        runningMaxLoad[key] = load;
+        if (est1RM !== undefined && est1RM > prev1RM) runningBest1RM[key] = est1RM;
 
         events.push({
-          id: `${session.sessionId}-${slug}-${session.date}-weight`,
+          id: `${session.sessionId}-${key}-${session.date}-weight`,
           date: session.date,
           exerciseSlug: slug,
           exerciseName: name,
+          loadUnit: set.loadUnit,
           type: 'weight_pr',
           load,
           reps,
@@ -363,18 +376,19 @@ export function calculatePRTimeline(
         });
       } else if (est1RM !== undefined && est1RM > prev1RM) {
         if (prev1RM === 0) {
-          runningBest1RM[slug] = est1RM;
+          runningBest1RM[key] = est1RM;
           continue;
         }
         const improvement = Math.round((est1RM - prev1RM) * 10) / 10;
         const improvementPercent = Math.round((improvement / prev1RM) * 100);
-        runningBest1RM[slug] = est1RM;
+        runningBest1RM[key] = est1RM;
 
         events.push({
-          id: `${session.sessionId}-${slug}-${session.date}-1rm`,
+          id: `${session.sessionId}-${key}-${session.date}-1rm`,
           date: session.date,
           exerciseSlug: slug,
           exerciseName: name,
+          loadUnit: set.loadUnit,
           type: '1rm_pr',
           load,
           reps,

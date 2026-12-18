@@ -102,7 +102,12 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
         </button>
       </div>
 
-      {/* Effort Quality Card */}
+      {fourWeekSummary && (
+        <h3 className="text-sm font-semibold">
+          Effort and balance · {fourWeekSummary.windowStart} – {fourWeekSummary.windowEnd} ·{' '}
+          {fourWeekTotalSets} hard sets ({(fourWeekTotalSets / 4).toFixed(1)}/wk)
+        </h3>
+      )}
       {effortAndBalance && <EffortShareCard effortShare={effortAndBalance.effortShare} />}
 
       {/* Movement Balance Ratios */}
@@ -148,7 +153,13 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
 
         <div className="flex items-center gap-1.5 text-xs bg-surface border border-border px-3 py-2 rounded-md font-mono">
           <span className="font-bold text-primary text-base tabular-nums">
-            {volumeWindow === 'weekly' ? totalHardSets : fourWeekTotalSets}
+            {volumeWindow === 'weekly'
+              ? summary
+                ? totalHardSets
+                : '—'
+              : fourWeekSummary
+                ? fourWeekTotalSets
+                : '—'}
           </span>
           <span className="text-muted">
             {volumeWindow === 'weekly' ? 'Total Hard Sets' : '4-Wk Hard Sets'}

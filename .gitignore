@@ -33,3 +33,4 @@ test-results/
 backups/
 apps/api/backups/
 
+.private/

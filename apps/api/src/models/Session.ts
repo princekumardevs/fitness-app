@@ -1,10 +1,17 @@
 import { Schema, model } from 'mongoose';
-import type { SessionStatus, SkipReason, ISessionExerciseEntry } from '@fitness-app/shared';
+import type {
+  IPlanDay,
+  SessionStatus,
+  SkipReason,
+  ISessionExerciseEntry,
+} from '@fitness-app/shared';
 
 export interface ISession {
   date: string; // YYYY-MM-DD
   planDayKey: string;
+  prescription?: IPlanDay;
   status?: SessionStatus;
+  beforeSkip?: { status: SessionStatus; finishedAt?: Date };
   startedAt?: Date;
   finishedAt?: Date;
   notes?: string;
@@ -50,12 +57,14 @@ const SessionExerciseSchema = new Schema<ISessionExerciseEntry>(
 const SessionSchema = new Schema<ISession>(
   {
     date: { type: String, required: true },
+    prescription: { type: Schema.Types.Mixed },
     planDayKey: { type: String, required: true },
     status: {
       type: String,
       enum: ['planned', 'in_progress', 'completed', 'skipped'],
       default: 'planned',
     },
+    beforeSkip: { type: new Schema({ status: String, finishedAt: Date }, { _id: false }) },
     startedAt: { type: Date },
     finishedAt: { type: Date },
     notes: { type: String },

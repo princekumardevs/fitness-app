@@ -1,3 +1,12 @@
+import { weightsFor } from '../services/workoutHistory.js';
+import {
+  hybridDays,
+  extraMuscles,
+  bodyweight,
+  timed,
+  isSkill,
+  exerciseName,
+} from '@fitness-app/shared';
 import {
   completedFilter,
   liveSessionFilter,
@@ -90,7 +99,16 @@ insightsRouter.get('/insights/progression', requireAuth, async (req, res) => {
       return;
     }
 
-    const exerciseDoc = await Exercise.findOne({ slug: exerciseSlug });
+    const exerciseDoc =
+      (await Exercise.findOne({ slug: exerciseSlug })) ??
+      (extraMuscles[exerciseSlug] || isSkill(exerciseSlug)
+        ? {
+            slug: exerciseSlug,
+            name: exerciseName(exerciseSlug),
+            type: bodyweight(exerciseSlug) ? ('bodyweight' as const) : ('load' as const),
+            increment: bodyweight(exerciseSlug) ? 0 : 2.5,
+          }
+        : null);
     if (!exerciseDoc) {
       res.status(404).json({ error: 'Exercise not found' });
       return;
@@ -194,6 +212,7 @@ insightsRouter.get('/insights/volume', requireAuth, async (req, res) => {
     for (const ex of exercises) {
       muscleMap[ex.slug] = ex.primaryMuscle;
     }
+    for (const [slug, muscle] of Object.entries(extraMuscles)) muscleMap[slug] ??= muscle;
 
     // Load user-defined target bands (falls back to defaults inside calculateWeeklyVolume)
     const settings = await Settings.findOne();
@@ -297,28 +316,29 @@ insightsRouter.get('/insights/lifts', requireAuth, async (req, res) => {
       sessionId: { $in: activeSessionIds },
       deletedAt: { $exists: false },
       status: { $ne: 'skipped' },
-      reps: { $gt: 0 },
+      ...(timed(exerciseSlug) ? { seconds: { $gt: 0 } } : { reps: { $gt: 0 } }),
     });
 
     // Group sets by sessionId
-    const setsBySession: Record<
-      string,
-      Array<{ load?: number; reps?: number; isWarmup?: boolean; status?: SetStatus }>
-    > = {};
+    const setsBySession: Record<string, LiftSessionInput['sets']> = {};
     for (const s of sets) {
       const sid = String(s.sessionId);
       if (!setsBySession[sid]) {
         setsBySession[sid] = [];
       }
       setsBySession[sid]!.push({
-        load: s.load,
+        seconds: s.seconds,
+        loadUnit: s.loadUnit,
+        load: bodyweight(exerciseSlug) ? (s.load ?? 0) : s.load,
         reps: s.reps,
         isWarmup: s.isWarmup,
         status: s.status as SetStatus | undefined,
       });
     }
 
+    const weight = await weightsFor(exerciseSlug);
     const liftSessions: LiftSessionInput[] = activeSessions.map((session) => ({
+      ...weight(session.date),
       sessionId: String(session._id),
       date: session.date,
       sets: setsBySession[String(session._id)] ?? [],
@@ -395,7 +415,16 @@ insightsRouter.get('/insights/exercise-detail', requireAuth, async (req, res) =>
       return;
     }
 
-    const exerciseDoc = await Exercise.findOne({ slug: exerciseSlug });
+    const exerciseDoc =
+      (await Exercise.findOne({ slug: exerciseSlug })) ??
+      (extraMuscles[exerciseSlug] || isSkill(exerciseSlug)
+        ? {
+            slug: exerciseSlug,
+            name: exerciseName(exerciseSlug),
+            type: bodyweight(exerciseSlug) ? ('bodyweight' as const) : ('load' as const),
+            increment: bodyweight(exerciseSlug) ? 0 : 2.5,
+          }
+        : null);
     if (!exerciseDoc) {
       res.status(404).json({ error: `Exercise not found: ${exerciseSlug}` });
       return;
@@ -428,6 +457,7 @@ insightsRouter.get('/insights/exercise-detail', requireAuth, async (req, res) =>
       }
       setsBySession[sid]!.push({
         load: s.load,
+        loadUnit: s.loadUnit,
         reps: s.reps,
         rir: s.rir,
         isWarmup: s.isWarmup,
@@ -445,22 +475,24 @@ insightsRouter.get('/insights/exercise-detail', requireAuth, async (req, res) =>
             ...completedFilter,
           }).sort({ date: 1, startedAt: 1 })
         : [];
+    // The detail API retains dated fallback estimates for older clients.
+    const weight = await weightsFor(exerciseSlug, true);
     const exerciseSessions: ExerciseSessionInput[] = sessions.map((session) => ({
+      ...weight(session.date),
       sessionId: String(session._id),
       date: session.date,
       sets: setsBySession[String(session._id)] ?? [],
     }));
-    // Lookup latest user bodyweight for weighted pull-up 1RM
-    const latestDaily = await DailyLog.findOne({ weightKg: { $gt: 0 } }).sort({ date: -1 });
-    const userBodyweightKg = latestDaily?.weightKg ?? null;
-
+    const latestPrescription = sessions
+      .at(-1)
+      ?.prescription?.items.find((i) => i.exercise === exerciseSlug);
+    if (latestPrescription) prescribedRestSec = latestPrescription.restSec;
     const detail = calculateExerciseDetail({
       exerciseSlug,
       exerciseType,
       increment: exerciseDoc.increment,
       prescribedRestSec,
       sessions: exerciseSessions,
-      userBodyweightKg,
     });
 
     res.status(200).json(detail);
@@ -483,6 +515,7 @@ insightsRouter.get('/insights/effort-balance', requireAuth, async (req, res) => 
     for (const ex of exercises) {
       muscleMap[ex.slug] = ex.primaryMuscle;
     }
+    for (const [slug, muscle] of Object.entries(extraMuscles)) muscleMap[slug] ??= muscle;
 
     // Determine 4-week window ending on the reference week
     const refDateStr = weekParam ?? getTodayDateIST();
@@ -586,10 +619,7 @@ async function loadPRTimeline(exerciseMap: Record<string, string>) {
         })
       : [];
 
-  const setsBySession = new Map<
-    string,
-    Array<{ exercise: string; load?: number; reps?: number; isWarmup?: boolean }>
-  >();
+  const setsBySession = new Map<string, PRTimelineSession['sets']>();
   for (const set of sets) {
     const sId = String(set.sessionId);
     if (!setsBySession.has(sId)) {
@@ -597,13 +627,18 @@ async function loadPRTimeline(exerciseMap: Record<string, string>) {
     }
     setsBySession.get(sId)!.push({
       exercise: set.exercise,
+      loadUnit: set.loadUnit,
       load: set.load,
       reps: set.reps,
       isWarmup: set.isWarmup,
     });
   }
 
+  const weight = await weightsFor(
+    sets.some((s) => s.exercise === 'weighted-pull-up') ? 'weighted-pull-up' : '',
+  );
   const prSessions: PRTimelineSession[] = sessions.map((s) => ({
+    ...weight(s.date),
     sessionId: String(s._id),
     date: s.date,
     sets: setsBySession.get(String(s._id)) ?? [],
@@ -826,10 +861,13 @@ insightsRouter.get('/insights/planned-vs-completed-sets', requireAuth, async (re
     const { weekStart, weekEnd } = getWeekRange(weekParam);
 
     // Planned sets per exercise from PlanDay
-    const planDays = await PlanDay.find();
+    const block = (await Settings.findOne().lean())?.block;
+    const planDays =
+      block && weekStart >= block.start ? hybridDays(block, weekStart) : await PlanDay.find();
     const plannedByExercise: Record<string, number> = {};
     for (const day of planDays) {
       for (const item of day.items) {
+        if (isSkill(item.exercise)) continue;
         plannedByExercise[item.exercise] = (plannedByExercise[item.exercise] || 0) + item.sets;
       }
     }

@@ -1,3 +1,4 @@
+import { Settings } from '../models/Settings.js';
 import { Router, Request, Response } from 'express';
 import {
   serializeSetsToCSV,
@@ -48,6 +49,9 @@ exportRouter.get('/export', requireAuth, async (req: Request, res: Response): Pr
           setIndex: s.setIndex,
           load: s.load,
           reps: s.reps,
+          seconds: s.seconds,
+          assistance: s.assistance,
+          loadUnit: s.loadUnit,
           rir: s.rir,
           isWarmup: s.isWarmup,
         };
@@ -75,7 +79,14 @@ exportRouter.get('/export', requireAuth, async (req: Request, res: Response): Pr
       return;
     }
 
+    const settings = await Settings.findOne().lean();
+    res.setHeader(
+      'Content-Disposition',
+      'attachment; filename="fittrack-export-' + getTodayDateIST() + '.json"',
+    );
     res.status(200).json({
+      nutrition: settings?.nutrition,
+      block: settings?.block,
       version: '1.0.0',
       exportedAt: new Date().toISOString(),
       sessions,
@@ -83,8 +94,7 @@ exportRouter.get('/export', requireAuth, async (req: Request, res: Response): Pr
       dailyLogs,
       measurements,
     });
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Failed to export data';
-    res.status(500).json({ error: message });
+  } catch {
+    res.status(500).json({ error: 'Export unavailable' });
   }
 });

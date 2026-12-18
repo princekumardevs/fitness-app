@@ -118,7 +118,7 @@ test('stale review, dismissal, manual recalibration and disabling preserve histo
   await expect(page.getByText(/Dismissed for this evidence/)).toBeVisible();
   await page.getByRole('button', { name: 'Edit goal' }).click();
   await page.getByLabel('Current kcal/day').fill('2450');
-  await page.getByRole('button', { name: 'Confirm target and enable' }).click();
+  await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(page.getByText(/Calibration needs three full IST weeks/)).toBeVisible();
   await page.getByRole('button', { name: 'Disable', exact: true }).click();
   await expect(page.getByText('Adaptive nutrition off')).toBeVisible();

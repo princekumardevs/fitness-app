@@ -1,4 +1,6 @@
-﻿import {
+import { weightsFor } from './workoutHistory.js';
+import { hybridDays, isSkill, extraMuscles, exerciseName, bodyweight } from '@fitness-app/shared';
+import {
   analyticsStatus,
   completedFilter,
   liveSessionFilter,
@@ -12,10 +14,7 @@ import type { ToolDefinition } from './llm/types.js';
 import {
   computeWeightTrend,
   computeWeeklyRows,
-  computeTrendBand,
   computeWeeklyRateHistory,
-  computeProjection,
-  computeAdaptiveMaintenance,
   calculateWeeklyVolume,
   calculateEffortAndBalance,
   calculateReadinessScore,
@@ -75,7 +74,6 @@ export async function get_weight_trend(args: { days?: number } = {}) {
       weightKg: p.weightKg,
       movingAverage: p.movingAverage,
       weeklyRate: p.weeklyRate,
-      status: p.status,
     })),
     latest: latest
       ? {
@@ -83,7 +81,6 @@ export async function get_weight_trend(args: { days?: number } = {}) {
           weightKg: latest.weightKg,
           movingAverage: latest.movingAverage,
           weeklyRate: latest.weeklyRate,
-          status: latest.status,
         }
       : null,
   };
@@ -119,23 +116,9 @@ export async function get_weekly_stats() {
     weightKg: l.weightKg,
   }));
   const trendPoints = computeWeightTrend(weightEntries);
-  const trendBand = computeTrendBand(trendPoints);
   const rateHistory = computeWeeklyRateHistory(trendPoints);
 
-  const latestWithMA = [...trendPoints].reverse().find((p) => p.movingAverage !== null);
-  const lastMA = latestWithMA?.movingAverage ?? null;
-  const projection4 = computeProjection(lastMA, rateHistory, 4);
-  const projection8 = computeProjection(lastMA, rateHistory, 8);
-  const maintenance = computeAdaptiveMaintenance(rows);
-
-  return {
-    rows: rows.slice(-8),
-    trendBand: trendBand.slice(-14),
-    rateHistory: rateHistory.slice(-8),
-    projection4,
-    projection8,
-    maintenance,
-  };
+  return { rows: rows.slice(-8), rateHistory: rateHistory.slice(-8) };
 }
 
 export async function get_exercise_history(args: { exerciseSlug: string }) {
@@ -144,7 +127,31 @@ export async function get_exercise_history(args: { exerciseSlug: string }) {
     return { error: 'exerciseSlug argument is required.' };
   }
 
-  const exerciseDoc = await Exercise.findOne({ slug: exerciseSlug });
+  if (isSkill(exerciseSlug)) {
+    const ids = (await Session.find(completedFilter).select('_id').lean()).map((s) => s._id);
+    const practice = await SetLog.find({
+      sessionId: { $in: ids },
+      exercise: exerciseSlug,
+      status: { $nin: ['skipped', 'planned'] },
+      deletedAt: { $exists: false },
+      isWarmup: false,
+    })
+      .sort({ updatedAt: -1 })
+      .limit(12)
+      .select('seconds reps assistance rir')
+      .lean();
+    return { practice, skill: true };
+  }
+  const exerciseDoc =
+    (await Exercise.findOne({ slug: exerciseSlug })) ??
+    (extraMuscles[exerciseSlug]
+      ? {
+          slug: exerciseSlug,
+          name: exerciseName(exerciseSlug),
+          type: bodyweight(exerciseSlug) ? ('bodyweight' as const) : ('load' as const),
+          increment: bodyweight(exerciseSlug) ? 0 : 2.5,
+        }
+      : null);
   if (!exerciseDoc) {
     return { error: `Exercise "${exerciseSlug}" not found in catalog.` };
   }
@@ -172,6 +179,7 @@ export async function get_exercise_history(args: { exerciseSlug: string }) {
     }
     setsBySession[sid]!.push({
       load: s.load,
+      loadUnit: s.loadUnit,
       reps: s.reps,
       rir: s.rir,
       isWarmup: s.isWarmup,
@@ -187,13 +195,13 @@ export async function get_exercise_history(args: { exerciseSlug: string }) {
           ...completedFilter,
         }).sort({ date: 1, startedAt: 1 })
       : [];
+  const weight = await weightsFor(exerciseSlug);
   const exerciseSessions: ExerciseSessionInput[] = sessions.map((s) => ({
+    ...weight(s.date),
     sessionId: String(s._id),
     date: s.date,
     sets: setsBySession[String(s._id)] ?? [],
   }));
-  const latestDaily = await DailyLog.findOne({ weightKg: { $gt: 0 } }).sort({ date: -1 });
-  const userBodyweightKg = latestDaily?.weightKg ?? null;
 
   const detail = calculateExerciseDetail({
     exerciseSlug,
@@ -201,7 +209,6 @@ export async function get_exercise_history(args: { exerciseSlug: string }) {
     increment: exerciseDoc.increment,
     prescribedRestSec,
     sessions: exerciseSessions,
-    userBodyweightKg,
   });
 
   return {
@@ -210,11 +217,12 @@ export async function get_exercise_history(args: { exerciseSlug: string }) {
     type: exerciseDoc.type,
     increment: exerciseDoc.increment,
     ...(!detail.bestSet ? { message: 'No completed working sets for this exercise.' } : {}),
+    loadUnit: detail.loadUnit,
     bestSet: detail.bestSet,
     volumeTrend: (detail.volumeTrend || []).slice(-6),
     repsAtLoad: (detail.repsAtLoad || []).slice(-6),
-    pullUp1RM: detail.pullUp1RM,
-    stallInfo: detail.stallInfo,
+    pullUp1RM: exerciseSlug === 'weighted-pull-up' ? detail.pullUp1RM : null,
+    stallInfo: detail.volumeTrend.length < 3 ? 'Collecting data' : detail.stallInfo,
     fatigueProfile: detail.fatigueProfile,
     restAdherence: detail.restAdherence,
   };
@@ -235,7 +243,7 @@ export async function get_volume(args: { week?: string } = {}) {
       : [];
 
   const exercises = await Exercise.find();
-  const muscleMap: Record<string, string> = {};
+  const muscleMap: Record<string, string> = { ...extraMuscles };
   for (const ex of exercises) {
     muscleMap[ex.slug] = ex.primaryMuscle;
   }
@@ -264,7 +272,7 @@ export async function get_volume(args: { week?: string } = {}) {
 
 export async function get_effort_balance(args: { week?: string } = {}) {
   const exercises = await Exercise.find();
-  const muscleMap: Record<string, string> = {};
+  const muscleMap: Record<string, string> = { ...extraMuscles };
   for (const ex of exercises) {
     muscleMap[ex.slug] = ex.primaryMuscle;
   }
@@ -394,6 +402,8 @@ export async function get_recent_sessions(args: { limit?: number } = {}) {
       string,
       Array<{
         setIndex: number;
+        seconds?: number;
+        assistance?: string;
         load?: number;
         loadUnit: string;
         reps?: number;
@@ -408,6 +418,8 @@ export async function get_recent_sessions(args: { limit?: number } = {}) {
         exerciseGroupMap.set(set.exercise, []);
       }
       exerciseGroupMap.get(set.exercise)!.push({
+        seconds: set.seconds,
+        assistance: set.assistance,
         setIndex: set.setIndex,
         load: set.load,
         loadUnit: set.loadUnit,
@@ -427,6 +439,7 @@ export async function get_recent_sessions(args: { limit?: number } = {}) {
     return {
       date: s.date,
       planDayKey: s.planDayKey,
+      planName: s.prescription?.name,
       status: analyticsStatus(s),
       fatigue: s.fatigue,
       exercises: exercisesSummary,
@@ -560,7 +573,12 @@ export async function get_meals(args: { days?: number } = {}) {
 }
 
 export async function get_plan() {
-  const planDays = await PlanDay.find().sort({ key: 1 });
+  const block = (await Settings.findOne().lean())?.block;
+  const today = getTodayDateIST();
+  const planDays =
+    block && today >= block.start
+      ? hybridDays(block, today)
+      : await PlanDay.find().sort({ key: 1 });
   const exercises = await Exercise.find();
   const nameMap = new Map(exercises.map((e) => [e.slug, e.name]));
 
@@ -603,7 +621,7 @@ export const coachFunctionDeclarations: ToolDefinition[] = [
   {
     name: 'get_weekly_stats',
     description:
-      'Fetches weekly summary table (weight, calories, protein/kg, sleep, steps), trend band corridor, rate history, 4/8-week forward projections, and adaptive maintenance calorie estimate.',
+      'Fetches weekly summary table (weight, calories, protein/kg, sleep, steps) and observed rate history. Use nutrition facts for goals.',
     parameters: {
       type: 'object',
       properties: {},

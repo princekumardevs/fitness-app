@@ -1,7 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import type { SessionDetailResponse } from '../api/client.ts';
 import type { IPlanDay, ISetLog } from '@fitness-app/shared';
-import { getTodayDateIST } from '@fitness-app/shared';
+import {
+  timed,
+  loadLabel,
+  isHardSet,
+  isValidWorkingSet,
+  isSkill,
+  getTodayDateIST,
+} from '@fitness-app/shared';
 import { Card, CardSkeleton, Button } from './ui/index.ts';
 import { SetRow } from './SetRow.tsx';
 import { SkipBottomSheet, type SkipConfirmData, REASON_CONFIG } from './SkipBottomSheet.tsx';
@@ -313,6 +320,7 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
   onSkipSet,
   onUnskipSet,
 }) => {
+  const [template, setTemplate] = useState(false);
   const [isEditingHeader, setIsEditingHeader] = useState(false);
   const [showAddExercise, setShowAddExercise] = useState(false);
   const [skipTarget, setSkipTarget] = useState<{
@@ -325,7 +333,7 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
   const planDayName = useMemo(() => {
     if (!session) return '';
     const match = planDays.find((p) => p.key === session.planDayKey);
-    return match?.name ?? session.planDayKey;
+    return session.prescription?.name ?? match?.name ?? session.planDayKey;
   }, [session, planDays]);
 
   // Exercise name lookup
@@ -358,13 +366,20 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
 
   // Comparison metrics vs previous session of same plan day
   const comparison = useMemo(() => {
-    if (!session || !session.previousSession) return null;
+    if (
+      !session?.previousSession ||
+      session.status === 'skipped' ||
+      session.status === 'planned' ||
+      (!session.finishedAt && session.status !== 'completed') ||
+      session.previousSession.status === 'skipped' ||
+      session.previousSession.status === 'planned' ||
+      (!session.previousSession.finishedAt && session.previousSession.status !== 'completed')
+    )
+      return null;
     const prev = session.previousSession;
 
-    const currentHardSets = session.sets.filter((s) => !s.isWarmup && s.rir != null && s.rir <= 2);
-    const prevHardSets = (prev.sets ?? []).filter(
-      (s) => !s.isWarmup && s.rir != null && s.rir <= 2,
-    );
+    const currentHardSets = session.sets.filter(isHardSet);
+    const prevHardSets = (prev.sets ?? []).filter(isHardSet);
     const hardSetsDiff = currentHardSets.length - prevHardSets.length;
 
     const currentVolume = currentHardSets.reduce((sum, s) => {
@@ -401,11 +416,16 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
 
     const exerciseDeltas = groupedSets.map((grp) => {
       const curTopSet = grp.sets
-        .filter((s) => !s.isWarmup && (s.load ?? 0) > 0)
+        .filter((s) => isValidWorkingSet(s) && !isSkill(s.exercise) && (s.load ?? 0) > 0)
         .sort((a, b) => (b.load ?? 0) - (a.load ?? 0))[0];
 
       const prevSetsForEx = (prev.sets ?? []).filter(
-        (s) => s.exercise === grp.exerciseSlug && !s.isWarmup && (s.load ?? 0) > 0,
+        (s) =>
+          s.exercise === grp.exerciseSlug &&
+          s.loadUnit === curTopSet?.loadUnit &&
+          isValidWorkingSet(s) &&
+          !isSkill(s.exercise) &&
+          (s.load ?? 0) > 0,
       );
       const prevTopSet = prevSetsForEx.sort((a, b) => (b.load ?? 0) - (a.load ?? 0))[0];
 
@@ -547,6 +567,17 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
 
       {/* Main Session Title Card */}
       <Card className="flex flex-col gap-3 p-4 sm:p-5">
+        {durationMin != null &&
+          (durationMin > 240 || durationMin < 0 || session.sets.length > durationMin * 2) && (
+            <p role="alert">
+              Review duration · {durationMin} minutes for {session.sets.length} sets
+            </p>
+          )}
+        {isEditingHeader && onDelete && session._id && (
+          <Button variant="danger" onClick={() => onDelete(session._id!)}>
+            Delete
+          </Button>
+        )}
         {isEditingHeader ? (
           <HeaderEditForm
             session={session}
@@ -641,35 +672,36 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => onDuplicate(session._id!)}
+                  onClick={() => setTemplate(true)}
                   className="flex-1 min-w-[90px] text-xs font-bold min-h-[44px]"
                 >
-                  Duplicate
+                  Use as template
                 </Button>
               )}
               <Button
                 variant="ghost"
                 size="sm"
                 onClick={() => {
-                  if (onEdit && session._id) {
-                    onEdit(session._id);
-                  } else {
-                    setIsEditingHeader(true);
-                  }
+                  if (session._id) onEdit?.(session._id);
+                  setIsEditingHeader(true);
                 }}
                 className="flex-1 min-w-[90px] text-xs font-bold min-h-[44px]"
               >
                 Edit Workout
               </Button>
-              {onDelete && session._id && (
-                <Button
-                  variant="danger"
-                  size="sm"
-                  onClick={() => onDelete(session._id!)}
-                  className="flex-1 min-w-[90px] text-xs font-bold min-h-[44px]"
-                >
-                  Delete
-                </Button>
+              {template && (
+                <div className="w-full">
+                  Start today with these exercises? Prior values are suggestions only.
+                  <Button
+                    onClick={() => {
+                      setTemplate(false);
+                      onDuplicate?.(session._id!);
+                    }}
+                  >
+                    Create workout
+                  </Button>
+                  <Button onClick={() => setTemplate(false)}>Cancel</Button>
+                </div>
               )}
             </div>
           </>
@@ -720,176 +752,186 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
       )}
 
       {/* Comparison Panel with Previous Session of the Same Plan Day */}
-      <div data-testid="comparison-panel" className="flex flex-col gap-2.5">
-        <h2
-          className="font-semibold uppercase tracking-[0.08em] px-1"
-          style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)' }}
-        >
-          Comparison with Previous {session.planDayKey}
-        </h2>
-
-        {comparison ? (
-          <Card className="flex flex-col gap-3.5 p-4">
-            {/* Header: Previous Session Date */}
-            <div className="flex items-center justify-between text-xs">
-              <span style={{ color: 'var(--color-muted)' }}>Compared to last workout:</span>
-              <span className="font-semibold" style={{ color: 'var(--color-text)' }}>
-                {comparison.prevDate}
-              </span>
-            </div>
-
-            {/* Quick Metrics Comparison Grid */}
-            <div
-              className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2"
-              style={{ borderTop: '1px solid var(--color-border)' }}
+      {session.status !== 'skipped' &&
+        session.status !== 'planned' &&
+        (session.finishedAt || session.status === 'completed') && (
+          <div data-testid="comparison-panel" className="flex flex-col gap-2.5">
+            <h2
+              className="font-semibold uppercase tracking-[0.08em] px-1"
+              style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)' }}
             >
-              {/* Hard Sets */}
-              <div
-                className="p-2.5 rounded-md flex flex-col gap-0.5"
-                style={{
-                  background: 'var(--color-surface-raised)',
-                  border: '1px solid var(--color-border)',
-                }}
-              >
-                <span
-                  className="uppercase font-semibold tracking-[0.08em]"
-                  style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)' }}
-                >
-                  Hard Sets
-                </span>
-                <div className="flex items-baseline gap-1 font-mono tabular-nums">
-                  <span className="text-sm font-semibold" style={{ color: 'var(--color-text)' }}>
-                    {comparison.currentHardSetsCount}
-                  </span>
-                  <span className="text-xs font-semibold" style={{ color: 'var(--color-muted)' }}>
-                    (
-                    {comparison.hardSetsDiff >= 0
-                      ? `+${comparison.hardSetsDiff}`
-                      : comparison.hardSetsDiff}
-                    )
+              Comparison with Previous {session.planDayKey}
+            </h2>
+
+            {comparison ? (
+              <Card className="flex flex-col gap-3.5 p-4">
+                {/* Header: Previous Session Date */}
+                <div className="flex items-center justify-between text-xs">
+                  <span style={{ color: 'var(--color-muted)' }}>Compared to last workout:</span>
+                  <span className="font-semibold" style={{ color: 'var(--color-text)' }}>
+                    {comparison.prevDate}
                   </span>
                 </div>
-              </div>
 
-              {/* Volume Delta */}
-              <div
-                className="p-2.5 rounded-md flex flex-col gap-0.5"
-                style={{
-                  background: 'var(--color-surface-raised)',
-                  border: '1px solid var(--color-border)',
-                }}
-              >
-                <span
-                  className="uppercase font-semibold tracking-[0.08em]"
-                  style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)' }}
+                {/* Quick Metrics Comparison Grid */}
+                <div
+                  className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2"
+                  style={{ borderTop: '1px solid var(--color-border)' }}
                 >
-                  Vol Delta
-                </span>
-                <span
-                  className="text-sm font-semibold font-mono tabular-nums"
-                  style={{ color: 'var(--color-text)' }}
-                >
-                  {comparison.volumeDiff >= 0
-                    ? `+${comparison.volumeDiff}kg`
-                    : `${comparison.volumeDiff}kg`}
-                </span>
-              </div>
-
-              {/* Duration Delta */}
-              <div
-                className="p-2.5 rounded-md flex flex-col gap-0.5"
-                style={{
-                  background: 'var(--color-surface-raised)',
-                  border: '1px solid var(--color-border)',
-                }}
-              >
-                <span
-                  className="uppercase font-semibold tracking-[0.08em]"
-                  style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)' }}
-                >
-                  Duration
-                </span>
-                <span
-                  className="text-sm font-semibold font-mono tabular-nums"
-                  style={{ color: 'var(--color-text)' }}
-                >
-                  {comparison.durationDiff != null
-                    ? comparison.durationDiff >= 0
-                      ? `+${comparison.durationDiff}m`
-                      : `${comparison.durationDiff}m`
-                    : '—'}
-                </span>
-              </div>
-
-              {/* Fatigue Delta */}
-              <div
-                className="p-2.5 rounded-md flex flex-col gap-0.5"
-                style={{
-                  background: 'var(--color-surface-raised)',
-                  border: '1px solid var(--color-border)',
-                }}
-              >
-                <span
-                  className="uppercase font-semibold tracking-[0.08em]"
-                  style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)' }}
-                >
-                  Fatigue
-                </span>
-                <span
-                  className="text-sm font-semibold font-mono tabular-nums"
-                  style={{ color: 'var(--color-text)' }}
-                >
-                  {comparison.fatigueDiff != null
-                    ? comparison.fatigueDiff >= 0
-                      ? `+${comparison.fatigueDiff}`
-                      : `${comparison.fatigueDiff}`
-                    : '—'}
-                </span>
-              </div>
-            </div>
-
-            {/* Exercise-by-Exercise Progression Callouts */}
-            {comparison.exerciseDeltas.some((d) => d.deltaText) && (
-              <div
-                className="flex flex-col gap-1.5 pt-2 border-t"
-                style={{ borderColor: 'var(--color-border)' }}
-              >
-                <span
-                  className="text-[11px] font-semibold uppercase tracking-wider"
-                  style={{ color: 'var(--color-muted)' }}
-                >
-                  Exercise Progression
-                </span>
-                <div className="flex flex-col gap-1.5">
-                  {comparison.exerciseDeltas
-                    .filter((d) => d.deltaText)
-                    .map((d) => (
-                      <div
-                        key={d.exerciseSlug}
-                        className="flex items-center justify-between text-xs py-1 px-2.5 rounded-md"
-                        style={{
-                          background: 'var(--color-surface-raised)',
-                          border: '1px solid var(--color-border)',
-                        }}
+                  {/* Hard Sets */}
+                  <div
+                    className="p-2.5 rounded-md flex flex-col gap-0.5"
+                    style={{
+                      background: 'var(--color-surface-raised)',
+                      border: '1px solid var(--color-border)',
+                    }}
+                  >
+                    <span
+                      className="uppercase font-semibold tracking-[0.08em]"
+                      style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)' }}
+                    >
+                      Hard Sets
+                    </span>
+                    <div className="flex items-baseline gap-1 font-mono tabular-nums">
+                      <span
+                        className="text-sm font-semibold"
+                        style={{ color: 'var(--color-text)' }}
                       >
-                        <span className="font-semibold" style={{ color: 'var(--color-text)' }}>
-                          {d.exerciseName}
-                        </span>
-                        <span style={{ color: 'var(--color-text)', fontWeight: 700 }}>
-                          {d.deltaText}
-                        </span>
-                      </div>
-                    ))}
+                        {comparison.currentHardSetsCount}
+                      </span>
+                      <span
+                        className="text-xs font-semibold"
+                        style={{ color: 'var(--color-muted)' }}
+                      >
+                        (
+                        {comparison.hardSetsDiff >= 0
+                          ? `+${comparison.hardSetsDiff}`
+                          : comparison.hardSetsDiff}
+                        )
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Volume Delta */}
+                  <div
+                    className="p-2.5 rounded-md flex flex-col gap-0.5"
+                    style={{
+                      background: 'var(--color-surface-raised)',
+                      border: '1px solid var(--color-border)',
+                    }}
+                  >
+                    <span
+                      className="uppercase font-semibold tracking-[0.08em]"
+                      style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)' }}
+                    >
+                      Vol Delta
+                    </span>
+                    <span
+                      className="text-sm font-semibold font-mono tabular-nums"
+                      style={{ color: 'var(--color-text)' }}
+                    >
+                      {comparison.volumeDiff >= 0
+                        ? `+${comparison.volumeDiff}kg`
+                        : `${comparison.volumeDiff}kg`}
+                    </span>
+                  </div>
+
+                  {/* Duration Delta */}
+                  <div
+                    className="p-2.5 rounded-md flex flex-col gap-0.5"
+                    style={{
+                      background: 'var(--color-surface-raised)',
+                      border: '1px solid var(--color-border)',
+                    }}
+                  >
+                    <span
+                      className="uppercase font-semibold tracking-[0.08em]"
+                      style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)' }}
+                    >
+                      Duration
+                    </span>
+                    <span
+                      className="text-sm font-semibold font-mono tabular-nums"
+                      style={{ color: 'var(--color-text)' }}
+                    >
+                      {comparison.durationDiff != null
+                        ? comparison.durationDiff >= 0
+                          ? `+${comparison.durationDiff}m`
+                          : `${comparison.durationDiff}m`
+                        : '—'}
+                    </span>
+                  </div>
+
+                  {/* Fatigue Delta */}
+                  <div
+                    className="p-2.5 rounded-md flex flex-col gap-0.5"
+                    style={{
+                      background: 'var(--color-surface-raised)',
+                      border: '1px solid var(--color-border)',
+                    }}
+                  >
+                    <span
+                      className="uppercase font-semibold tracking-[0.08em]"
+                      style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)' }}
+                    >
+                      Fatigue
+                    </span>
+                    <span
+                      className="text-sm font-semibold font-mono tabular-nums"
+                      style={{ color: 'var(--color-text)' }}
+                    >
+                      {comparison.fatigueDiff != null
+                        ? comparison.fatigueDiff >= 0
+                          ? `+${comparison.fatigueDiff}`
+                          : `${comparison.fatigueDiff}`
+                        : '—'}
+                    </span>
+                  </div>
                 </div>
-              </div>
+
+                {/* Exercise-by-Exercise Progression Callouts */}
+                {comparison.exerciseDeltas.some((d) => d.deltaText) && (
+                  <div
+                    className="flex flex-col gap-1.5 pt-2 border-t"
+                    style={{ borderColor: 'var(--color-border)' }}
+                  >
+                    <span
+                      className="text-[11px] font-semibold uppercase tracking-wider"
+                      style={{ color: 'var(--color-muted)' }}
+                    >
+                      Exercise Progression
+                    </span>
+                    <div className="flex flex-col gap-1.5">
+                      {comparison.exerciseDeltas
+                        .filter((d) => d.deltaText)
+                        .map((d) => (
+                          <div
+                            key={d.exerciseSlug}
+                            className="flex items-center justify-between text-xs py-1 px-2.5 rounded-md"
+                            style={{
+                              background: 'var(--color-surface-raised)',
+                              border: '1px solid var(--color-border)',
+                            }}
+                          >
+                            <span className="font-semibold" style={{ color: 'var(--color-text)' }}>
+                              {d.exerciseName}
+                            </span>
+                            <span style={{ color: 'var(--color-text)', fontWeight: 700 }}>
+                              {d.deltaText}
+                            </span>
+                          </div>
+                        ))}
+                    </div>
+                  </div>
+                )}
+              </Card>
+            ) : (
+              <Card className="p-4 text-center text-xs" style={{ color: 'var(--color-muted)' }}>
+                First session of this plan day — no previous workout to compare.
+              </Card>
             )}
-          </Card>
-        ) : (
-          <Card className="p-4 text-center text-xs" style={{ color: 'var(--color-muted)' }}>
-            First session of this plan day — no previous workout to compare.
-          </Card>
+          </div>
         )}
-      </div>
 
       {/* Exercises & Sets Detail — with inline edit CRUD */}
       <div className="flex flex-col gap-3">
@@ -900,7 +942,7 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
           >
             Exercises &amp; Sets
           </h2>
-          {onAddExercise && exercises.length > 0 && (
+          {isEditingHeader && onAddExercise && exercises.length > 0 && (
             <button
               type="button"
               onClick={() => setShowAddExercise(!showAddExercise)}
@@ -918,7 +960,7 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
         </div>
 
         {/* Add Exercise Picker */}
-        {showAddExercise && onAddExercise && (
+        {isEditingHeader && showAddExercise && onAddExercise && (
           <Card className="p-4">
             <AddExercisePicker
               exercises={exercises}
@@ -981,50 +1023,52 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
                     {sets.length} {sets.length === 1 ? 'set' : 'sets'}
                   </span>
 
-                  {isExSkipped
-                    ? onUnskipExercise && (
-                        <button
-                          type="button"
-                          onClick={() => onUnskipExercise(exerciseSlug)}
-                          className="px-2.5 py-1 rounded-md font-semibold border hover:opacity-80 active:opacity-60 transition-opacity"
-                          style={{
-                            minHeight: '36px',
-                            fontSize: 'var(--text-sm)',
-                            background: 'var(--color-surface-raised)',
-                            borderColor: 'var(--color-border)',
-                            color: 'var(--color-text)',
-                            transitionDuration: 'var(--duration-fast)',
-                          }}
-                        >
-                          Undo
-                        </button>
-                      )
-                    : onSkipExercise && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setSkipTarget({
-                              level: 'exercise',
-                              id: exerciseSlug,
-                              title: name,
-                            })
-                          }
-                          className="px-2 py-1 font-semibold hover:opacity-80 active:opacity-60 transition-opacity"
-                          style={{
-                            minHeight: '36px',
-                            fontSize: 'var(--text-sm)',
-                            color: 'var(--color-muted)',
-                            transitionDuration: 'var(--duration-fast)',
-                          }}
-                        >
-                          Skip
-                        </button>
-                      )}
+                  {!isEditingHeader
+                    ? null
+                    : isExSkipped
+                      ? onUnskipExercise && (
+                          <button
+                            type="button"
+                            onClick={() => onUnskipExercise(exerciseSlug)}
+                            className="px-2.5 py-1 rounded-md font-semibold border hover:opacity-80 active:opacity-60 transition-opacity"
+                            style={{
+                              minHeight: '36px',
+                              fontSize: 'var(--text-sm)',
+                              background: 'var(--color-surface-raised)',
+                              borderColor: 'var(--color-border)',
+                              color: 'var(--color-text)',
+                              transitionDuration: 'var(--duration-fast)',
+                            }}
+                          >
+                            Undo
+                          </button>
+                        )
+                      : onSkipExercise && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSkipTarget({
+                                level: 'exercise',
+                                id: exerciseSlug,
+                                title: name,
+                              })
+                            }
+                            className="px-2 py-1 font-semibold hover:opacity-80 active:opacity-60 transition-opacity"
+                            style={{
+                              minHeight: '36px',
+                              fontSize: 'var(--text-sm)',
+                              color: 'var(--color-muted)',
+                              transitionDuration: 'var(--duration-fast)',
+                            }}
+                          >
+                            Skip
+                          </button>
+                        )}
                 </div>
               </div>
 
               {/* Sets list */}
-              {onUpdateSet || onDeleteSet || onAddSet || onReorderSets ? (
+              {isEditingHeader && (onUpdateSet || onDeleteSet || onAddSet || onReorderSets) ? (
                 // Editable set rows using the existing SetRow component
                 <div className="flex flex-col gap-2.5 pt-1">
                   {sets.map((s, idx) => (
@@ -1126,71 +1170,86 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
                   )}
                 </div>
               ) : (
-                // Read-only set rows (view-only mode — no edit callbacks)
-                <div className="flex flex-col gap-1.5 pt-1">
-                  {sets.map((s, idx) => {
-                    const setNum = s.setIndex || idx + 1;
-                    const unitLabel = s.loadUnit === 'perHand' ? ' / hand' : '';
-                    const loadStr = s.load != null ? `${s.load}kg${unitLabel}` : '—';
-                    const repsStr = s.reps != null ? `${s.reps} reps` : '—';
-                    const rirStr = s.rir != null ? `RIR ${s.rir}` : '—';
+                <details>
+                  <summary className="min-h-11 cursor-pointer">View sets</summary>
+                  <div className="flex flex-col gap-1.5 pt-1">
+                    {sets.map((s, idx) => {
+                      const setNum = s.setIndex || idx + 1;
+                      const loadStr = timed(s.exercise)
+                        ? ''
+                        : s.load != null
+                          ? s.load === 0
+                            ? 'BW'
+                            : s.load +
+                              'kg' +
+                              (s.loadUnit === 'perHand'
+                                ? ' / hand'
+                                : ' · ' + loadLabel(s.exercise, s.loadUnit))
+                          : '—';
+                      const repsStr = timed(s.exercise)
+                        ? (s.seconds ?? '—') + ' s'
+                        : (s.reps ?? '—') + ' reps ' + (s.assistance ?? '');
+                      const rirStr = s.rir != null ? `RIR ${s.rir}` : '—';
 
-                    return (
-                      <div
-                        key={s._id ?? s.clientId ?? idx}
-                        className="flex items-center justify-between p-2.5 rounded-md transition-colors"
-                        style={{
-                          background: 'var(--color-surface-raised)',
-                          border: '1px solid var(--color-border)',
-                          color: 'var(--color-text)',
-                        }}
-                      >
-                        {/* Set Number & Warmup pill */}
-                        <div className="flex items-center gap-2">
-                          <span
-                            className="font-semibold tabular-nums min-w-[20px]"
-                            style={{
-                              fontFamily: 'var(--font-mono)',
-                              fontSize: 'var(--text-sm)',
-                              color: 'var(--color-muted)',
-                            }}
-                          >
-                            #{setNum}
-                          </span>
-                          {s.isWarmup && (
+                      return (
+                        <div
+                          key={s._id ?? s.clientId ?? idx}
+                          className="flex items-center justify-between p-2.5 rounded-md transition-colors"
+                          style={{
+                            background: 'var(--color-surface-raised)',
+                            border: '1px solid var(--color-border)',
+                            color: 'var(--color-text)',
+                          }}
+                        >
+                          {/* Set Number & Warmup pill */}
+                          <div className="flex items-center gap-2">
                             <span
-                              className="font-semibold uppercase tracking-[0.08em] px-1.5 py-0.5 rounded-sm"
+                              className="font-semibold tabular-nums min-w-[20px]"
                               style={{
-                                fontSize: 'var(--text-overline)',
-                                border: '1px solid var(--color-border)',
+                                fontFamily: 'var(--font-mono)',
+                                fontSize: 'var(--text-sm)',
                                 color: 'var(--color-muted)',
                               }}
                             >
-                              Warm-up
+                              #{setNum}
                             </span>
-                          )}
-                        </div>
+                            {s.isWarmup && (
+                              <span
+                                className="font-semibold uppercase tracking-[0.08em] px-1.5 py-0.5 rounded-sm"
+                                style={{
+                                  fontSize: 'var(--text-overline)',
+                                  border: '1px solid var(--color-border)',
+                                  color: 'var(--color-muted)',
+                                }}
+                              >
+                                Warm-up
+                              </span>
+                            )}
+                          </div>
 
-                        {/* Load, Reps, RIR */}
-                        <div
-                          className="flex items-center gap-3 font-semibold tabular-nums"
-                          style={{
-                            fontFamily: 'var(--font-mono)',
-                            fontSize: 'var(--text-sm)',
-                          }}
-                        >
-                          <span>{loadStr}</span>
-                          <span style={{ color: 'var(--color-muted)' }}>•</span>
-                          <span>{repsStr}</span>
-                          <span style={{ color: 'var(--color-muted)' }}>•</span>
-                          <span style={{ color: 'var(--color-muted)', fontSize: 'var(--text-xs)' }}>
-                            {rirStr}
-                          </span>
+                          {/* Load, Reps, RIR */}
+                          <div
+                            className="flex items-center gap-3 font-semibold tabular-nums"
+                            style={{
+                              fontFamily: 'var(--font-mono)',
+                              fontSize: 'var(--text-sm)',
+                            }}
+                          >
+                            <span>{loadStr}</span>
+                            <span style={{ color: 'var(--color-muted)' }}>•</span>
+                            <span>{repsStr}</span>
+                            <span style={{ color: 'var(--color-muted)' }}>•</span>
+                            <span
+                              style={{ color: 'var(--color-muted)', fontSize: 'var(--text-xs)' }}
+                            >
+                              {rirStr}
+                            </span>
+                          </div>
                         </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                      );
+                    })}
+                  </div>
+                </details>
               )}
             </Card>
           );

@@ -12,6 +12,7 @@ import {
 import { app } from '../app.js';
 import { Session, SetLog } from '../models/index.js';
 import { Measurement } from '../models/Measurement.js';
+import { loadAdherence } from '../services/adherence.js';
 import { executeCoachTool } from '../services/coachTools.js';
 import { connectDb, disconnectDb, mongoose } from '../db.js';
 import { DailyLog, Settings } from '../models/index.js';
@@ -329,4 +330,55 @@ it('allows only one outcome when dismissal races acceptance', async () => {
   expect((await get(settings)).body.config.acceptedKcal).toBe(
     ledger[0].outcome === 'accepted' ? 2600 : 2500,
   );
+});
+
+it('schedules once, blocks stale bulk decisions, and preserves saved bulk after the cut', async () => {
+  const path = '/api/v1/settings/block';
+  const block = {
+    start: '2026-12-21',
+    bars: false,
+    pike: false,
+    diet: {
+      kcal: 2000,
+      protein: 100,
+      fat: 50,
+      meals: ['a', 'b', 'c', 'd', 'e', 'f'],
+      notes: '',
+      estimates: ['a', 'b', 'c'],
+    },
+  };
+  const data = { action: 'activate', confirm: true, block };
+  const stale = await choice();
+  await request(app).get(path).expect(401);
+  await put(path, data).expect(200);
+  await put(path, data).expect(200);
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    vi.setSystemTime(new Date('2026-12-21T02:00:00Z'));
+    await post(stale).expect(409);
+    await put(settings, { ...change, revision: 1, enabled: false }).expect(409);
+    await get(base + 'recommendation').expect(409);
+    await Session.insertMany(
+      [1, 2, 4, 5, 6].map((n) => ({
+        date: shiftDateIST(block.start, n - 1),
+        planDayKey: 'D' + n,
+        clientId: 'training-' + n,
+        status: n === 6 ? 'skipped' : 'completed',
+        finishedAt: new Date(),
+        prescription: { program: 'hybrid' },
+      })),
+    );
+    expect((await loadAdherence(1, '2026-12-27')).adherence).toMatchObject({
+      plannedSessions: 4,
+      completedSessions: 4,
+      unexcusedSkips: 0,
+    });
+    vi.setSystemTime(new Date('2027-01-18T02:00:00Z'));
+    await get(base + 'recommendation').expect(409);
+    await put(path, { action: 'maintenance', confirm: true, kcal: 2300 }).expect(200);
+    expect((await get(settings)).body.config.acceptedKcal).toBe(2500);
+    expect(await history()).toEqual([]);
+  } finally {
+    vi.useRealTimers();
+  }
 });

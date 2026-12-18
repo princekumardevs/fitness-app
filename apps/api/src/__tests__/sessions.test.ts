@@ -192,4 +192,27 @@ describe('Sessions API (/api/v1/sessions)', () => {
     expect(priorInfo.sets[0].reps).toBe(15);
     expect(priorInfo.sets[1].reps).toBe(13);
   });
+
+  it.each(['planned', 'in_progress'])('undo returns %s and start is stable', async (status) => {
+    const url = '/api/v1/sessions',
+      cookie = ['token=' + authToken];
+    const created = await request(app)
+      .post(url)
+      .set('Cookie', cookie)
+      .send({ date: '2026-01-03', planDayKey: 'D2', status, notes: 'keep' });
+    const patch = (data: object) =>
+      request(app)
+        .patch(url + '/' + created.body._id)
+        .set('Cookie', cookie)
+        .send(data);
+    await patch({ status: 'skipped', skipReason: 'other', skipNote: 'remove', severity: 3 });
+    const undo = await patch({ undoSkip: true });
+    expect(undo.body).toMatchObject({ status, notes: 'keep' });
+    for (const key of ['skipReason', 'skipNote', 'severity', 'finishedAt'])
+      expect(undo.body[key]).toBeUndefined();
+    expect(undo.body.startedAt).toBe(created.body.startedAt);
+    const start = await patch({ status: 'in_progress' });
+    expect(start.body.startedAt).toEqual(expect.any(String));
+    expect((await patch({ status: 'in_progress' })).body.startedAt).toBe(start.body.startedAt);
+  });
 });

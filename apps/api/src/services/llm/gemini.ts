@@ -96,7 +96,7 @@ export class GeminiProvider implements LlmProvider {
     apiKey: string,
     private readonly model: string,
   ) {
-    this.ai = new GoogleGenAI({ apiKey });
+    this.ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 18000 } });
   }
 
   // ─── chat ────────────────────────────────────────────────────────────────

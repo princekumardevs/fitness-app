@@ -1,3 +1,4 @@
+import { loadLabel, bodyweight } from '@fitness-app/shared';
 import React, { useState } from 'react';
 import {
   ResponsiveContainer,
@@ -52,6 +53,11 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
   const { bestSet, volumeTrend, repsAtLoad, pullUp1RM, stallInfo, fatigueProfile, restAdherence } =
     detail;
 
+  const unit =
+    detail.loadUnit || detail.exerciseSlug === 'weighted-pull-up'
+      ? loadLabel(detail.exerciseSlug, detail.loadUnit ?? 'total')
+      : 'kg';
+  const bw = bodyweight(detail.exerciseSlug);
   const latestFatigue = fatigueProfile[fatigueProfile.length - 1];
 
   return (
@@ -95,8 +101,8 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
 
           <div className="flex items-baseline gap-2">
             <span className="text-3xl font-light tabular-nums text-primary font-mono">
-              {bestSet.load !== null
-                ? `${bestSet.load}kg × ${bestSet.reps}`
+              {!bw && bestSet.load !== null
+                ? `${bestSet.load}${unit} × ${bestSet.reps}`
                 : `${bestSet.reps} reps`}
             </span>
             {bestSet.rir !== undefined && (
@@ -123,14 +129,21 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
       )}
 
       {/* ── 2. Weighted Pull-Up 1RM Card (only for pull-up) ── */}
-      {pullUp1RM && (
+      {detail.exerciseSlug === 'weighted-pull-up' &&
+        (!pullUp1RM || pullUp1RM.weightDate !== pullUp1RM.sessionDate) && (
+          <p>
+            — Log bodyweight on the workout date and a set of 1–10 reps for a total and added
+            estimate.
+          </p>
+        )}
+      {!bw && pullUp1RM && pullUp1RM.weightDate === pullUp1RM.sessionDate && (
         <Card variant="default" className="flex flex-col gap-3">
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-semibold uppercase tracking-wider text-muted font-mono">
               Weighted Pull-Up 1RM
             </span>
             <span className="text-xs font-mono text-muted tabular-nums">
-              BW {pullUp1RM.bodyweightKg} kg
+              BW {pullUp1RM.bodyweightKg} kg · {pullUp1RM.weightDate ?? 'date unknown'}
             </span>
           </div>
 
@@ -170,47 +183,52 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
       )}
 
       {/* ── 3. Stall Detector & Suggestions ── */}
-      <Card className="flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="text-base" aria-hidden="true">
-              {stallInfo.isStalled ? '⚠️' : '⚡'}
-            </span>
-            <h4 className="text-xs font-semibold uppercase tracking-wider font-mono text-primary">
-              Stall Detector
-            </h4>
-          </div>
+      {stallInfo.sessionsChecked >= 3 && (
+        <>
+          {' '}
+          <Card className="flex flex-col gap-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="text-base" aria-hidden="true">
+                  {stallInfo.isStalled ? '⚠️' : '⚡'}
+                </span>
+                <h4 className="text-xs font-semibold uppercase tracking-wider font-mono text-primary">
+                  Stall Detector
+                </h4>
+              </div>
 
-          <span className="text-[10px] font-mono font-medium px-2 py-0.5 rounded-full border border-border bg-surface-raised text-muted">
-            {stallInfo.isStalled ? 'Stall Detected' : 'Active Progression'}
-          </span>
-        </div>
+              <span className="text-[10px] font-mono font-medium px-2 py-0.5 rounded-full border border-border bg-surface-raised text-muted">
+                {stallInfo.isStalled ? 'Stall Detected' : 'Active Progression'}
+              </span>
+            </div>
 
-        <p className="text-xs text-muted leading-relaxed">{stallInfo.reason}</p>
+            <p className="text-xs text-muted leading-relaxed">{stallInfo.reason}</p>
 
-        {stallInfo.suggestions.length > 0 && (
-          <div className="flex flex-col gap-1.5 pt-1">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-muted font-mono">
-              Actionable Suggestions:
-            </span>
-            <ul className="list-disc list-inside flex flex-col gap-1 text-xs text-primary font-mono">
-              {stallInfo.suggestions.map((s, idx) => (
-                <li key={idx} className="leading-relaxed">
-                  {s}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
+            {stallInfo.suggestions.length > 0 && (
+              <div className="flex flex-col gap-1.5 pt-1">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-muted font-mono">
+                  Actionable Suggestions:
+                </span>
+                <ul className="list-disc list-inside flex flex-col gap-1 text-xs text-primary font-mono">
+                  {stallInfo.suggestions.map((s, idx) => (
+                    <li key={idx} className="leading-relaxed">
+                      {s}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
-        {showFormulas && (
-          <div className="p-2.5 rounded-md bg-surface-raised border border-border text-xs font-mono text-muted">
-            <span className="text-primary font-medium">Rule:</span> Checks top set and volume over 3
-            consecutive sessions. If load and reps fail to beat baseline, specific protocol
-            suggestions are triggered.
-          </div>
-        )}
-      </Card>
+            {showFormulas && (
+              <div className="p-2.5 rounded-md bg-surface-raised border border-border text-xs font-mono text-muted">
+                <span className="text-primary font-medium">Rule:</span> Checks top set and volume
+                over 3 consecutive sessions. If load and reps fail to beat baseline, specific
+                protocol suggestions are triggered.
+              </div>
+            )}
+          </Card>
+        </>
+      )}
 
       {/* ── 4. Fatigue Profile & Rest Adherence ── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -306,7 +324,7 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
         <Card className="flex flex-col gap-3">
           <div className="flex items-center justify-between">
             <h4 className="text-xs font-semibold uppercase tracking-wider text-muted font-mono">
-              Volume Trend (Load × Reps)
+              {bw ? 'Total reps per session' : 'Volume Trend (Load × Reps)'}
             </h4>
             <span className="text-xs text-muted font-mono tabular-nums">
               {volumeTrend.length} sessions
@@ -318,7 +336,7 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
               <LineChart
                 data={volumeTrend.map((v) => ({
                   date: v.date.slice(5),
-                  volume: v.totalVolume,
+                  volume: bw ? v.totalReps : v.totalVolume,
                   reps: v.totalReps,
                   sets: v.totalSets,
                 }))}
@@ -353,7 +371,7 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
                     color: 'var(--color-text)',
                     fontFamily: 'var(--font-mono)',
                   }}
-                  formatter={(val) => [`${val} kg·reps`, 'Volume']}
+                  formatter={(val) => [bw ? val + ' reps' : `${val} kg·reps`, 'Volume']}
                 />
                 <Line
                   type="monotone"
@@ -369,7 +387,8 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
 
           {showFormulas && (
             <div className="p-2.5 rounded-md bg-surface-raised border border-border text-xs font-mono text-muted">
-              <span className="text-primary font-medium">Volume Formula:</span> Sum of (load × reps)
+              <span className="text-primary font-medium">Volume Formula:</span>{' '}
+              {bw ? 'Sum of reps' : 'Sum of (load × reps)'}
               for all working sets in the session.
             </div>
           )}
@@ -390,7 +409,7 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
               >
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-primary font-mono">
-                    {group.load > 0 ? `${group.load} kg` : 'Bodyweight'}
+                    {group.load > 0 ? `${group.load} ${unit}` : 'Bodyweight'}
                   </span>
                   <span className="text-xs text-muted font-mono">
                     {group.history.length} session{group.history.length !== 1 ? 's' : ''}

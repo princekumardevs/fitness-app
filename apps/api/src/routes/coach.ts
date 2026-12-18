@@ -1,3 +1,5 @@
+import { phase, getTodayDateIST, trainingWeek } from '@fitness-app/shared';
+import { Settings } from '../models/Settings.js';
 import { Router, type Response } from 'express';
 import { explainNutrition, nutritionFacts } from '../services/nutritionCoach.js';
 import rateLimit from 'express-rate-limit';
@@ -74,8 +76,8 @@ coachRouter.get('/coach/conversation', requireAuth, async (_req, res) => {
         createdAt: m.createdAt,
       })),
     });
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+  } catch {
+    res.status(500).json({ error: 'Coach storage unavailable' });
   }
 });
 
@@ -89,8 +91,8 @@ coachRouter.delete('/coach/history', requireAuth, async (_req, res) => {
       await Message.deleteMany({ conversationId: conversation._id });
     }
     res.status(200).json({ ok: true });
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+  } catch {
+    res.status(500).json({ error: 'Coach storage unavailable' });
   }
 });
 
@@ -100,8 +102,8 @@ coachRouter.get('/coach/usage', requireAuth, async (_req, res) => {
     const cfg = readLlmConfig();
     const usage = await getTodayUsage(cfg.dailyRequestBudget, cfg.dailyTokenBudget);
     res.status(200).json(usage);
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+  } catch {
+    res.status(500).json({ error: 'Coach storage unavailable' });
   }
 });
 
@@ -137,11 +139,16 @@ coachRouter.post('/coach/chat', requireAuth, coachChatLimiter, async (req, res) 
   }
 
   // 3. Save user message to DB
-  await Message.create({
-    conversationId: conversation._id,
-    role: 'user',
-    content: trimmed,
+  const latest = await Message.findOne({ conversationId: conversation._id }).sort({
+    createdAt: -1,
+    _id: -1,
   });
+  if (latest?.role !== 'user' || latest.content !== trimmed)
+    await Message.create({
+      conversationId: conversation._id,
+      role: 'user',
+      content: trimmed,
+    });
 
   // 4. Set SSE headers
   res.setHeader('Content-Type', 'text/event-stream');
@@ -150,10 +157,36 @@ coachRouter.post('/coach/chat', requireAuth, coachChatLimiter, async (req, res) 
   res.setHeader('X-Accel-Buffering', 'no');
   res.flushHeaders?.();
 
+  let stage = 'configuration';
+  const localExplanation = async () => {
+    if (!/nutrition|bulk|calorie|kcal|maintenance|mini.cut/i.test(trimmed)) return false;
+    try {
+      const facts = await nutritionFacts();
+      if (!facts.summary || facts.summary.includes('review unavailable')) return false;
+      const content = explainNutrition(facts, trimmed);
+      const reply = await Message.create({
+        conversationId: conversation._id,
+        role: 'assistant',
+        content,
+      });
+      sendSSE(res, 'delta', { text: content });
+      sendSSE(res, 'done', {
+        messageId: reply._id,
+        conversationId: conversation._id,
+        toolCalls: [],
+      });
+      res.end();
+      return true;
+    } catch {
+      return false;
+    }
+  };
   // 5. Check provider is configured
   const hasGroqKey = Boolean(process.env['GROQ_API_KEY']);
   const hasGeminiKey = Boolean(process.env['GEMINI_API_KEY']);
   if (!hasGroqKey && !hasGeminiKey) {
+    console.warn({ stage, code: 'PROVIDER_UNCONFIGURED' });
+    if (await localExplanation()) return;
     sendSSE(res, 'error', {
       error: 'AI Coach is temporarily offline (no LLM API key is configured on the server).',
     });
@@ -162,6 +195,22 @@ coachRouter.post('/coach/chat', requireAuth, coachChatLimiter, async (req, res) 
   }
 
   try {
+    const block = (await Settings.findOne().lean())?.block;
+    const today = getTodayDateIST(),
+      mode = phase(block, today);
+    const context =
+      ' Active nutrition mode ' +
+      mode +
+      '. Use only that goal. Never advise bulking outside bulk mode. Respect 15 kg per hand, per-hand vs total loads and RIR. Exclude skill sets from volume. ' +
+      (block && block.start <= today
+        ? 'Hybrid week ' +
+          trainingWeek(block.start, today) +
+          '. ' +
+          (block.bars
+            ? 'Verified pull-up setup.'
+            : 'Use DB pullover and lat-focused DB row instead of pull-ups.') +
+          (block.pike ? '' : ' Use seated DB shoulder press instead of Thursday pike.')
+        : '');
     const llm = getLlmService();
 
     // 6. Build trimmed conversation context (last 6 messages per token budget)
@@ -190,8 +239,9 @@ coachRouter.post('/coach/chat', requireAuth, coachChatLimiter, async (req, res) 
     while (iteration < MAX_TOOL_ITERATIONS) {
       iteration++;
 
+      stage = 'provider';
       const response = await llm.toolCall({
-        systemPrompt: COACH_SYSTEM_INSTRUCTION,
+        systemPrompt: COACH_SYSTEM_INSTRUCTION + context,
         messages: history,
         tools: coachFunctionDeclarations,
         budget: {
@@ -212,6 +262,7 @@ coachRouter.post('/coach/chat', requireAuth, coachChatLimiter, async (req, res) 
         history.push(assistantTurn);
 
         // Execute all called tools
+        stage = 'tool';
         for (const call of response.toolCalls) {
           const toolName = call.name;
           const callArgs = call.args;
@@ -259,6 +310,8 @@ coachRouter.post('/coach/chat', requireAuth, coachChatLimiter, async (req, res) 
         fullText &&
         (adaptive ||
           toolCallsAccumulator.some((t) => t.error && /nutrition|calorie|target/i.test(t.name)) ||
+          /nutrition review|mini.cut|maintenance target/i.test(trimmed) ||
+          (mode !== 'bulk' && /bulk|gain weight|calories|kcal/i.test(fullText)) ||
           requested.test(trimmed) ||
           requested.test(fullText) ||
           (/\b(?:kcal|calories?)\b/i.test(fullText) &&
@@ -285,12 +338,14 @@ coachRouter.post('/coach/chat', requireAuth, coachChatLimiter, async (req, res) 
     }
 
     if (!fullText) {
+      if (await localExplanation()) return;
       sendSSE(res, 'error', {
         error: 'The coach could not complete an answer. Try a shorter question.',
       });
       res.end();
       return;
     }
+    stage = 'storage';
     // 8. Save assistant message to MongoDB
     const assistantMessage = await Message.create({
       conversationId: conversation._id,
@@ -324,6 +379,12 @@ coachRouter.post('/coach/chat', requireAuth, coachChatLimiter, async (req, res) 
     sendSSE(res, 'done', donePayload);
     res.end();
   } catch (err) {
+    console.warn({
+      stage,
+      code:
+        err instanceof Error && err.message.startsWith('AI usage limit') ? 'QUOTA' : 'COACH_FAILED',
+    });
+    if (stage !== 'storage' && (await localExplanation())) return;
     // User-facing error — no stack trace
     let errorMsg = 'The AI Coach is temporarily unavailable. Please try again in a moment.';
     if (

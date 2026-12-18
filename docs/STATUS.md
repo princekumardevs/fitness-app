@@ -1,5 +1,11 @@
 # FitTrack status
 
+## Offline workouts and scheduled training (2026-12-18)
+
+Local candidate based on `72ee0b9`. Workout completion uses the durable queue. New training sessions retain their prescription, while earlier sessions and queued PPL entries keep their original plan. Scheduling requires an authenticated import under Today → Preview new plan and explicit confirmation. Keep the private reference outside Git. Deployment alone leaves saved targets unchanged.
+
+Local checks use disposable MongoDB, synthetic browser storage and mocked AI. The [release hold](RELEASE.md#v210-release-hold-2026-12-15) remains in effect. Qualify the candidate and compatible recovery build with the new session fields and pending writes before cutover. Production branch, provider health, quota and physical Android behavior remain unverified.
+
 ## Phase 7H.2 follow-up ? Compatibility fallback (2026-12-15)
 
 The [fallback](RELEASE.md#v210-release-hold-2026-12-15) at `dc5cdcf` passed synthetic upgrade, rollback and return against candidate runtime `e635ff6`. The original v2.0.0 remains unsafe for rollback after nutrition writes. Keep the fallback draft unmerged.

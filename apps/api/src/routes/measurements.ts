@@ -23,7 +23,7 @@ measurementsRouter.put(
   async (req: Request, res: Response): Promise<void> => {
     const dateParam = req.params['date'];
     const date = typeof dateParam === 'string' ? dateParam : '';
-    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    if (!date || !z.iso.date().safeParse(date).success) {
       res.status(400).json({ error: 'Valid date (YYYY-MM-DD) is required' });
       return;
     }

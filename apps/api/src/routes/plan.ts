@@ -17,6 +17,27 @@ const planItemSchema = z.object({
   notes: z.string().optional(),
 });
 
+export const prescriptionSchema = z
+  .object({
+    key: z.enum(VALID_KEYS),
+    program: z.enum(['hybrid', 'template']),
+    sourceId: z
+      .string()
+      .regex(/^[a-f\d]{24}$/i)
+      .optional(),
+    kind: z.enum(['training', 'rest']),
+    name: z.string().max(120),
+    items: z
+      .array(
+        planItemSchema.extend({
+          skill: z.boolean().optional(),
+          perSide: z.boolean().optional(),
+          rir: z.string().optional(),
+        }),
+      )
+      .max(100),
+  })
+  .optional();
 const updatePlanDaySchema = z.object({
   items: z.array(planItemSchema),
   name: z.string().optional(),

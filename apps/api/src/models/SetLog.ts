@@ -8,6 +8,8 @@ export interface ISetLog {
   load?: number;
   loadUnit: 'perHand' | 'total';
   reps?: number;
+  seconds?: number;
+  assistance?: string;
   rir?: number; // 0–5
   isWarmup: boolean;
   clientId: string; // idempotency key from client
@@ -29,6 +31,8 @@ const SetLogSchema = new Schema<ISetLog>(
     load: { type: Number },
     loadUnit: { type: String, enum: ['perHand', 'total'], default: 'perHand' },
     reps: { type: Number },
+    seconds: { type: Number, min: 1, max: 3600 },
+    assistance: { type: String, maxlength: 80 },
     rir: { type: Number, min: 0, max: 5 },
     isWarmup: { type: Boolean, default: false },
     clientId: { type: String, required: true, unique: true },

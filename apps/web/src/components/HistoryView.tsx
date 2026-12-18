@@ -116,6 +116,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     return groups;
   }, [sessions]);
 
+  const inverted = !!(dateRange.from && dateRange.to && dateRange.from > dateRange.to);
   const hasActiveFilters = Boolean(
     selectedPlanDay || selectedExercise || dateRange.from || dateRange.to,
   );
@@ -342,7 +343,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         </div>
       </Card>
 
-      {/* Loading Skeletons */}
+      {inverted && <p role="alert">Choose an end date on or after the start date.</p>}
       {isLoading && sessions.length === 0 && (
         <div className="flex flex-col gap-3">
           <CardSkeleton className="h-28" />
@@ -352,7 +353,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       )}
 
       {/* Empty State */}
-      {!isLoading && sessions.length === 0 && (
+      {!inverted && !isLoading && sessions.length === 0 && (
         <div
           className="flex flex-col items-center justify-center p-8 rounded-lg text-center gap-3"
           style={{
@@ -413,7 +414,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       )}
 
       {/* Grouped Sessions List */}
-      {!isLoading && sessions.length > 0 && (
+      {!inverted && !isLoading && sessions.length > 0 && (
         <div className="flex flex-col gap-6">
           {groupedSessions.map((group) => (
             <section key={group.month} className="flex flex-col gap-3">
@@ -426,7 +427,10 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 
               <div className="flex flex-col gap-2.5">
                 {group.sessions.map((sess) => {
-                  const planDayName = planDayNameMap.get(sess.planDayKey) ?? sess.planDayKey;
+                  const planDayName =
+                    sess.prescription?.name ??
+                    planDayNameMap.get(sess.planDayKey) ??
+                    sess.planDayKey;
                   const dateFormatted = formatSessionDate(sess.date);
                   const durationDisplay =
                     sess.durationMin != null && sess.durationMin > 0 ? `${sess.durationMin}m` : '—';

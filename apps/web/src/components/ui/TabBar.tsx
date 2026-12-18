@@ -187,67 +187,69 @@ export const TabBar: React.FC<TabBarProps> = ({
         className="max-w-md md:max-w-xl mx-auto flex items-center justify-between px-1 overflow-x-auto"
         style={{ height: 'var(--tab-bar-height)' }}
       >
-        {tabs.map((tab) => {
-          const isActive = activeTab === tab.key;
-          return (
-            <button
-              key={tab.key}
-              type="button"
-              aria-label={tab.label}
-              aria-current={isActive ? 'page' : undefined}
-              onClick={() => onSelectTab(tab.key)}
-              className="relative flex-1 min-w-0 flex flex-col items-center justify-center py-1 px-0.5 rounded-md sm:rounded-full transition-transform active:scale-95 duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2"
-              style={{
-                minHeight: 'var(--tap-min)',
-                minWidth: 'var(--tap-min)',
-              }}
-            >
-              {/* Active pill */}
-              {isActive && (
+        {tabs
+          .filter((t) => t.key !== 'training' || hasActiveSession)
+          .map((tab) => {
+            const isActive = activeTab === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                aria-label={tab.label}
+                aria-current={isActive ? 'page' : undefined}
+                onClick={() => onSelectTab(tab.key)}
+                className="relative flex-1 min-w-0 flex flex-col items-center justify-center py-1 px-0.5 rounded-md sm:rounded-full transition-transform active:scale-95 duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2"
+                style={{
+                  minHeight: 'var(--tap-min)',
+                  minWidth: 'var(--tap-min)',
+                }}
+              >
+                {/* Active pill */}
+                {isActive && (
+                  <span
+                    className="absolute inset-x-0.5 sm:inset-x-1 inset-y-1 rounded-md sm:rounded-full transition-all duration-200"
+                    style={{ background: 'var(--color-primary)' }}
+                    aria-hidden="true"
+                  />
+                )}
+
+                {/* Badge dot for active session */}
+                {tab.badge && !isActive && (
+                  <span
+                    className="absolute top-1 right-[18%] w-2 h-2 rounded-full ring-2 ring-[var(--color-surface)] animate-pulse"
+                    style={{ background: 'var(--color-primary)' }}
+                    aria-label="Active session"
+                  />
+                )}
+
+                {/* Icon */}
                 <span
-                  className="absolute inset-x-0.5 sm:inset-x-1 inset-y-1 rounded-md sm:rounded-full transition-all duration-200"
-                  style={{ background: 'var(--color-primary)' }}
+                  className="relative z-10 flex items-center justify-center transition-colors duration-150 shrink-0"
+                  style={{
+                    color: isActive ? 'var(--color-on-primary)' : 'var(--color-muted)',
+                  }}
                   aria-hidden="true"
-                />
-              )}
-
-              {/* Badge dot for active session */}
-              {tab.badge && !isActive && (
-                <span
-                  className="absolute top-1 right-[18%] w-2 h-2 rounded-full ring-2 ring-[var(--color-surface)] animate-pulse"
-                  style={{ background: 'var(--color-primary)' }}
-                  aria-label="Active session"
-                />
-              )}
-
-              {/* Icon */}
-              <span
-                className="relative z-10 flex items-center justify-center transition-colors duration-150 shrink-0"
-                style={{
-                  color: isActive ? 'var(--color-on-primary)' : 'var(--color-muted)',
-                }}
-                aria-hidden="true"
-              >
-                <span className="scale-[0.82] sm:scale-100 flex items-center justify-center">
-                  {tab.icon}
+                >
+                  <span className="scale-[0.82] sm:scale-100 flex items-center justify-center">
+                    {tab.icon}
+                  </span>
                 </span>
-              </span>
 
-              {/* Overline label */}
-              <span
-                className="relative z-10 font-semibold uppercase leading-none truncate max-w-full px-0.5 transition-colors duration-150"
-                style={{
-                  fontFamily: 'var(--font-text)',
-                  fontSize: 'clamp(8px, 2.2vw, 10px)',
-                  letterSpacing: '0.02em',
-                  color: isActive ? 'var(--color-on-primary)' : 'var(--color-muted)',
-                }}
-              >
-                {tab.label}
-              </span>
-            </button>
-          );
-        })}
+                {/* Overline label */}
+                <span
+                  className="relative z-10 font-semibold uppercase leading-none truncate max-w-full px-0.5 transition-colors duration-150"
+                  style={{
+                    fontFamily: 'var(--font-text)',
+                    fontSize: 'clamp(8px, 2.2vw, 10px)',
+                    letterSpacing: '0.02em',
+                    color: isActive ? 'var(--color-on-primary)' : 'var(--color-muted)',
+                  }}
+                >
+                  {tab.label}
+                </span>
+              </button>
+            );
+          })}
       </div>
     </nav>
   );

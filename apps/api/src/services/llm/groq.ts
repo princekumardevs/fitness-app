@@ -199,6 +199,7 @@ export class GroqProvider implements LlmProvider {
   ): Promise<{ data: OAIResponse; rl: RateLimitInfo }> {
     const url = `${this.baseUrl}${endpoint}`;
     const res = await fetch(url, {
+      signal: AbortSignal.timeout(18000),
       method: 'POST',
       headers: {
         Authorization: `Bearer ${this.apiKey}`,
@@ -281,11 +282,12 @@ export class GroqProvider implements LlmProvider {
 
     // Model wants to call tools
     if (choice.message.tool_calls && choice.message.tool_calls.length > 0) {
-      const toolCalls: ToolCallRef[] = choice.message.tool_calls.map((tc) => ({
-        id: tc.id,
-        name: tc.function.name,
-        args: JSON.parse(tc.function.arguments || '{}') as Record<string, unknown>,
-      }));
+      const toolCalls: ToolCallRef[] = choice.message.tool_calls.map((tc) => {
+        const args: unknown = JSON.parse(tc.function.arguments || '{}');
+        if (!args || Array.isArray(args) || typeof args !== 'object')
+          throw new LlmUnavailableError(this.name);
+        return { id: tc.id, name: tc.function.name, args: args as Record<string, unknown> };
+      });
       return { toolCalls, usage: extractUsage(data) };
     }
 
@@ -329,6 +331,7 @@ export class GroqProvider implements LlmProvider {
 
     const url = `${this.baseUrl}/chat/completions`;
     const res = await fetch(url, {
+      signal: AbortSignal.timeout(18000),
       method: 'POST',
       headers: {
         Authorization: `Bearer ${this.apiKey}`,

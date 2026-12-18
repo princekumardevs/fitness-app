@@ -136,7 +136,7 @@ function Configuration({
       </p>
       {error && <p role="alert">{error}</p>}
       <Button type="submit" disabled={pending}>
-        Confirm target and enable
+        {goal.enabled ? 'Save changes' : 'Confirm target and enable'}
       </Button>
     </form>
   );
@@ -214,7 +214,7 @@ function Report({ result }: { result: Result }) {
   );
 }
 
-function Evidence({ review }: { review: NutritionReview }) {
+function Evidence({ review, onSelectDate }: { review: NutritionReview } & CoachProps) {
   const { days: logs, result } = review;
   return (
     <>
@@ -226,6 +226,11 @@ function Evidence({ review }: { review: NutritionReview }) {
       {result.evidence.weeks.length > 0 && (
         <div>
           <h4 className="font-semibold">Weekly coverage · IST</h4>
+          <p>
+            Five complete days per week ·{' '}
+            {result.evidence.weeks.filter((w) => w.calorieDays >= 5 && w.weightDays >= 4).length}/
+            {result.evidence.weeks.length} weeks with enough logs
+          </p>
           <p className="my-2 text-muted">
             Confirm full days in Daily Metrics for the selected date.
           </p>
@@ -240,6 +245,18 @@ function Evidence({ review }: { review: NutritionReview }) {
                   </span>
                 </summary>
                 {rows.length === 0 && <p>No calorie entries available.</p>}
+                {onSelectDate &&
+                  Array.from({ length: 7 }, (_, i) => shiftDateIST(w.start, i)).map((date) =>
+                    rows.some((d) => d.date === date && d.caloriesComplete) ? null : (
+                      <button
+                        className="min-h-11 underline mr-2"
+                        key={date}
+                        onClick={() => onSelectDate(date)}
+                      >
+                        Review {date}
+                      </button>
+                    ),
+                  )}
                 {rows.map((d) => (
                   <p key={d.date} className="font-mono">
                     {d.date} · {d.calories ?? '—'} kcal ·{' '}
@@ -266,10 +283,15 @@ function relevantDailyRows(from: string, to: string) {
     .toArray();
 }
 
-type CoachProps = { onAskCoach?: (question: string) => void };
+type CoachProps = {
+  onSelectDate?: (date: string) => void;
+  onToggle?: (open: boolean) => void;
+  onAskCoach?: (question: string) => void;
+};
 function Recommendation({
   settings,
   now,
+  onSelectDate,
   onAskCoach,
 }: { settings: Settings; now: Date } & CoachProps) {
   const today = getTodayDateIST(now);
@@ -324,7 +346,7 @@ function Recommendation({
     return <p>Dismissed for this evidence. Current target {settings.acceptedKcal} kcal/day.</p>;
   return (
     <>
-      <Evidence review={review} />
+      <Evidence review={review} onSelectDate={onSelectDate} />
       {onAskCoach && (
         <Button
           size="sm"
@@ -459,7 +481,7 @@ function DecisionControls({ review }: { review: NutritionReview }) {
 }
 
 const goalKey = ['settings', 'nutrition'];
-function PreviewSession({ onAskCoach }: CoachProps) {
+function PreviewSession({ onToggle, onSelectDate, onAskCoach }: CoachProps) {
   const client = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [online, setOnline] = useState(navigator.onLine);
@@ -511,7 +533,7 @@ function PreviewSession({ onAskCoach }: CoachProps) {
     return goal?.enabled && goal.config ? (
       <>
         <p>Stale settings · Read only. Reconnect to review changes.</p>
-        <NutritionDashboard goal={goal} today={today} stale />
+        <NutritionDashboard onToggle={onToggle} goal={goal} today={today} stale />
       </>
     ) : (
       <p>Settings unavailable. Reconnect and reopen Lean bulk.</p>
@@ -564,7 +586,9 @@ function PreviewSession({ onAskCoach }: CoachProps) {
               Disable
             </Button>
           </div>
-          {!save.isPending && !save.isError && <NutritionDashboard goal={goal} today={today} />}
+          {!save.isPending && !save.isError && (
+            <NutritionDashboard onToggle={onToggle} goal={goal} today={today} />
+          )}
           {!save.isPending &&
             !save.isError &&
             (calibrating ? (
@@ -574,6 +598,7 @@ function PreviewSession({ onAskCoach }: CoachProps) {
               </p>
             ) : (
               <Recommendation
+                onSelectDate={onSelectDate}
                 onAskCoach={onAskCoach}
                 key={today + goal.revision}
                 settings={{
@@ -590,7 +615,7 @@ function PreviewSession({ onAskCoach }: CoachProps) {
   );
 }
 
-export function NutritionPreview({ onAskCoach }: CoachProps) {
+export function NutritionPreview({ onToggle, onSelectDate, onAskCoach }: CoachProps) {
   const [open, setOpen] = useState(false);
   return (
     <Card className="min-w-0 flex flex-col gap-3 text-sm [overflow-wrap:anywhere]">
@@ -598,11 +623,16 @@ export function NutritionPreview({ onAskCoach }: CoachProps) {
         type="button"
         className="flex min-h-11 items-center justify-between text-left font-semibold"
         aria-expanded={open}
-        onClick={() => setOpen(!open)}
+        onClick={() => {
+          setOpen(!open);
+          onToggle?.(false);
+        }}
       >
         Lean bulk <span aria-hidden="true">{open ? '−' : '+'}</span>
       </button>
-      {open && <PreviewSession onAskCoach={onAskCoach} />}
+      {open && (
+        <PreviewSession onToggle={onToggle} onSelectDate={onSelectDate} onAskCoach={onAskCoach} />
+      )}
     </Card>
   );
 }

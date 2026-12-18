@@ -308,4 +308,49 @@ describe('syncManager', () => {
     expect(sync).toHaveBeenCalledTimes(3);
     expect(await db.syncQueue.count()).toBe(0);
   });
+
+  it('retries the original finish once, behind the parent and sets', async () => {
+    const updatedAt = new Date().toISOString();
+    const make = (opId: string, entity: 'session' | 'set', payload: Record<string, unknown>) =>
+      enqueueOperation(
+        {
+          opId,
+          entity,
+          clientId: entity === 'session' ? 'old-ppl' : 'set',
+          payload,
+          action: 'upsert',
+          updatedAt,
+        },
+        { autoFlush: false },
+      );
+    await make('create', 'session', { clientId: 'old-ppl', planDayKey: 'D2', date: '2026-11-02' });
+    await make('set', 'set', { sessionId: 'old-ppl', exercise: 'weighted-pull-up', reps: 5 });
+    const finish = { status: 'completed', finishedAt: updatedAt, notes: 'keep', fatigue: 3 };
+    await make('finish', 'session', finish);
+    await make('double-tap', 'session', finish);
+    expect((await db.syncQueue.toArray()).map((op) => op.opId)).toEqual([
+      'create',
+      'set',
+      'finish',
+    ]);
+    const send = vi.spyOn(apiClient, 'sync').mockImplementation(async (ops) => ({
+      results: ops.map((op) => ({ id: op.id, status: 'applied' as const })),
+    }));
+    send
+      .mockResolvedValueOnce({ results: [{ id: 'create', status: 'applied' }] })
+      .mockResolvedValueOnce({ results: [{ id: 'set', status: 'applied' }] })
+      .mockRejectedValueOnce(new TypeError());
+    await flushSyncQueue();
+    const pending = await db.syncQueue.toArray();
+    expect(pending).toMatchObject([{ opId: 'finish', payload: finish }]);
+    await db.syncQueue.update(pending[0]!.id!, { nextRetryAt: 0 });
+    await flushSyncQueue();
+    expect(send.mock.calls.map(([ops]) => ops.map((o) => o.id))).toEqual([
+      ['create'],
+      ['set'],
+      ['finish'],
+      ['finish'],
+    ]);
+    expect(await db.syncQueue.count()).toBe(0);
+  });
 });

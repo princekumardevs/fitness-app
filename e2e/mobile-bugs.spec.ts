@@ -98,12 +98,23 @@ test.describe('Bug 2: Dialogs and bottom sheets on mobile', () => {
 
     const saved = page.waitForResponse(
       (response) =>
-        response.request().method() === 'PATCH' && /\/sessions\/[^/]+$/.test(response.url()),
+        response.request().method() === 'POST' &&
+        response.url().endsWith('/sync') &&
+        response
+          .request()
+          .postDataJSON()
+          .operations.some((op: { payload: { finishedAt?: string } }) => op.payload.finishedAt),
     );
     await finishDialog.getByRole('button', { name: 'Save & Finish' }).click();
     const response = await saved;
     expect(response.ok()).toBe(true);
-    expect(await response.json()).toMatchObject({
+    const finish = response
+      .request()
+      .postDataJSON()
+      .operations.find((op: { payload: { finishedAt?: string } }) => op.payload.finishedAt);
+    expect((await response.json()).results).toContainEqual({ id: finish.id, status: 'applied' });
+    const persisted = await page.request.get('/api/v1/sessions/' + finish.clientId);
+    expect(await persisted.json()).toMatchObject({
       status: 'completed',
       finishedAt: expect.any(String),
     });

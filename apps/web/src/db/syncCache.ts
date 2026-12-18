@@ -1,4 +1,4 @@
-import type { IDailyLog, ISetLog } from '@fitness-app/shared';
+import type { ISession, IDailyLog, ISetLog } from '@fitness-app/shared';
 import { apiClient, type SessionDetailResponse } from '../api/client.js';
 import { db, type SyncQueueItem } from './index.js';
 
@@ -105,6 +105,33 @@ export function applySetEdit(
       updatedAt: edit.updatedAt,
     } as ISetLog);
   }
+}
+
+export function fetchWorkoutList(date: string) {
+  return readWithEdits(
+    async () => {
+      if (navigator.onLine) return apiClient.getSessions(date, date, true);
+      return (await db.cachedSessions.toArray()).filter(
+        (s) => (s.date === date || (s.status === 'in_progress' && !s.finishedAt)) && s._id,
+      ) as ISession[];
+    },
+    async (rows, edits) => {
+      return rows
+        .map((row) => {
+          const result = { ...row };
+          for (const edit of edits)
+            if (
+              edit.entity === 'session' &&
+              (edit.clientId === row._id || edit.clientId === row.clientId)
+            ) {
+              if (edit.action === 'delete') result.deletedAt = edit.updatedAt;
+              else Object.assign(result, edit.payload);
+            }
+          return result;
+        })
+        .filter((row) => !row.deletedAt);
+    },
+  );
 }
 
 export function fetchSession(id: string) {

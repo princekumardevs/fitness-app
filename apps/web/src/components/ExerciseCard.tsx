@@ -1,3 +1,4 @@
+import { exerciseName, isSkill, timed, loadLabel } from '@fitness-app/shared';
 import React, { useState, useCallback } from 'react';
 import type {
   ISetLog,
@@ -100,7 +101,7 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
   const [showExerciseSkipSheet, setShowExerciseSkipSheet] = useState(false);
   const [targetSetForSkip, setTargetSetForSkip] = useState<ISetLog | null>(null);
 
-  const title = exerciseSlug.replace(/-/g, ' ');
+  const title = exerciseName(exerciseSlug);
   const isExerciseSkipped = status === 'skipped';
   const reasonConfig = skipReason ? REASON_CONFIG[skipReason] : null;
 
@@ -132,6 +133,19 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
     }
   }
 
+  if (lastSetsInfo?.sets.length) {
+    if (isSkill(exerciseSlug))
+      lastSessionSummary = lastSetsInfo.sets
+        .map(
+          (s) =>
+            (timed(exerciseSlug) ? (s.seconds ?? '—') + 's' : (s.reps ?? '—') + ' reps') +
+            ' ' +
+            (s.assistance ?? ''),
+        )
+        .join(', ');
+    else if (lastSetsInfo.sets[0]?.load)
+      lastSessionSummary += ' · ' + loadLabel(exerciseSlug, lastSetsInfo.sets[0].loadUnit);
+  }
   const handleExerciseSkipConfirm = (data: SkipConfirmData) => {
     if (onSkipExercise) {
       onSkipExercise(data);
@@ -260,7 +274,7 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
             <strong style={{ color: 'var(--color-text)', fontWeight: 600 }}>
               {targetSets} sets
             </strong>{' '}
-            × {targetRepMin}–{targetRepMax} reps
+            × {targetRepMin}–{targetRepMax} {timed(exerciseSlug) ? 'seconds' : 'reps'}
           </span>
         </div>
 

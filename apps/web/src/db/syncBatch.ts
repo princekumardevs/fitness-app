@@ -26,7 +26,7 @@ export function wireOperation(item: SyncQueueItem): WireOperation {
   // JSON omits undefined. Only explicit clears use the existing nullable wire fields.
   const payload = { ...item.payload };
   if (item.entity === 'set' && item.action === 'upsert') {
-    for (const field of ['load', 'reps', 'rir']) {
+    for (const field of ['seconds', 'load', 'reps', 'rir']) {
       if (field in payload && payload[field] === undefined) payload[field] = null;
     }
   }
@@ -79,6 +79,15 @@ export function planQueue(rows: SyncQueueItem[]): Planned[] {
     const before: SyncQueueItem[] = [];
     if (parent) before.push(parent);
     if (previous) before.push(previous);
+    if (
+      item.entity === 'session' &&
+      item.payload.status === 'completed' &&
+      item.payload.finishedAt
+    ) {
+      for (const row of rows)
+        if (row.entity === 'set' && row.payload.sessionId === item.clientId && row.id! < item.id!)
+          before.push(row);
+    }
     // Older queues can contain a child ahead of its parent.
     const target = parent && parent.id! > item.id! ? deferred : ordered;
     target.push({ item, before, ambiguous: duplicates.has(item.opId) });

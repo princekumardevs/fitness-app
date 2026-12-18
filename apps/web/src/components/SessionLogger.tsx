@@ -1,3 +1,4 @@
+import { hybridCue } from '@fitness-app/shared';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import type {
@@ -28,7 +29,7 @@ interface SessionLoggerProps {
   onAddParsedSets?: (sets: ParsedSetItem[]) => void;
   onUpdateSet: (clientId: string, updated: Partial<ISetLog>) => void;
   onDeleteSet: (clientId: string) => void;
-  onFinishSession: (fatigue?: number, notes?: string) => void;
+  onFinishSession: (fatigue?: number, notes?: string) => void | Promise<unknown>;
   onBackToToday: () => void;
   onTriggerTimer: (restSec: number) => void;
   onSkipRestOfSession?: (data: SkipConfirmData) => void;
@@ -92,14 +93,22 @@ const ExerciseCardItemComponent: React.FC<ExerciseCardItemProps> = ({
     [onTriggerTimer, item.restSec],
   );
 
+  const atCap =
+    item.rir &&
+    item.exercise === 'incline-db-press' &&
+    [...exerciseSets, ...(lastInfo?.sets ?? [])].some(
+      (s) =>
+        !s.isWarmup && s.status !== 'skipped' && s.loadUnit === 'perHand' && (s.load ?? 0) >= 15,
+    );
+  const target = atCap ? { ...item, repMin: 12, repMax: 20 } : item;
   return (
     <ExerciseCard
       exerciseSlug={item.exercise}
       targetSets={item.sets}
-      targetRepMin={item.repMin}
-      targetRepMax={item.repMax}
+      targetRepMin={target.repMin}
+      targetRepMax={target.repMax}
       restSec={item.restSec}
-      notes={item.notes}
+      notes={item.rir ? item.notes + ' · ' + hybridCue(target, lastInfo?.sets ?? []) : item.notes}
       sets={exerciseSets}
       lastSetsInfo={lastInfo}
       progression={progression}
@@ -187,7 +196,7 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
     queries: planDay.items.map((item) => ({
       queryKey: ['progression', item.exercise],
       queryFn: () => api.getProgression(item.exercise),
-      enabled: !progressionByExercise?.[item.exercise],
+      enabled: !planDay.program && !progressionByExercise?.[item.exercise],
       staleTime: 60 * 1000,
     })),
   });
@@ -221,9 +230,23 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
     };
   }, []);
 
-  const handleConfirmFinish = () => {
-    onFinishSession(fatigueRating, sessionNotes);
-    setShowFinishModal(false);
+  const finishing = React.useRef(false);
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const handleConfirmFinish = async () => {
+    if (finishing.current) return;
+    finishing.current = true;
+    setSaving(true);
+    setFailed(false);
+    try {
+      await onFinishSession(fatigueRating, sessionNotes);
+      setShowFinishModal(false);
+    } catch {
+      setFailed(true);
+    } finally {
+      finishing.current = false;
+      setSaving(false);
+    }
   };
 
   const handleSkipSessionConfirm = (data: SkipConfirmData) => {
@@ -329,8 +352,9 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
         {planDay.items.map((item, idx) => {
           const exerciseSets = setsByExercise.get(item.exercise)!;
           const lastInfo = lastSetsByExercise[item.exercise] ?? null;
-          const progression =
-            progressionByExercise?.[item.exercise] ?? progressionQueries[idx]?.data ?? null;
+          const progression = planDay.program
+            ? null
+            : (progressionByExercise?.[item.exercise] ?? progressionQueries[idx]?.data ?? null);
           const exerciseEntry = session.exercises?.find((e) => e.exercise === item.exercise);
 
           return (
@@ -357,7 +381,7 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
 
       {/* ── Finish session modal ───────────────────────────────────── */}
       {showFinishModal && (
-        <Portal onEscape={() => setShowFinishModal(false)} trapFocus lockScroll>
+        <Portal onEscape={() => !saving && setShowFinishModal(false)} trapFocus lockScroll>
           <div
             role="dialog"
             aria-modal="true"
@@ -365,7 +389,7 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
             className="fixed inset-0 z-60 flex items-center justify-center p-4"
             style={{ background: 'rgba(0,0,0,0.6)' }}
             onClick={(e) => {
-              if (e.target === e.currentTarget) setShowFinishModal(false);
+              if (!saving && e.target === e.currentTarget) setShowFinishModal(false);
             }}
           >
             <div
@@ -456,11 +480,23 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
                     variant="secondary"
                     size="md"
                     fullWidth
+                    disabled={saving}
                     onClick={() => setShowFinishModal(false)}
                   >
                     Continue
                   </Button>
-                  <Button variant="primary" size="md" fullWidth onClick={handleConfirmFinish}>
+                  {failed && (
+                    <p role="alert">
+                      Couldn’t save on this device. Check storage and retry Save &amp; Finish.
+                    </p>
+                  )}
+                  <Button
+                    variant="primary"
+                    size="md"
+                    fullWidth
+                    disabled={saving}
+                    onClick={handleConfirmFinish}
+                  >
                     Save &amp; Finish
                   </Button>
                 </div>

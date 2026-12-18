@@ -242,8 +242,10 @@ describe('SessionDetailView', () => {
       />,
     );
 
-    const dupBtn = screen.getByRole('button', { name: /duplicate/i });
+    const dupBtn = screen.getByRole('button', { name: /use as template/i });
     fireEvent.click(dupBtn);
+    expect(onDuplicate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /Create workout/i }));
     expect(onDuplicate).toHaveBeenCalledWith('sess-current');
 
     const editBtn = screen.getByRole('button', { name: /edit workout/i });
@@ -333,6 +335,7 @@ describe('SessionDetailView', () => {
       />,
     );
 
+    fireEvent.click(screen.getByRole('button', { name: /Edit Workout/i }));
     const addSetBtns = screen.getAllByRole('button', { name: /\+ add set/i });
     expect(addSetBtns.length).toBeGreaterThanOrEqual(1);
 
@@ -355,6 +358,7 @@ describe('SessionDetailView', () => {
     );
 
     // Step load — the SetRow renders +2.5 button directly
+    fireEvent.click(screen.getByRole('button', { name: /Edit Workout/i }));
     const plusLoadBtns = screen.getAllByRole('button', { name: /\+2\.5/i });
     expect(plusLoadBtns.length).toBeGreaterThanOrEqual(1);
     fireEvent.click(plusLoadBtns[0]!);
@@ -376,6 +380,7 @@ describe('SessionDetailView', () => {
       />,
     );
 
+    fireEvent.click(screen.getByRole('button', { name: /Edit Workout/i }));
     const deleteSetBtns = screen.getAllByRole('button', { name: /delete set/i });
     expect(deleteSetBtns.length).toBeGreaterThanOrEqual(1);
 
@@ -395,6 +400,7 @@ describe('SessionDetailView', () => {
       />,
     );
 
+    fireEvent.click(screen.getByRole('button', { name: /Edit Workout/i }));
     const moveDownBtns = screen.getAllByRole('button', { name: /move set down/i });
     expect(moveDownBtns.length).toBeGreaterThanOrEqual(1);
 
@@ -419,6 +425,7 @@ describe('SessionDetailView', () => {
       />,
     );
 
+    fireEvent.click(screen.getByRole('button', { name: /Edit Workout/i }));
     const addExBtn = screen.getByRole('button', { name: /\+ add exercise/i });
     fireEvent.click(addExBtn);
 

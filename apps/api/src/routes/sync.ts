@@ -1,3 +1,4 @@
+import { prescriptionSchema } from './plan.js';
 import { withDailyWrite } from '../services/nutritionTransaction.js';
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
@@ -29,6 +30,7 @@ export const syncRouter = Router();
 const MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
 
 const syncSessionPayloadSchema = z.looseObject({
+  prescription: prescriptionSchema,
   date: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, 'Invalid date format')
@@ -38,6 +40,8 @@ const syncSessionPayloadSchema = z.looseObject({
 });
 
 const syncSetPayloadSchema = z.looseObject({
+  seconds: integer.min(1).max(3600).optional().nullable(),
+  assistance: z.string().max(80).optional(),
   load: z.number().min(0).max(200).optional().nullable(),
   reps: integer.min(1).max(100).optional().nullable(),
   rir: z.number().min(0).max(5).optional().nullable(),
@@ -180,6 +184,7 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
             const newSession = new Session({
               date: op.payload['date'],
               planDayKey: op.payload['planDayKey'],
+              prescription: validPayload.data.prescription,
               status: (op.payload['status'] as SessionStatus) || 'planned',
               startedAt: op.payload['startedAt']
                 ? new Date(op.payload['startedAt'] as string)
@@ -215,6 +220,21 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
             continue;
           }
 
+          if (
+            existing.finishedAt &&
+            existing.status === 'completed' &&
+            op.payload.status === 'completed' &&
+            op.payload.finishedAt
+          ) {
+            results.push({
+              id: op.id,
+              status:
+                existing.finishedAt.toISOString() === op.payload.finishedAt
+                  ? 'applied'
+                  : 'conflict',
+            });
+            continue;
+          }
           const restoring = op.payload.deletedAt === null && existing.deletedAt;
           if (restoring && restoring.getTime() < Date.now() - 30 * 86400000) {
             throw new IdentityError('Session retention period has expired');
@@ -375,6 +395,8 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
               load: validPayload.data.load ?? undefined,
               loadUnit: op.payload['loadUnit'] || 'perHand',
               reps: validPayload.data.reps ?? undefined,
+              seconds: validPayload.data.seconds ?? undefined,
+              assistance: validPayload.data.assistance,
               rir: validPayload.data.rir ?? undefined,
               isWarmup: Boolean(op.payload['isWarmup']),
               clientId: op.clientId,
@@ -418,6 +440,8 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
           if ('load' in op.payload) existing.load = validPayload.data.load ?? undefined;
           if ('loadUnit' in op.payload)
             existing.loadUnit = (op.payload['loadUnit'] as 'perHand' | 'total') || 'perHand';
+          if ('seconds' in op.payload) existing.seconds = validPayload.data.seconds ?? undefined;
+          if ('assistance' in op.payload) existing.assistance = validPayload.data.assistance;
           if ('reps' in op.payload) existing.reps = validPayload.data.reps ?? undefined;
           if ('rir' in op.payload) existing.rir = validPayload.data.rir ?? undefined;
           if ('isWarmup' in op.payload) existing.isWarmup = Boolean(op.payload['isWarmup']);
@@ -446,6 +470,8 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
             'setIndex',
             'load',
             'loadUnit',
+            'seconds',
+            'assistance',
             'reps',
             'rir',
             'isWarmup',
@@ -482,7 +508,7 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
         if (
           typeof date !== 'string' ||
           ((op.clientId.startsWith('daily-') || /^\d{4}-\d{2}-\d{2}$/.test(key)) && key !== date) ||
-          !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+          !z.iso.date().safeParse(date).success ||
           isFutureDateIST(date)
         ) {
           results.push({

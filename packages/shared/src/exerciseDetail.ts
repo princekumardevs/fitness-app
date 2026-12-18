@@ -1,10 +1,11 @@
 import { usesTotalLoad } from './progression.js';
-import { calculate1RM, MAX_REPS_FOR_1RM_ESTIMATE } from './prs.js';
+import { matchingLoads, calculate1RM, MAX_REPS_FOR_1RM_ESTIMATE } from './prs.js';
 import { isValidWorkingSet, type SetStatus } from './types.js';
 
 // ─── Interfaces ──────────────────────────────────────────────────────────────
 
 export interface ExerciseSetInput {
+  loadUnit?: 'total' | 'perHand';
   load?: number;
   reps?: number;
   rir?: number;
@@ -15,6 +16,8 @@ export interface ExerciseSetInput {
 }
 
 export interface ExerciseSessionInput {
+  bodyweightKg?: number;
+  weightDate?: string;
   sessionId: string;
   date: string;
   sets: ExerciseSetInput[];
@@ -51,6 +54,8 @@ export interface VolumeTrendPoint {
 }
 
 export interface WeightedPullUp1RMResult {
+  sessionDate?: string;
+  weightDate?: string;
   bodyweightKg: number;
   addedLoad: number;
   effectiveLoad: number;
@@ -97,6 +102,7 @@ export interface ExerciseDetailCompositeInput {
 }
 
 export interface ExerciseDetailResult {
+  loadUnit?: 'total' | 'perHand';
   exerciseSlug: string;
   bestSet: BestSetResult | null;
   volumeTrend: VolumeTrendPoint[];
@@ -520,7 +526,8 @@ export function calculateRestAdherence(
  * Computes all Batch B insights for a single exercise.
  */
 export function calculateExerciseDetail(input: ExerciseDetailCompositeInput): ExerciseDetailResult {
-  const { exerciseSlug, exerciseType, prescribedRestSec, sessions, userBodyweightKg } = input;
+  const { exerciseSlug, exerciseType, prescribedRestSec, userBodyweightKg } = input;
+  const { sessions, loadUnit } = matchingLoads(input.sessions, exerciseSlug);
 
   const bestSet = findBestSet(sessions);
   const volumeTrend = calculateVolumeTrend(sessions, exerciseType);
@@ -552,21 +559,35 @@ export function calculateExerciseDetail(input: ExerciseDetailCompositeInput): Ex
     increment: input.increment,
   });
 
-  // Pull-up 1RM (computed if this is any pull-up variant and bodyweight is known)
-  const isPullUpExercise =
-    exerciseSlug === 'pull-up' ||
-    exerciseSlug === 'weighted-pull-up' ||
-    exerciseSlug === 'pull-up-bw' ||
-    exerciseSlug.includes('pull-up') ||
-    exerciseSlug.includes('pullup');
-
   let pullUp1RM: WeightedPullUp1RMResult | null = null;
-  if (isPullUpExercise && typeof userBodyweightKg === 'number' && userBodyweightKg > 0 && bestSet) {
-    pullUp1RM = calculateWeightedPullUp1RM(userBodyweightKg, bestSet.load ?? 0, bestSet.reps);
+  if (
+    exerciseSlug === 'pull-up-bw' ||
+    exerciseSlug === 'weighted-pull-up' ||
+    exerciseSlug === 'pull-up'
+  ) {
+    if (bestSet) delete bestSet.estimated1RM;
+    for (const row of sessions)
+      for (const set of row.sets) {
+        if (!isValidWorkingSet(set) || (!set.load && exerciseSlug !== 'pull-up-bw')) continue;
+        const estimate = calculateWeightedPullUp1RM(
+          row.bodyweightKg ?? userBodyweightKg ?? 0,
+          exerciseSlug === 'pull-up-bw' ? 0 : (set.load ?? 0),
+          set.reps ?? 0,
+        );
+        const exact = !row.weightDate || row.weightDate === row.date;
+        const previousExact = pullUp1RM && pullUp1RM.weightDate === pullUp1RM.sessionDate;
+        if (
+          estimate &&
+          (!pullUp1RM ||
+            (exact && !previousExact) ||
+            (exact === previousExact && estimate.total1RM > pullUp1RM.total1RM))
+        )
+          pullUp1RM = { ...estimate, weightDate: row.weightDate, sessionDate: row.date };
+      }
   }
-
   return {
     exerciseSlug,
+    loadUnit,
     bestSet,
     volumeTrend,
     repsAtLoad,

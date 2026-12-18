@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import type { IDailyLog } from '@fitness-app/shared';
+import { validLogDate, type IDailyLog } from '@fitness-app/shared';
 import { Button } from './ui/index.ts';
 
 interface DailyLogFormProps {
@@ -40,13 +40,22 @@ function MetricField({
       <input
         type="number"
         step={step ?? '1'}
+        min={0}
+        max={
+          label === 'Steps'
+            ? 100000
+            : label.startsWith('Sleep')
+              ? 24
+              : label.startsWith('Calories')
+                ? 20000
+                : 1000
+        }
+        aria-label={label}
         placeholder={placeholder}
         inputMode={inputMode ?? 'decimal'}
         value={value ?? ''}
         onChange={(e) => {
-          const val = step?.includes('.')
-            ? parseFloat(e.target.value)
-            : parseInt(e.target.value, 10);
+          const val = e.target.valueAsNumber;
           onChange(isNaN(val) ? null : val);
         }}
         className="w-full rounded-md px-3 font-semibold focus:outline-none tabular-nums transition-colors font-mono"
@@ -78,7 +87,30 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
   const [note, setNote] = useState<string>(initialData?.note ?? '');
   const [error, setError] = useState<string>('');
 
+  const [confirm, setConfirm] = useState<boolean>();
+  const editing = React.useRef(false);
+  const baseline = React.useRef(initialData);
   useEffect(() => {
+    const prior = baseline.current;
+    baseline.current = initialData;
+    if (editing.current && (!prior || prior.date === date)) {
+      // Refresh untouched fields without replacing the draft during sync.
+      setWeightKg((v) => (v === (prior?.weightKg ?? null) ? (initialData?.weightKg ?? null) : v));
+      setSteps((v) => (v === (prior?.steps ?? null) ? (initialData?.steps ?? null) : v));
+      setSleepHours((v) =>
+        v === (prior?.sleepHours ?? null) ? (initialData?.sleepHours ?? null) : v,
+      );
+      setProteinG((v) => (v === (prior?.proteinG ?? null) ? (initialData?.proteinG ?? null) : v));
+      setNote((v) => (v === (prior?.note ?? '') ? (initialData?.note ?? '') : v));
+      setCalories((v) => (v === (prior?.calories ?? null) ? (initialData?.calories ?? null) : v));
+      if (
+        prior?.calories !== initialData?.calories ||
+        prior?.calorieRevision !== initialData?.calorieRevision
+      )
+        setConfirm(undefined);
+      return;
+    }
+    setConfirm(undefined);
     setError('');
     if (initialData) {
       setWeightKg(initialData.weightKg ?? null);
@@ -112,6 +144,7 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
   const handleWeightStep = (delta: number) => {
     const current = weightKg ?? 60.0;
     const next = Math.max(0, Math.round((current + delta) * 10) / 10);
+    editing.current = true;
     setWeightKg(next);
   };
 
@@ -119,11 +152,15 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
     e.preventDefault();
     if (isSaving) return;
 
+    if (!validLogDate(date)) {
+      setError('Choose today or an earlier date.');
+      return;
+    }
     if (weightKg !== null && (weightKg < 30 || weightKg > 300)) {
       setError('Weight must be between 30 and 300 kg.');
       return;
     }
-    if (steps !== null && (steps < 0 || steps > 100000)) {
+    if (steps !== null && (!Number.isInteger(steps) || steps < 0 || steps > 100000)) {
       setError('Steps must be between 0 and 100,000.');
       return;
     }
@@ -141,8 +178,12 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
     }
 
     setError('');
+    editing.current = false;
     onSave({
       date,
+      ...(confirm !== undefined && calories != null
+        ? { caloriesComplete: confirm, confirmedCalories: calories }
+        : {}),
       weightKg: weightKg !== null && !isNaN(weightKg) ? weightKg : undefined,
       steps: steps !== null && !isNaN(steps) ? steps : undefined,
       sleepHours: sleepHours !== null && !isNaN(sleepHours) ? sleepHours : undefined,
@@ -154,6 +195,9 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
 
   return (
     <form
+      onChange={(e) => {
+        if ((e.target as HTMLInputElement).type !== 'checkbox') editing.current = true;
+      }}
       onSubmit={handleSubmit}
       className="rounded-lg border p-5 flex flex-col gap-4"
       style={{
@@ -228,7 +272,9 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
           </button>
           <input
             type="number"
-            step="0.05"
+            step="any"
+            min="30"
+            max="300"
             placeholder="60.0"
             inputMode="decimal"
             value={weightKg ?? ''}
@@ -289,7 +335,10 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
           label="Calories (kcal)"
           icon="🔥"
           value={calories}
-          onChange={setCalories}
+          onChange={(v) => {
+            setConfirm(undefined);
+            setCalories(v);
+          }}
           placeholder="2,400"
           inputMode="numeric"
         />
@@ -308,18 +357,21 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
           <input
             type="checkbox"
             className="size-5 accent-current"
-            checked={confirmed}
-            disabled={dirty || isSaving || syncState === 'failed'}
+            checked={confirm ?? confirmed}
+            disabled={isSaving || syncState === 'failed'}
             onChange={(e) =>
-              onSave({
-                date,
-                calorieRevision: initialData?.calorieRevision,
-                caloriesComplete: e.target.checked,
-                confirmedCalories: calories,
-              })
+              dirty
+                ? setConfirm(e.target.checked)
+                : onSave({
+                    date,
+                    calorieRevision: initialData?.calorieRevision,
+                    caloriesComplete: e.target.checked,
+                    confirmedCalories: calories,
+                  })
             }
           />
-          {dirty ? 'Save metrics before confirming intake' : 'Full day of calories logged'}
+          Full day of calories logged
+          <small>Only complete days count toward reviews.</small>
         </label>
       )}
 

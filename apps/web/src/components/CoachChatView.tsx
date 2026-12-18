@@ -64,6 +64,7 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, streamingContent, currentToolCalls]);
 
+  const [ready, setReady] = useState(false);
   // Load existing conversation on mount
   useEffect(() => {
     let isMounted = true;
@@ -86,6 +87,9 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
       })
       .catch(() => {
         // Conversation will be initialized on first message
+      })
+      .finally(() => {
+        if (isMounted) setReady(true);
       });
 
     return () => {
@@ -97,20 +101,22 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
 
   // Handle prefilled question from other views — auto-send it once
   useEffect(() => {
-    if (initialPrompt && initialPrompt.trim() && sentInitialRef.current !== initialPrompt) {
+    if (
+      ready &&
+      initialPrompt &&
+      initialPrompt.trim() &&
+      sentInitialRef.current !== initialPrompt
+    ) {
       sentInitialRef.current = initialPrompt;
       onClearInitialPrompt?.();
-      // slight delay so conversation loads first
-      setTimeout(() => {
-        handleSend(initialPrompt.trim());
-      }, 100);
+      void handleSend(initialPrompt.trim());
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialPrompt]);
+  }, [initialPrompt, ready]);
 
   const handleSend = async (overrideText?: string) => {
     const textToSend = (overrideText ?? input).trim();
-    if (!textToSend || isStreaming) return;
+    if (!textToSend || isStreaming || abortControllerRef.current) return;
 
     if (!isOnline) {
       setError('You are offline. Connect to the internet to talk to your coach.');
@@ -130,14 +136,18 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
 
     // Optimistically append user message
     const tempUserId = `user-${Date.now()}`;
-    setMessages((prev) => [
-      ...prev,
-      {
-        id: tempUserId,
-        role: 'user',
-        content: textToSend,
-      },
-    ]);
+    setMessages((prev) =>
+      prev.at(-1)?.role === 'user' && prev.at(-1)?.content === textToSend
+        ? prev
+        : [
+            ...prev,
+            {
+              id: tempUserId,
+              role: 'user',
+              content: textToSend,
+            },
+          ],
+    );
 
     const abortController = new AbortController();
     abortControllerRef.current = abortController;
@@ -306,36 +316,15 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
                   : 'bg-surface border border-border text-primary'
               }`}
             >
-              <div className="whitespace-pre-wrap">{m.content}</div>
-
-              {/* Collapsible Data Used Section */}
-              {m.role === 'assistant' && m.toolCalls && m.toolCalls.length > 0 && (
-                <details className="mt-2.5 rounded border border-border bg-surface-raised/70 text-xs group">
-                  <summary className="cursor-pointer px-2.5 py-1.5 font-mono text-[11px] text-muted hover:text-primary transition-colors select-none flex items-center justify-between">
-                    <span>
-                      📊 Data used ({m.toolCalls.length} source{m.toolCalls.length > 1 ? 's' : ''})
-                    </span>
-                    <span className="text-[10px] group-open:rotate-180 transition-transform">
-                      ▾
-                    </span>
+              <div className="whitespace-pre-wrap">{m.content.replace(/\*\*|^#{1,6}\s/gm, '')}</div>
+              {m.role === 'assistant' && !!m.toolCalls?.length && (
+                <details className="mt-2 text-muted">
+                  <summary>
+                    Data used ({m.toolCalls.length} source{m.toolCalls.length === 1 ? '' : 's'})
                   </summary>
-                  <div className="p-2.5 pt-1.5 flex flex-col gap-2 font-mono text-[10px] border-t border-border/50 text-muted">
-                    {m.toolCalls.map((tc, idx) => (
-                      <div key={idx} className="flex flex-col gap-0.5">
-                        <span className="font-semibold text-primary">{tc.name}</span>
-                        {tc.args && Object.keys(tc.args).length > 0 && (
-                          <span className="truncate">args: {JSON.stringify(tc.args)}</span>
-                        )}
-                        {tc.error ? (
-                          <span className="text-red-400">error: {tc.error}</span>
-                        ) : tc.result ? (
-                          <span className="truncate">
-                            output: {JSON.stringify(tc.result).slice(0, 120)}...
-                          </span>
-                        ) : null}
-                      </div>
-                    ))}
-                  </div>
+                  {m.toolCalls.map((tool, i) => (
+                    <p key={i}>{tool.name}</p>
+                  ))}
                 </details>
               )}
             </div>
@@ -349,9 +338,7 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
               {currentToolCalls.length > 0 && !streamingContent && (
                 <div className="flex items-center gap-2 font-mono text-muted text-[11px]">
                   <span className="animate-spin text-primary">⚙️</span>
-                  <span>
-                    Fetching data with {currentToolCalls[currentToolCalls.length - 1]?.name}...
-                  </span>
+                  <span>Checking your logs…</span>
                 </div>
               )}
 
@@ -363,19 +350,6 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
                   <span>Coach is analyzing...</span>
                 </div>
               ) : null}
-
-              {currentToolCalls.length > 0 && (
-                <div className="mt-1 font-mono text-[10px] text-muted flex flex-wrap gap-1">
-                  {currentToolCalls.map((tc, idx) => (
-                    <span
-                      key={idx}
-                      className="px-1.5 py-0.5 rounded bg-surface-raised border border-border text-[9px]"
-                    >
-                      ✓ {tc.name}
-                    </span>
-                  ))}
-                </div>
-              )}
             </div>
           </div>
         )}

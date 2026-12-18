@@ -8,6 +8,7 @@ export interface AddPastSessionModalProps {
   isOpen: boolean;
   onClose: () => void;
   planDays: IPlanDay[];
+  plansForDate?: (date: string) => IPlanDay[];
   existingSessionDates?: string[];
   onSubmit: (data: {
     date: string;
@@ -26,6 +27,7 @@ function getYesterdayDateIST(): string {
 export const AddPastSessionModal: React.FC<AddPastSessionModalProps> = ({
   isOpen,
   onClose,
+  plansForDate,
   planDays,
   existingSessionDates = [],
   onSubmit,
@@ -51,6 +53,9 @@ export const AddPastSessionModal: React.FC<AddPastSessionModalProps> = ({
 
   if (!isOpen) return null;
 
+  const available = (plansForDate?.(date) ?? planDays).filter(
+    (d) => !d.program || d.kind === 'training',
+  );
   const isDuplicateDate = existingSessionDates.includes(date);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -71,6 +76,10 @@ export const AddPastSessionModal: React.FC<AddPastSessionModalProps> = ({
     }
 
     setError('');
+    if (!available.some((d) => d.key === planDayKey)) {
+      setError('Choose a training day');
+      return;
+    }
     await onSubmit({
       date,
       planDayKey,
@@ -201,7 +210,7 @@ export const AddPastSessionModal: React.FC<AddPastSessionModalProps> = ({
                 Plan Day
               </span>
               <div className="grid grid-cols-2 gap-2">
-                {planDays.map((pd) => {
+                {available.map((pd) => {
                   const isSelected = planDayKey === pd.key;
                   return (
                     <button

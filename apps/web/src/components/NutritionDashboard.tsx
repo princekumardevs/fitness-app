@@ -1,3 +1,4 @@
+import { exerciseName } from '@fitness-app/shared';
 import { useState, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { liveQuery } from 'dexie';
@@ -109,6 +110,7 @@ export function dashboardData(
       end,
       weights,
       complete: complete.length,
+      logged: rows.filter((d) => d.calories != null).map((d) => d.calories!),
       protein: protein.length,
       events,
       cooling,
@@ -216,8 +218,11 @@ function Timeline({ goal, today, stale }: { goal: NutritionGoal; today: string; 
         <p>Decision history {history.isFetching ? 'loading' : 'unavailable'}.</p>
       )}
       <p>
-        7-day trend · {trend == null ? 'Insufficient weigh-ins' : trend.toFixed(2) + ' kg'} · Weekly
-        gain {data.weeklyGain ?? '—'}
+        7-day trend · {trend == null ? 'Insufficient weigh-ins' : trend.toFixed(2) + ' kg'} ·
+        Rolling weekly gain {data.weeklyGain ?? '—'}
+        {trend != null &&
+          goal.config &&
+          ' · Goal ' + Math.round(trend * goal.config.strategy.targetPct * 10) + ' g/week'}
       </p>
       <p>
         {macros && !macros.infeasible
@@ -254,6 +259,14 @@ function Timeline({ goal, today, stale }: { goal: NutritionGoal; today: string; 
             </span>
           </summary>
           <p>
+            Logged average ·{' '}
+            {w.logged.length
+              ? Math.round(w.logged.reduce((a, b) => a + b, 0) / w.logged.length) +
+                ' kcal (' +
+                w.logged.length +
+                ' days)'
+              : '—'}
+            <br />
             Weights {w.weights}/7 · Confirmed {w.complete}/7 · Protein {w.protein}/7
           </p>
           <p>
@@ -289,11 +302,13 @@ function Timeline({ goal, today, stale }: { goal: NutritionGoal; today: string; 
 export function NutritionDashboard({
   goal,
   today,
+  onToggle,
   stale = false,
 }: {
   goal: NutritionGoal;
   today: string;
   stale?: boolean;
+  onToggle?: (open: boolean) => void;
 }) {
   const [open, setOpen] = useState(false);
   const config = goal.config!;
@@ -306,7 +321,10 @@ export function NutritionDashboard({
         type="button"
         aria-expanded={open}
         className="min-h-11 text-left font-semibold"
-        onClick={() => setOpen(!open)}
+        onClick={() => {
+          setOpen(!open);
+          onToggle?.(!open);
+        }}
       >
         Trajectory & weekly reviews {open ? '−' : '+'}
       </button>
@@ -352,14 +370,23 @@ function Context({ rows, start }: { rows?: WeeklyContext[]; start: string }) {
         Sleep (h) · {metric(prior.sleep)} → {metric(week.sleep)}
       </p>
       <p>
-        Steps · {metric(prior.steps)} → {metric(week.steps)}
+        Steps ·{' '}
+        {metric({
+          ...prior.steps,
+          mean: prior.steps.mean == null ? null : Math.round(prior.steps.mean),
+        })}{' '}
+        →{' '}
+        {metric({
+          ...week.steps,
+          mean: week.steps.mean == null ? null : Math.round(week.steps.mean),
+        })}
       </p>
       <p>{measurements.join(' · ') || 'No paired measurements'}</p>
       {week.strength.length ? (
         week.strength.slice(0, 2).map((s) => (
           <p key={s.exercise + s.unit + s.load}>
-            {s.exercise} · {s.load} kg {s.unit === 'perHand' ? 'per hand' : 'total'} · best reps{' '}
-            {s.before} → {s.after} ({s.priorSessions}/{s.sessions} sessions)
+            {exerciseName(s.exercise)} · {s.load} kg {s.unit === 'perHand' ? 'per hand' : 'total'} ·
+            best reps {s.before} → {s.after} ({s.priorSessions}/{s.sessions} sessions)
           </p>
         ))
       ) : (

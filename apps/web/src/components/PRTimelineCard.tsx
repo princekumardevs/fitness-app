@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import type { PRTimelineEvent } from '@fitness-app/shared';
+import { loadLabel, type PRTimelineEvent } from '@fitness-app/shared';
 
 interface PRTimelineCardProps {
   events: PRTimelineEvent[];
@@ -60,8 +60,15 @@ export const PRTimelineCard: React.FC<PRTimelineCardProps> = ({ events }) => {
                     </span>
                   </div>
                   <span className="text-xs text-muted font-mono">
-                    {ev.load} kg × {ev.reps} reps
-                    {ev.estimated1RM !== undefined && <> (est. 1RM {ev.estimated1RM} kg)</>}
+                    {ev.load} {ev.loadUnit ? loadLabel(ev.exerciseSlug, ev.loadUnit) : 'kg'} ×{' '}
+                    {ev.reps} reps
+                    {ev.estimated1RM !== undefined && (
+                      <>
+                        {' '}
+                        (est. {ev.exerciseSlug === 'weighted-pull-up' ? 'total ' : ''}1RM{' '}
+                        {ev.estimated1RM} kg)
+                      </>
+                    )}
                   </span>
                 </div>
 

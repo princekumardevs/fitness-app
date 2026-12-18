@@ -217,6 +217,11 @@ beforeEach(async () => {
   ] as Awaited<ReturnType<typeof api.getPlan>>);
   vi.spyOn(api, 'getHistory').mockResolvedValue({ sessions: [], nextCursor: null });
   vi.spyOn(api, 'getSessions').mockResolvedValue([parent]);
+  vi.spyOn(api, 'createSession').mockResolvedValue({
+    ...parent,
+    status: 'in_progress',
+    startedAt: new Date().toISOString(),
+  });
   vi.spyOn(api, 'getSession').mockImplementation(async () => structuredClone(detail));
   vi.spyOn(api, 'getDailyLogs').mockImplementation(async () => [{ ...daily }]);
   vi.spyOn(api, 'sync').mockImplementation(async (ops) => {

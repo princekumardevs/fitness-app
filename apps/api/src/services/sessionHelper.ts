@@ -1,3 +1,5 @@
+import { Types } from 'mongoose';
+import { isHardSet } from '@fitness-app/shared';
 import { Session, type ISession } from '../models/Session.js';
 import { SetLog, type ISetLog } from '../models/SetLog.js';
 
@@ -11,6 +13,8 @@ export interface PriorSessionSetsInfo {
     load?: number;
     loadUnit: 'perHand' | 'total';
     reps?: number;
+    seconds?: number;
+    assistance?: string;
     rir?: number;
     isWarmup: boolean;
     clientId: string;
@@ -21,38 +25,64 @@ export interface PriorSessionSetsInfo {
 export async function computeLastSetsByExercise(
   currentSessionId: unknown,
   exerciseSlugs: string[],
+  sourceId?: string,
 ): Promise<Record<string, PriorSessionSetsInfo>> {
   const result: Record<string, PriorSessionSetsInfo> = {};
   if (!exerciseSlugs || exerciseSlugs.length === 0) return result;
 
   // Preserve the last inserted set per slug, independently of workout date.
-  const latest = await SetLog.aggregate<{ _id: string; sessionId: ISetLog['sessionId'] }>([
+  const latest = await SetLog.aggregate<{
+    _id: string;
+    sessionId: ISetLog['sessionId'];
+    date: string;
+  }>([
     {
       $match: {
         exercise: { $in: exerciseSlugs },
         deletedAt: { $exists: false },
-        ...(currentSessionId ? { sessionId: { $ne: currentSessionId } } : {}),
+        ...(sourceId
+          ? { sessionId: new Types.ObjectId(sourceId) }
+          : currentSessionId
+            ? { sessionId: { $ne: currentSessionId } }
+            : {}),
       },
     },
     { $sort: { _id: -1 } },
-    { $group: { _id: '$exercise', sessionId: { $first: '$sessionId' } } },
+    {
+      $lookup: {
+        from: Session.collection.name,
+        localField: 'sessionId',
+        foreignField: '_id',
+        as: 'parent',
+      },
+    },
+    { $unwind: '$parent' },
+    {
+      $match: {
+        'parent.deletedAt': { $exists: false },
+        'parent.status': { $nin: ['skipped', 'planned'] },
+        status: { $nin: ['skipped', 'planned'] },
+      },
+    },
+    {
+      $group: {
+        _id: '$exercise',
+        sessionId: { $first: '$sessionId' },
+        date: { $first: '$parent.date' },
+      },
+    },
   ]);
   if (!latest.length) return result;
-  const [sessions, sets] = await Promise.all([
-    Session.find({ _id: { $in: latest.map((row) => row.sessionId) } })
-      .select('date')
-      .lean(),
-    SetLog.find({
-      $or: latest.map((row) => ({ exercise: row._id, sessionId: row.sessionId })),
-      deletedAt: { $exists: false },
-    })
-      .sort({ setIndex: 1 })
-      .lean(),
-  ]);
-  const dates = new Map(sessions.map((session) => [String(session._id), session.date]));
+  const sets = await SetLog.find({
+    status: { $nin: ['skipped', 'planned'] },
+    $or: latest.map((row) => ({ exercise: row._id, sessionId: row.sessionId })),
+    deletedAt: { $exists: false },
+  })
+    .sort({ setIndex: 1 })
+    .lean();
   for (const row of latest) {
     result[row._id] = {
-      sessionDate: dates.get(String(row.sessionId)) ?? null,
+      sessionDate: row.date ?? null,
       sets: sets
         .filter((s) => s.exercise === row._id)
         .map((s) => ({
@@ -63,6 +93,8 @@ export async function computeLastSetsByExercise(
           load: s.load,
           loadUnit: s.loadUnit,
           reps: s.reps,
+          seconds: s.seconds,
+          assistance: s.assistance,
           rir: s.rir,
           isWarmup: s.isWarmup,
           clientId: s.clientId,
@@ -89,9 +121,9 @@ export async function withSessionSummaries<T extends SummarySession>(
     sessionId: { $in: page.map((s) => s._id) },
     deletedAt: { $exists: false },
   })
-    .select('sessionId exercise isWarmup rir load')
+    .select('sessionId exercise isWarmup rir load reps status')
     .lean();
-  const hardSets = sets.filter((s) => !s.isWarmup && s.rir !== undefined && s.rir <= 2);
+  const hardSets = sets.filter(isHardSet);
   const slugs = [...new Set(hardSets.filter((s) => (s.load ?? 0) > 0).map((s) => s.exercise))];
   // The two heaviest distinct sessions suffice to exclude the current session, including ties.
   const best = slugs.length

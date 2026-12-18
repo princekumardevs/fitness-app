@@ -1,4 +1,5 @@
 import type {
+  Block,
   IPlanDay,
   ISession,
   ISetLog,
@@ -98,6 +99,17 @@ export const api = {
     }),
 
   // Plan
+  getBlock: () => request<Block | null>('/settings/block'),
+  setBlock: (
+    data:
+      | { action: 'activate'; block: Block }
+      | { action: 'maintenance'; kcal: number }
+      | { action: 'equipment'; bars: boolean; pike: boolean },
+  ) =>
+    request<Block>('/settings/block', {
+      method: 'PUT',
+      body: JSON.stringify({ ...data, confirm: true }),
+    }),
   getPlan: () => request<IPlanDay[]>('/plan'),
 
   // Consolidated Today endpoint
@@ -113,8 +125,9 @@ export const api = {
     }>(`/today${date ? `?date=${encodeURIComponent(date)}` : ''}`),
 
   // Sessions
-  getSessions: (from?: string, to?: string) => {
+  getSessions: (from?: string, to?: string, includeActive = false) => {
     const params = new URLSearchParams();
+    if (includeActive) params.set('includeActive', 'true');
     if (from) params.set('from', from);
     if (to) params.set('to', to);
     const query = params.toString() ? `?${params.toString()}` : '';
@@ -182,6 +195,7 @@ export const api = {
     }),
 
   skipDay: (data: {
+    prescription?: IPlanDay;
     date: string;
     planDayKey: string;
     skipReason: SkipReason;
@@ -238,6 +252,11 @@ export const api = {
 
   getSession: (id: string) => request<SessionDetailResponse>(`/sessions/${id}`),
 
+  undoSkip: (id: string) =>
+    request<ISession>('/sessions/' + id, {
+      method: 'PATCH',
+      body: JSON.stringify({ undoSkip: true }),
+    }),
   updateSession: (
     id: string,
     data: Omit<Partial<ISession>, 'finishedAt'> & { finishedAt?: string | null },

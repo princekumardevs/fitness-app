@@ -1,8 +1,24 @@
-import type { DeloadSession } from '@fitness-app/shared';
+import { skills, type DeloadSession } from '@fitness-app/shared';
 import { Session, type ISession } from '../models/Session.js';
 import { SetLog } from '../models/SetLog.js';
+import { DailyLog } from '../models/DailyLog.js';
+
+export async function weightsFor(slug: string, includePrior = false) {
+  const weights =
+    slug === 'weighted-pull-up' || slug === 'pull-up-bw'
+      ? await DailyLog.find({ weightKg: { $gt: 0 } })
+          .sort({ date: -1 })
+          .select('date weightKg')
+          .lean()
+      : [];
+  return (date: string) => {
+    const weight = weights.find((w) => (includePrior ? w.date <= date : w.date === date));
+    return weight ? { bodyweightKg: weight.weightKg, weightDate: weight.date } : {};
+  };
+}
 
 export const workingSetFilter = {
+  $nor: [{ exercise: { $in: skills } }],
   deletedAt: { $exists: false },
   status: { $nin: ['skipped', 'planned'] as const },
   isWarmup: { $ne: true },

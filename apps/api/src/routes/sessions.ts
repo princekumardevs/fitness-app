@@ -1,3 +1,6 @@
+import { Settings } from '../models/Settings.js';
+import { hybridDays, shiftDateIST } from '@fitness-app/shared';
+import { prescriptionSchema } from './plan.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { apiValidation, integer, timestamp } from '../validation.js';
@@ -15,6 +18,7 @@ import { SetLog } from '../models/SetLog.js';
 import { PlanDay } from '../models/PlanDay.js';
 import { IdentityError, insertSession, resolveSession } from '../services/recordIdentity.js';
 import { computeLastSetsByExercise, withSessionSummaries } from '../services/sessionHelper.js';
+import { analyticsStatus, completedFilter } from '../services/workoutHistory.js';
 import { purgeSoftDeletedRecords } from '../services/purgeService.js';
 
 export const sessionsRouter = Router();
@@ -35,6 +39,8 @@ export async function shiftRestOfWeekByOneDay(
   skippedPlanDayKey: string,
 ): Promise<void> {
   const { weekEnd } = getWeekRange(skipDate);
+  const block = (await Settings.findOne().select('block.start block.bars block.pike').lean())
+    ?.block;
   const [sy, sm, sd] = skipDate.split('-').map(Number);
   const skipD = new Date(Date.UTC(sy ?? 2026, (sm ?? 1) - 1, sd ?? 1, 12, 0, 0));
   const [ey, em, ed] = weekEnd.split('-').map(Number);
@@ -52,15 +58,20 @@ export async function shiftRestOfWeekByOneDay(
     const assignedKey = ALL_PLAN_KEYS[currentKeyIdx] ?? 'D7';
     currentKeyIdx = Math.min(currentKeyIdx + 1, ALL_PLAN_KEYS.length - 1);
 
+    const prescription = block
+      ? hybridDays(block, nextDateStr).find((d) => d.key === assignedKey)
+      : undefined;
     const existing = await Session.findOne({ date: nextDateStr, deletedAt: { $exists: false } });
     if (!existing) {
       await Session.create({
         date: nextDateStr,
         planDayKey: assignedKey,
+        prescription,
         status: 'planned',
       });
     } else if (existing.status === 'planned') {
       existing.planDayKey = assignedKey;
+      existing.prescription = prescription;
       await existing.save();
     }
 
@@ -91,8 +102,9 @@ export const sessionExerciseEntrySchema = z.object({
 });
 
 export const createSessionSchema = z.object({
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD'),
+  date: z.iso.date('Date must be YYYY-MM-DD'),
   planDayKey: z.string().min(1),
+  prescription: prescriptionSchema,
   status: z.enum(['planned', 'in_progress', 'completed', 'skipped']).optional(),
   startedAt: timestamp.optional().nullable(),
   finishedAt: timestamp.optional().nullable(),
@@ -102,15 +114,48 @@ export const createSessionSchema = z.object({
   skipNote: z.string().optional(),
   bodyArea: z.string().optional(),
   severity: integer.min(1).max(5).optional(),
-  multiDayEnd: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .optional(),
+  multiDayEnd: z.iso.date().optional(),
   shiftRestOfWeek: z.boolean().optional(),
   exercises: z.array(sessionExerciseEntrySchema).optional(),
 });
 
+async function skipAdditionalDays(
+  start: string,
+  end: string,
+  data: z.infer<typeof updateSessionSchema>,
+) {
+  const block = (await Settings.findOne().select('block.start block.bars block.pike').lean())
+    ?.block;
+  const { skipReason, skipNote, bodyArea, severity, multiDayEnd } = data;
+  for (let date = shiftDateIST(start, 1); date <= end; date = shiftDateIST(date, 1)) {
+    const planDayKey = getDayKeyFromDate(date);
+    const prescription = block
+      ? hybridDays(block, date).find((d) => d.key === planDayKey)
+      : undefined;
+    // Only insert missing days. Never replace a logged or interrupted workout.
+    await Session.updateOne(
+      { date, deletedAt: { $exists: false } },
+      {
+        $setOnInsert: {
+          date,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          planDayKey,
+          prescription,
+          status: 'skipped',
+          skipReason,
+          skipNote,
+          bodyArea,
+          severity,
+          multiDayEnd,
+        },
+      },
+      { upsert: true, timestamps: false },
+    );
+  }
+}
 export const updateSessionSchema = z.object({
+  undoSkip: z.literal(true).optional(),
   date: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -125,11 +170,7 @@ export const updateSessionSchema = z.object({
   skipNote: z.string().optional().nullable(),
   bodyArea: z.string().optional().nullable(),
   severity: integer.min(1).max(5).optional().nullable(),
-  multiDayEnd: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .optional()
-    .nullable(),
+  multiDayEnd: z.iso.date().optional().nullable(),
   shiftRestOfWeek: z.boolean().optional(),
   exercises: z.array(sessionExerciseEntrySchema).optional(),
 });
@@ -163,6 +204,13 @@ sessionsRouter.get('/sessions', requireAuth, async (req, res) => {
       }
     }
 
+    if (req.query['includeActive'] === 'true' && filter.date) {
+      filter.$or = [
+        { date: filter.date },
+        { status: 'in_progress', startedAt: { $type: 'date' }, finishedAt: null },
+      ];
+      delete filter.date;
+    }
     const sessions = await Session.find(filter).sort({ date: -1, startedAt: -1 }).lean();
     res.status(200).json(sessions);
   } catch (err) {
@@ -182,6 +230,10 @@ sessionsRouter.get('/sessions/history', requireAuth, async (req, res) => {
     }
 
     const { planDay, exercise, from, to, cursor, limit, includeDeleted } = parsed.data;
+    if (from && to && from > to) {
+      res.status(400).json({ error: 'End date precedes start date' });
+      return;
+    }
 
     const filter: Record<string, unknown> = {};
 
@@ -338,38 +390,17 @@ sessionsRouter.post('/sessions', requireAuth, async (req, res) => {
       parsed.data.multiDayEnd &&
       parsed.data.multiDayEnd > session.date
     ) {
-      const [sy, sm, sd] = session.date.split('-').map(Number);
-      const [ey, em, ed] = parsed.data.multiDayEnd.split('-').map(Number);
-      const curr = new Date(Date.UTC(sy ?? 2026, (sm ?? 1) - 1, (sd ?? 1) + 1, 12, 0, 0));
-      const endD = new Date(Date.UTC(ey ?? 2026, (em ?? 1) - 1, ed ?? 1, 12, 0, 0));
-
-      while (curr <= endD) {
-        const nextDateStr = curr.toISOString().slice(0, 10);
-        const dayKey = getDayKeyFromDate(nextDateStr);
-        await Session.findOneAndUpdate(
-          { date: nextDateStr, deletedAt: { $exists: false } },
-          {
-            $set: {
-              date: nextDateStr,
-              planDayKey: dayKey,
-              status: 'skipped',
-              skipReason: parsed.data.skipReason,
-              skipNote: parsed.data.skipNote,
-              bodyArea: parsed.data.bodyArea,
-              severity: parsed.data.severity,
-              multiDayEnd: parsed.data.multiDayEnd,
-            },
-          },
-          { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
-        );
-        curr.setUTCDate(curr.getUTCDate() + 1);
-      }
+      await skipAdditionalDays(session.date, parsed.data.multiDayEnd, parsed.data);
     }
 
     const key = ALL_PLAN_KEYS.find((day) => day === session.planDayKey);
-    const planDay = key ? await PlanDay.findOne({ key }).lean() : null;
+    const planDay = session.prescription ?? (key ? await PlanDay.findOne({ key }).lean() : null);
     const planSlugs = planDay?.items.map((i) => i.exercise) ?? [];
-    const lastSetsByExercise = await computeLastSetsByExercise(session._id, planSlugs);
+    const lastSetsByExercise = await computeLastSetsByExercise(
+      session._id,
+      planSlugs,
+      session.prescription?.sourceId,
+    );
 
     const responseBody: Record<string, unknown> = {
       ...session.toObject(),
@@ -414,21 +445,30 @@ sessionsRouter.get('/sessions/:id', requireAuth, async (req, res) => {
       .lean();
 
     const key = ALL_PLAN_KEYS.find((day) => day === session.planDayKey);
-    const planDay = key ? await PlanDay.findOne({ key }).lean() : null;
+    const planDay = session.prescription ?? (key ? await PlanDay.findOne({ key }).lean() : null);
     const planSlugs = planDay?.items.map((i) => i.exercise) ?? [];
     const setSlugs = sets.map((s) => s.exercise);
     const targetSlugs = Array.from(new Set([...planSlugs, ...setSlugs]));
 
-    const lastSetsByExercise = await computeLastSetsByExercise(session._id, targetSlugs);
+    const lastSetsByExercise = await computeLastSetsByExercise(
+      session._id,
+      targetSlugs,
+      session.prescription?.sourceId,
+    );
 
     // Fetch previous session of the same plan day for direct comparison
-    const previousSession = await Session.findOne({
-      planDayKey: session.planDayKey,
-      date: { $lt: session.date },
-      deletedAt: { $exists: false },
-    })
-      .sort({ date: -1, startedAt: -1 })
-      .lean();
+    const previousSession =
+      analyticsStatus(session) === 'completed'
+        ? await Session.findOne({
+            ...completedFilter,
+            'prescription.program': session.prescription?.program ?? null,
+            'prescription.name': session.prescription?.name ?? null,
+            planDayKey: session.planDayKey,
+            date: { $lt: session.date },
+          })
+            .sort({ date: -1, startedAt: -1 })
+            .lean()
+        : null;
 
     let previousSessionSets: unknown[] = [];
     if (previousSession) {
@@ -477,9 +517,62 @@ sessionsRouter.patch('/sessions/:id', requireAuth, async (req, res) => {
       updateData['finishedAt'] = new Date();
     }
 
-    const updated = await Session.findByIdAndUpdate(
-      id,
-      { $set: updateData },
+    const previous = await Session.findOne({ _id: id, deletedAt: { $exists: false } }).lean();
+    if (!previous) {
+      res.status(404).json({ error: 'Session not found' });
+      return;
+    }
+    if (
+      parsed.data.date &&
+      (parsed.data.date > getTodayDateIST() || !z.iso.date().safeParse(parsed.data.date).success)
+    ) {
+      res.status(400).json({ error: 'Invalid session date' });
+      return;
+    }
+    const unset: Record<string, 1> = {};
+    delete updateData.undoSkip;
+    if (parsed.data.undoSkip) {
+      if (previous.status !== 'skipped') {
+        res.json(previous);
+        return;
+      }
+      updateData.status =
+        previous.beforeSkip?.status ?? (previous.startedAt ? 'in_progress' : 'planned');
+      if (previous.beforeSkip?.finishedAt) updateData.finishedAt = previous.beforeSkip.finishedAt;
+      else unset.finishedAt = 1;
+    } else if (parsed.data.status === 'skipped' && previous.status !== 'skipped') {
+      updateData.beforeSkip = {
+        status: analyticsStatus(previous) ?? (previous.startedAt ? 'in_progress' : 'planned'),
+        finishedAt: previous.finishedAt,
+      };
+    } else if (parsed.data.status === 'in_progress') {
+      updateData.startedAt = previous.startedAt ?? updateData.startedAt ?? new Date();
+      if (previous.status === 'skipped') {
+        delete updateData.finishedAt;
+        unset.finishedAt = 1;
+      }
+    }
+    if (
+      parsed.data.undoSkip ||
+      parsed.data.status === 'in_progress' ||
+      (previous.status === 'skipped' && parsed.data.status === 'planned')
+    ) {
+      for (const field of [
+        'beforeSkip',
+        'skipReason',
+        'skipNote',
+        'bodyArea',
+        'severity',
+        'multiDayEnd',
+        'shiftRestOfWeek',
+      ]) {
+        delete updateData[field];
+        unset[field] = 1;
+      }
+    }
+    const updated = await Session.findOneAndUpdate(
+      { _id: id, deletedAt: { $exists: false }, updatedAt: previous.updatedAt ?? null },
+      { $set: updateData, $unset: unset },
       { returnDocument: 'after' },
     );
 
@@ -497,32 +590,7 @@ sessionsRouter.patch('/sessions/:id', requireAuth, async (req, res) => {
       parsed.data.multiDayEnd &&
       parsed.data.multiDayEnd > updated.date
     ) {
-      const [sy, sm, sd] = updated.date.split('-').map(Number);
-      const [ey, em, ed] = parsed.data.multiDayEnd.split('-').map(Number);
-      const curr = new Date(Date.UTC(sy ?? 2026, (sm ?? 1) - 1, (sd ?? 1) + 1, 12, 0, 0));
-      const endD = new Date(Date.UTC(ey ?? 2026, (em ?? 1) - 1, ed ?? 1, 12, 0, 0));
-
-      while (curr <= endD) {
-        const nextDateStr = curr.toISOString().slice(0, 10);
-        const dayKey = getDayKeyFromDate(nextDateStr);
-        await Session.findOneAndUpdate(
-          { date: nextDateStr, deletedAt: { $exists: false } },
-          {
-            $set: {
-              date: nextDateStr,
-              planDayKey: dayKey,
-              status: 'skipped',
-              skipReason: parsed.data.skipReason,
-              skipNote: parsed.data.skipNote,
-              bodyArea: parsed.data.bodyArea,
-              severity: parsed.data.severity,
-              multiDayEnd: parsed.data.multiDayEnd,
-            },
-          },
-          { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
-        );
-        curr.setUTCDate(curr.getUTCDate() + 1);
-      }
+      await skipAdditionalDays(updated.date, parsed.data.multiDayEnd, parsed.data);
     }
 
     res.status(200).json(updated);

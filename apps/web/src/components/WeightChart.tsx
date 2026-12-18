@@ -368,7 +368,7 @@ export const WeightChart: React.FC<WeightChartProps> = ({
         <p
           style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)', lineHeight: 1.4 }}
         >
-          Shaded corridor = 7-day average ± 0.125 kg (lean-bulk target: +0.25 kg/wk).
+          Shading follows the configured goal range.
         </p>
       )}
     </Card>

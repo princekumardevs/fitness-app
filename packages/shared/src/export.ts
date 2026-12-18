@@ -20,10 +20,15 @@ export interface SetExportRecord {
   reps?: number;
   rir?: number;
   isWarmup?: boolean;
+  seconds?: number;
+  assistance?: string;
+  loadUnit?: string;
 }
 
 export function serializeSetsToCSV(records: SetExportRecord[]): string {
   const headers = ['date', 'planDayKey', 'exercise', 'setIndex', 'load', 'reps', 'rir', 'isWarmup'];
+  const extended = records.some((r) => r.seconds != null || r.assistance != null || r.loadUnit);
+  if (extended) headers.push('seconds', 'assistance', 'loadUnit');
   const rows = records.map((r) =>
     [
       escapeCSV(r.sessionDate),
@@ -34,6 +39,7 @@ export function serializeSetsToCSV(records: SetExportRecord[]): string {
       escapeCSV(r.reps ?? ''),
       escapeCSV(r.rir ?? ''),
       escapeCSV(Boolean(r.isWarmup)),
+      ...(extended ? [escapeCSV(r.seconds), escapeCSV(r.assistance), escapeCSV(r.loadUnit)] : []),
     ].join(','),
   );
 

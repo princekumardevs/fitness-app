@@ -13,7 +13,7 @@ import type { Response } from 'express';
 import { isDeepStrictEqual } from 'node:util';
 import { Router } from 'express';
 import { z } from 'zod';
-import { getTodayDateIST, type NutritionGoal } from '@fitness-app/shared';
+import { phase, getTodayDateIST, type NutritionGoal } from '@fitness-app/shared';
 import { requireAuth } from '../middleware/auth.js';
 import { Settings } from '../models/Settings.js';
 import { apiValidation } from '../validation.js';
@@ -22,6 +22,95 @@ export const nutritionRouter = Router();
 const path = '/settings/nutrition';
 const initial: NutritionGoal = { version: 1, revision: 0, enabled: false, config: null };
 const kcal = z.int().positive().max(20000);
+const blockSchema = z
+  .strictObject({
+    start: z.iso.date().refine((date) => new Date(date).getUTCDay() === 1),
+    bars: z.boolean(),
+    pike: z.boolean(),
+    diet: z.strictObject({
+      kcal,
+      protein: z.int().positive().max(1000),
+      fat: z.int().positive().max(500),
+      meals: z.array(z.string().min(1).max(800)).length(6),
+      notes: z.string().max(2000),
+      estimates: z.array(z.string().max(120)).length(3),
+    }),
+  })
+  .refine((b) => b.diet.kcal >= 4 * b.diet.protein + 9 * b.diet.fat);
+const blockPath = '/settings/block';
+nutritionRouter.get(blockPath, requireAuth, async (_req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store').json((await Settings.findOne().lean())?.block ?? null);
+  } catch {
+    res.status(503).json({ error: 'Plan unavailable' });
+  }
+});
+nutritionRouter.put(blockPath, requireAuth, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const input = z
+    .discriminatedUnion('action', [
+      z.strictObject({
+        action: z.literal('activate'),
+        block: blockSchema,
+        confirm: z.literal(true),
+      }),
+      z.strictObject({ action: z.literal('maintenance'), kcal, confirm: z.literal(true) }),
+      z.strictObject({
+        action: z.literal('equipment'),
+        bars: z.boolean(),
+        pike: z.boolean(),
+        confirm: z.literal(true),
+      }),
+    ])
+    .safeParse(req.body);
+  if (!input.success) {
+    res.status(400).json({ error: 'Check plan and confirmation' });
+    return;
+  }
+  const data = input.data;
+  try {
+    const current = await Settings.findOne().lean();
+    if (!current && data.action !== 'activate') {
+      res.status(409).json({ error: 'Settings unavailable' });
+      return;
+    }
+    if (
+      data.action === 'activate' &&
+      current?.block &&
+      isDeepStrictEqual(current.block, data.block)
+    ) {
+      res.json(current.block);
+      return;
+    }
+    if (data.action === 'maintenance' && phase(current?.block, getTodayDateIST()) !== 'review') {
+      res.status(409).json({ error: 'Maintenance not due' });
+      return;
+    }
+    const saved = await Settings.findOneAndUpdate(
+      {
+        _id: current?._id ?? '000000000000000000000007',
+        block: data.action === 'activate' ? { $exists: false } : { $exists: true },
+        ...(data.action === 'maintenance' ? { 'block.maintenance': { $exists: false } } : {}),
+      },
+      {
+        $set:
+          data.action === 'activate'
+            ? { block: data.block }
+            : data.action === 'maintenance'
+              ? { 'block.maintenance': data.kcal }
+              : { 'block.bars': data.bars, 'block.pike': data.pike },
+      },
+      { returnDocument: 'after', upsert: !current },
+    ).lean();
+    if (!saved) {
+      res.status(409).json({ error: 'Review current plan' });
+      return;
+    }
+    res.json(saved.block);
+  } catch {
+    res.status(503).json({ error: 'Plan save unavailable' });
+  }
+});
 const pct = z.number().min(0).max(0.75);
 const rate = z.number().positive().max(20000);
 const config = z
@@ -73,6 +162,10 @@ nutritionRouter.put(path, requireAuth, async (req, res) => {
   const conflict = () => res.status(409).json({ error: 'Settings changed. Reload before saving.' });
   try {
     const settings = await Settings.findOne().lean();
+    if (phase(settings?.block, getTodayDateIST()) !== 'bulk') {
+      conflict();
+      return;
+    }
     const previous = settings?.nutrition ?? initial;
     if (previous.version !== 1 || previous.revision !== revision) {
       conflict();
@@ -98,7 +191,11 @@ nutritionRouter.put(path, requireAuth, async (req, res) => {
       }
       const updated = await mongoose.connection.transaction(async (session) => {
         const result = await Settings.updateOne(
-          { _id: settings._id, 'nutrition.revision': revision },
+          {
+            _id: settings._id,
+            'block.start': settings.block?.start ?? null,
+            'nutrition.revision': revision,
+          },
           { $set: { nutrition } },
           { session },
         );
@@ -117,6 +214,7 @@ nutritionRouter.put(path, requireAuth, async (req, res) => {
     const saved = await Settings.findOneAndUpdate(
       {
         _id: settings?._id ?? '000000000000000000000007',
+        ...(settings ? { 'block.start': settings.block?.start ?? null } : {}),
         'nutrition.revision': revision || { $exists: false },
       },
       { $set: { nutrition } },

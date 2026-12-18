@@ -1,3 +1,4 @@
+import { exerciseName, timed } from '@fitness-app/shared';
 import React, { useState } from 'react';
 import type {
   IPlanDay,
@@ -420,7 +421,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                         color: 'var(--color-text)',
                       }}
                     >
-                      {item.exercise.replace(/-/g, ' ')}
+                      {exerciseName(item.exercise)}
                     </span>
                   </div>
                   {item.notes && (
@@ -444,6 +445,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                     {item.sets}{' '}
                     <span style={{ color: 'var(--color-muted)', fontWeight: 400 }}>×</span>{' '}
                     {item.repMin}–{item.repMax}
+                    {timed(item.exercise) ? 's' : ''}
                   </span>
                   {item.restSec && (
                     <span

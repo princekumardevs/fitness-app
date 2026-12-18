@@ -8,6 +8,7 @@ import {
   useInfiniteQuery,
 } from '@tanstack/react-query';
 import {
+  validLogDate,
   getTodayDateIST,
   getDayKeyFromDate,
   type PlanDayKey,
@@ -21,6 +22,16 @@ import {
   type PainLogItem,
 } from '@fitness-app/shared';
 import { api, ApiError } from './api/client.ts';
+import { BlockPanel, blockKey } from './components/BlockPanel.tsx';
+import {
+  type Options,
+  type IPlanDay,
+  hybridDays,
+  trainingWeek,
+  totalLoad,
+  timed,
+  bodyweight,
+} from '@fitness-app/shared';
 import { TodayView } from './components/TodayView.tsx';
 import { RestTimer, readRestTimer, startRestTimer } from './components/RestTimer.tsx';
 import { SyncStatusBadge } from './components/SyncStatusBadge.tsx';
@@ -31,7 +42,7 @@ import { db } from './db/index.ts';
 import { liveQuery } from 'dexie';
 import { startSyncManager } from './db/syncManager.ts';
 import { newSet, operation, recordId, refreshAfterSync, write } from './db/queuedWrites.ts';
-import { fetchDailyLog, fetchSession } from './db/syncCache.ts';
+import { fetchWorkoutList, fetchDailyLog, fetchSession } from './db/syncCache.ts';
 import { usePWAInstall } from './hooks/usePWAInstall.ts';
 
 // Lazy-load secondary views to keep initial bundle tiny and fast
@@ -63,6 +74,14 @@ const CoachChatView = React.lazy(() =>
   import('./components/CoachChatView.tsx').then((m) => ({ default: m.CoachChatView })),
 );
 
+function active(s: ISession) {
+  return (
+    !s.deletedAt &&
+    !s.finishedAt &&
+    (!s.startedAt || s.date === getTodayDateIST(new Date(s.startedAt))) &&
+    (s.status === 'in_progress' || (!s.status && !!s.startedAt))
+  );
+}
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -96,7 +115,16 @@ type ActiveSessionWithDetails = ISession & {
 function MainApp() {
   const qc = useQueryClient();
   useEffect(() => refreshAfterSync(qc), [qc]);
-  const [todayDate] = useState(() => getTodayDateIST());
+  const [todayDate, setToday] = useState(() => getTodayDateIST());
+  useEffect(() => {
+    const tick = () => setToday(getTodayDateIST());
+    const timer = setInterval(tick, 30000);
+    window.addEventListener('focus', tick);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', tick);
+    };
+  }, []);
   const [selectedKey, setSelectedKey] = useState<PlanDayKey>(() => getDayKeyFromDate(todayDate));
   const [mainTab, setMainTab] = useState<
     'training' | 'volume' | 'progress' | 'daily' | 'history' | 'coach'
@@ -176,16 +204,79 @@ function MainApp() {
 
   // Fetch plan
   const {
-    data: planDays = [],
+    data: originalDays = [],
     isLoading: isPlanLoading,
     error: planError,
     refetch: refetchPlan,
   } = useQuery({
     queryKey: ['plan'],
-    queryFn: api.getPlan,
+    queryFn: async () => {
+      if (!navigator.onLine)
+        return JSON.parse(localStorage.getItem('workoutPlan') ?? '[]') as Awaited<
+          ReturnType<typeof api.getPlan>
+        >;
+      const days = await api.getPlan();
+      try {
+        localStorage.setItem('workoutPlan', JSON.stringify(days));
+      } catch {
+        /* Online logging stays available. */
+      }
+      return days;
+    },
+    staleTime: 0,
     refetchOnReconnect: true,
   });
 
+  const blockQuery = useQuery({
+    queryKey: blockKey,
+    queryFn: api.getBlock,
+    refetchOnReconnect: true,
+    enabled: isAuthenticated,
+    retry: false,
+    refetchOnWindowFocus: true,
+    staleTime: 0,
+  });
+  const block =
+    blockQuery.data?.start && Number.isFinite(Date.parse(blockQuery.data.start))
+      ? blockQuery.data
+      : null;
+  const schedule = useMemo(() => {
+    if (block) return { start: block.start, bars: block.bars, pike: block.pike };
+    if (!isAuthenticated || blockQuery.isSuccess) return null;
+    try {
+      return JSON.parse(localStorage.getItem('training-schedule') ?? 'null') as Pick<
+        import('@fitness-app/shared').Block,
+        'start' | 'bars' | 'pike'
+      > | null;
+    } catch {
+      return null;
+    }
+  }, [block, blockQuery.isSuccess, isAuthenticated]);
+  useEffect(() => {
+    if (!blockQuery.isSuccess) return;
+    try {
+      if (schedule) localStorage.setItem('training-schedule', JSON.stringify(schedule));
+      else localStorage.removeItem('training-schedule');
+    } catch {
+      /* Optional offline preview. */
+    }
+  }, [schedule, blockQuery.isSuccess]);
+  const [options, setOptions] = useState<Options>({});
+  const week = schedule ? trainingWeek(schedule.start, todayDate) : 0;
+  const easyKey = 'easy-' + schedule?.start + '-' + week;
+  const planDays = useMemo(
+    () =>
+      schedule && week > 0
+        ? hybridDays(schedule, todayDate, {
+            ...options,
+            easy: localStorage.getItem(easyKey) === 'yes',
+          })
+        : originalDays,
+    [schedule, week, options, todayDate, originalDays, easyKey],
+  );
+  const planFor = (date: string) =>
+    schedule && date >= schedule.start ? hybridDays(schedule, date, options) : originalDays;
+  const selectedPlan = planDays.find((d) => d.key === selectedKey);
   // Handle 401 auth error
   useEffect(() => {
     if (planError instanceof ApiError && planError.status === 401) {
@@ -201,15 +292,18 @@ function MainApp() {
     refetch: refetchToday,
   } = useQuery({
     queryKey: ['sessions', todayDate],
-    queryFn: () => api.getSessions(todayDate, todayDate),
+    queryFn: () => fetchWorkoutList(todayDate),
+    staleTime: 0,
     refetchOnReconnect: true,
     enabled: isAuthenticated,
   });
 
-  const ongoingTodaySession = todaySessions.find((s) => !s.finishedAt);
+  const ongoingTodaySession = todaySessions.find(active);
 
   // Today's session matching selected day key
-  const todaySessionForSelectedKey = todaySessions.find((s) => s.planDayKey === selectedKey);
+  const todaySessionForSelectedKey = todaySessions.find(
+    (s) => s.date === todayDate && s.planDayKey === selectedKey && !s.deletedAt,
+  );
   const isTodaySkipped = todaySessionForSelectedKey?.status === 'skipped';
   const todaySkipReason = todaySessionForSelectedKey?.skipReason;
   const todaySkipNote = todaySessionForSelectedKey?.skipNote;
@@ -259,24 +353,25 @@ function MainApp() {
   });
 
   // Fetch daily log for selected date — falls back to IndexedDB if offline
-  const { data: dailyLogs = [] } = useQuery({
+  const {
+    data: dailyLogs = [],
+    isLoading: dailyLoading,
+    isError: dailyError,
+    refetch: retryDaily,
+  } = useQuery({
     queryKey: ['daily', selectedDailyDate],
+    staleTime: 0,
     queryFn: async () => {
-      try {
-        if (typeof navigator !== 'undefined' && !navigator.onLine) {
-          const cached = await db.cachedDailyLogs.get(selectedDailyDate);
-          return cached ? [cached] : [];
-        }
-        return await fetchDailyLog(selectedDailyDate);
-      } catch {
+      if (!navigator.onLine) {
         const cached = await db.cachedDailyLogs.get(selectedDailyDate);
         return cached ? [cached] : [];
       }
+      return fetchDailyLog(selectedDailyDate);
     },
     enabled: isAuthenticated && mainTab === 'daily',
   });
 
-  const currentDailyLog = dailyLogs[0] ?? null;
+  const currentDailyLog = dailyLogs.find((l) => l.date === selectedDailyDate) ?? null;
 
   // Fetch weight insights
   const { data: weightInsights = { points: [], latest: null } } = useQuery({
@@ -341,13 +436,6 @@ function MainApp() {
     enabled: isAuthenticated && mainTab === 'progress',
   });
 
-  // Fetch weekly coaching review (Batch D)
-  const { data: weeklyReview = null, isLoading: isReviewLoading } = useQuery({
-    queryKey: ['insights', 'weekly-review', selectedDailyDate],
-    queryFn: () => api.getWeeklyReview(selectedDailyDate),
-    enabled: isAuthenticated && mainTab === 'daily',
-  });
-
   // Fetch paginated workout history
   const {
     data: historyData,
@@ -376,7 +464,14 @@ function MainApp() {
       }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
-    enabled: isAuthenticated && mainTab === 'history',
+    enabled:
+      isAuthenticated &&
+      mainTab === 'history' &&
+      !(
+        historyDateRange.from &&
+        historyDateRange.to &&
+        historyDateRange.from > historyDateRange.to
+      ),
   });
 
   const historySessions = useMemo(() => {
@@ -407,7 +502,19 @@ function MainApp() {
     map.set('lateral-raise', 'Lateral Raise');
     map.set('seated-db-shoulder-press', 'Seated DB Press');
 
-    for (const day of planDays) {
+    for (const day of [
+      ...originalDays,
+      ...planDays,
+      ...(block
+        ? ['Home', 'Park'].flatMap((saturday) =>
+            hybridDays(
+              { ...block, bars: true, pike: true },
+              new Date(Date.parse(block.start) + 35 * 86400000).toISOString().slice(0, 10),
+              { saturday: saturday as 'Home' | 'Park' },
+            ),
+          )
+        : []),
+    ]) {
       for (const item of day.items ?? []) {
         if (!map.has(item.exercise)) {
           const label = item.exercise
@@ -424,7 +531,7 @@ function MainApp() {
     }
 
     return Array.from(map.entries()).map(([slug, label]) => ({ slug, label }));
-  }, [planDays]);
+  }, [originalDays, block, planDays]);
 
   const handlePrevVolumeWeek = () => {
     const parts = selectedVolumeWeek.split('-').map(Number);
@@ -451,6 +558,7 @@ function MainApp() {
       setIsAuthenticated(true);
       setAuthError('');
       qc.invalidateQueries({ queryKey: ['plan'] });
+      void qc.invalidateQueries({ queryKey: blockKey });
     },
     onError: (err: Error) => {
       setAuthError(err.message || 'Incorrect passcode');
@@ -461,27 +569,21 @@ function MainApp() {
   const startSessionMutation = useMutation({
     mutationFn: async (key: PlanDayKey) => {
       // 1. If there's already an active/unfinished session for this exact day key, resume it
-      const matchingOngoing = todaySessions.find((s) => !s.finishedAt && s.planDayKey === key);
-      if (matchingOngoing) {
-        return matchingOngoing;
-      }
-
-      // 2. If there's an ongoing session for today with a different key that has NO sets logged,
-      // update its planDayKey to the newly requested key instead of locking the user to the old key
-      const emptyOngoing = todaySessions.find((s) => !s.finishedAt && s.planDayKey !== key);
-      if (emptyOngoing?._id) {
-        try {
-          const detail = await api.getSession(emptyOngoing._id);
-          if (!detail.sets || detail.sets.length === 0) {
-            return await api.updateSession(emptyOngoing._id, { planDayKey: key });
-          }
-        } catch {
-          // fallback to createSession
-        }
-      }
-
-      // 3. Otherwise create a new session for the selected key
-      return api.createSession({ date: todayDate, planDayKey: key });
+      const matchingOngoing = todaySessions.find(
+        (s) => active(s) && s.date === todayDate && s.planDayKey === key,
+      );
+      if (matchingOngoing) return matchingOngoing;
+      const planned = todaySessions.find(
+        (s) =>
+          s.date === todayDate &&
+          s.planDayKey === key &&
+          (s.status === 'planned' || s.status === 'skipped'),
+      );
+      if (planned?._id)
+        return api.updateSession(planned._id, { status: 'in_progress', finishedAt: null });
+      const prescription = planDays.find((d) => d.key === key && d.program);
+      if (prescription?.kind === 'rest') throw Error('Recovery day');
+      return api.createSession({ date: todayDate, planDayKey: key, prescription });
     },
     onSuccess: (session: ISession) => {
       if (session._id) {
@@ -505,7 +607,7 @@ function MainApp() {
       reps,
       setIndex,
       rir,
-      loadUnit = 'perHand',
+      loadUnit = totalLoad(exerciseSlug) ? 'total' : 'perHand',
       isWarmup = false,
     }: {
       exerciseSlug: string;
@@ -522,9 +624,10 @@ function MainApp() {
         newSet(activeSessionId, {
           exercise: exerciseSlug,
           setIndex,
-          load,
+          load: timed(exerciseSlug) ? undefined : load,
           loadUnit,
-          reps,
+          reps: timed(exerciseSlug) ? undefined : reps,
+          seconds: timed(exerciseSlug) ? reps : undefined,
           rir,
           isWarmup,
         }),
@@ -562,6 +665,7 @@ function MainApp() {
       return api.skipDay({
         date: todayDate,
         planDayKey: selectedKey,
+        prescription: selectedPlan?.program ? selectedPlan : undefined,
         skipReason: data.skipReason,
         skipNote: data.skipNote,
         bodyArea: data.bodyArea,
@@ -578,7 +682,7 @@ function MainApp() {
         message: 'Day marked as skipped',
         onUndo: async () => {
           if (session._id) {
-            await api.updateSession(session._id, { status: 'planned' });
+            await api.undoSkip(session._id);
             qc.invalidateQueries({ queryKey: ['sessions'] });
             qc.invalidateQueries({ queryKey: ['history'] });
             qc.invalidateQueries({ queryKey: ['insights'] });
@@ -590,7 +694,7 @@ function MainApp() {
 
   const undoSkipDayMutation = useMutation({
     mutationFn: async (sessionId: string) => {
-      return api.updateSession(sessionId, { status: 'planned' });
+      return api.undoSkip(sessionId);
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['sessions'] });
@@ -622,7 +726,7 @@ function MainApp() {
         message: 'Workout rest marked as skipped',
         onUndo: async () => {
           if (skippedId) {
-            await api.updateSession(skippedId, { status: 'in_progress', finishedAt: null });
+            await api.undoSkip(skippedId);
             setActiveSessionId(skippedId);
             setView('session');
             qc.invalidateQueries({ queryKey: ['sessions'] });
@@ -712,7 +816,7 @@ function MainApp() {
 
   const undoSkipSessionMutation = useMutation({
     mutationFn: async (sessionId: string) => {
-      return api.updateSession(sessionId, { status: 'completed' });
+      return api.undoSkip(sessionId);
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['sessions'] });
@@ -735,25 +839,27 @@ function MainApp() {
       prefillFromPlan?: boolean;
     }) => {
       const clientId = recordId('sess');
+      const effective = planFor(data.date).find((d) => d.key === data.planDayKey);
+      if (!validLogDate(data.date) || (effective?.program && effective.kind === 'rest'))
+        throw Error('Choose a training date');
       const parent = operation('session', clientId, {
         date: data.date,
         planDayKey: data.planDayKey,
+        prescription: effective?.program ? effective : undefined,
         notes: data.notes,
         clientId,
         status: 'in_progress',
       });
       parent.isNew = true;
       parent.payload.startedAt = parent.updatedAt;
-      const plan = data.prefillFromPlan
-        ? planDays.find((p) => p.key === data.planDayKey)
-        : undefined;
+      const plan = data.prefillFromPlan ? effective : undefined;
       const children = (plan?.items ?? []).flatMap((item) =>
         Array.from({ length: item.sets ?? 3 }, (_, i) =>
           newSet(clientId, {
             exercise: item.exercise,
             setIndex: i + 1,
-            load: 0,
-            reps: item.repMin ?? 10,
+            ...(!plan?.program ? { load: 0, reps: item.repMin ?? 10 } : {}),
+            loadUnit: totalLoad(item.exercise) ? 'total' : 'perHand',
           }),
         ),
       );
@@ -781,7 +887,15 @@ function MainApp() {
 
   const historyAddSetMutation = useMutation({
     mutationFn: ({ sessionId, exerciseSlug }: { sessionId: string; exerciseSlug: string }) =>
-      write(qc, newSet(sessionId, { exercise: exerciseSlug, setIndex: 1, load: 10, reps: 10 })),
+      write(
+        qc,
+        newSet(sessionId, {
+          exercise: exerciseSlug,
+          setIndex:
+            1 + (historySessionDetail?.sets.filter((s) => s.exercise === exerciseSlug).length ?? 0),
+          loadUnit: totalLoad(exerciseSlug) ? 'total' : 'perHand',
+        }),
+      ),
   });
 
   // Reorder sets in a history session
@@ -800,14 +914,52 @@ function MainApp() {
     },
   });
 
-  // Duplicate a history session
+  // Capture only exercise slots. Values stay in the prior-set projection.
+  const templateKey = React.useRef<{ source: string; id: string } | null>(null);
   const duplicateSessionMutation = useMutation({
-    mutationFn: (sessionId: string) => api.duplicateSession(sessionId),
-    onSuccess: (newSession) => {
-      qc.invalidateQueries({ queryKey: ['history'] });
-      if (newSession._id) {
-        setSelectedHistorySessionId(newSession._id);
+    mutationFn: async (id: string) => {
+      const source = historySessionDetail;
+      if (!source || source._id !== id) throw Error('Template unavailable');
+      const items = [
+        ...new Set(
+          source.sets.filter((s) => !s.deletedAt && s.status !== 'skipped').map((s) => s.exercise),
+        ),
+      ].map((exercise) => ({
+        exercise,
+        sets: source.sets.filter(
+          (s) => s.exercise === exercise && !s.deletedAt && s.status !== 'skipped',
+        ).length,
+        repMin: 1,
+        repMax: 20,
+        restSec: 90,
+      }));
+      if (templateKey.current?.source !== id)
+        templateKey.current = { source: id, id: recordId('template') };
+      const prescription: IPlanDay = {
+        key: source.planDayKey as PlanDayKey,
+        name: 'Template · ' + source.date,
+        kind: 'training',
+        program: 'template',
+        sourceId: id,
+        items,
+      };
+      return api.createSession({
+        date: todayDate,
+        planDayKey: source.planDayKey,
+        clientId: templateKey.current.id,
+        prescription,
+      });
+    },
+    onSuccess: (session) => {
+      templateKey.current = null;
+      if (session._id) {
+        setSelectedHistorySessionId(null);
+        setActiveSessionId(session._id);
+        setView('session');
+        setMainTab('training');
       }
+      void qc.invalidateQueries({ queryKey: ['history'] });
+      void qc.invalidateQueries({ queryKey: ['sessions'] });
     },
   });
 
@@ -836,14 +988,24 @@ function MainApp() {
   const finishSessionMutation = useMutation({
     mutationFn: ({ fatigue, notes }: { fatigue?: number; notes?: string }) => {
       if (!activeSessionId) throw new Error('No active session');
-      return api.updateSession(activeSessionId, {
-        status: 'completed',
-        finishedAt: new Date().toISOString(),
-        fatigue,
-        notes,
-      });
+      return write(
+        qc,
+        operation('session', activeSessionId, {
+          status: 'completed',
+          finishedAt: new Date().toISOString(),
+          fatigue,
+          notes,
+        }),
+      );
     },
-    onSuccess: () => {
+    onSuccess: (result) => {
+      if (result === 'conflict') throw new Error('Finish conflict');
+      try {
+        localStorage.removeItem('rest_timer_ends_at');
+      } catch {
+        /* Timer storage can be disabled. */
+      }
+      setRest(null);
       setActiveSessionId(null);
       setView('today');
       qc.invalidateQueries({ queryKey: ['sessions', todayDate] });
@@ -854,6 +1016,7 @@ function MainApp() {
   const saveDailyMutation = useMutation({
     mutationFn: (data: Partial<IDailyLog>) => {
       const date = data.date ?? selectedDailyDate;
+      if (!validLogDate(date)) throw new Error('Invalid date');
       const patch = { ...data, date };
       // A save of other metrics must not replay an unchanged calorie value.
       if (
@@ -862,12 +1025,31 @@ function MainApp() {
       )
         delete patch.calories;
       else patch.calorieRevision = crypto.randomUUID();
-      return write(qc, operation('daily', 'daily-' + date, patch));
+      for (const key of ['weightKg', 'steps', 'sleepHours', 'proteinG', 'note'] as const) {
+        if (patch[key] === undefined || patch[key] === currentDailyLog?.[key]) delete patch[key];
+      }
+      const id = 'daily-' + date;
+      if ('caloriesComplete' in patch && 'calories' in data) {
+        const { caloriesComplete, confirmedCalories, ...metrics } = patch;
+        return write(qc, operation('daily', id, metrics), [
+          operation('daily', id, {
+            date,
+            caloriesComplete,
+            confirmedCalories,
+            calorieRevision: patch.calorieRevision ?? currentDailyLog?.calorieRevision,
+          }),
+        ]);
+      }
+      return write(qc, operation('daily', id, patch));
     },
   });
 
   // Body measurements
-  const { data: measurements = [] } = useQuery({
+  const {
+    data: measurements = [],
+    isLoading: measurementsLoading,
+    isError: measurementsError,
+  } = useQuery({
     queryKey: ['measurements'],
     queryFn: () => api.getMeasurements(),
     enabled: isAuthenticated && mainTab === 'daily',
@@ -929,9 +1111,9 @@ function MainApp() {
   }
 
   // Active workout session
-  const currentPlanDay = planDays.find(
-    (d) => d.key === (activeSessionData?.planDayKey ?? selectedKey),
-  );
+  const currentPlanDay =
+    activeSessionData?.prescription ??
+    originalDays.find((d) => d.key === (activeSessionData?.planDayKey ?? selectedKey));
 
   return (
     <main className="min-h-screen bg-background text-primary px-3 sm:px-4 py-3 sm:py-5 pb-28 max-w-full overflow-x-hidden">
@@ -1068,7 +1250,7 @@ function MainApp() {
           {isViewingRecycleBin ? (
             <RecycleBinView
               items={recycleBinSessions}
-              planDays={planDays}
+              planDays={originalDays}
               isLoading={isRecycleBinLoading}
               isRestoring={restoreSessionMutation.isPending}
               restoringId={restoringSessionId}
@@ -1077,15 +1259,24 @@ function MainApp() {
             />
           ) : selectedHistorySessionId ? (
             <SessionDetailView
+              key={selectedHistorySessionId}
               session={historySessionDetail}
-              planDays={planDays}
+              planDays={
+                historySessionDetail?.prescription
+                  ? [historySessionDetail.prescription]
+                  : originalDays
+              }
               exercises={availableExercises.map((ex) => ({
                 slug: ex.slug,
                 name: ex.label,
               }))}
               isLoading={isHistoryDetailLoading}
               onBack={() => setSelectedHistorySessionId(null)}
-              onDuplicate={(id) => duplicateSessionMutation.mutate(id)}
+              onDuplicate={
+                duplicateSessionMutation.isPending
+                  ? undefined
+                  : (id) => duplicateSessionMutation.mutate(id)
+              }
               onDelete={(id) => setSessionToDeleteId(id)}
               onUpdateSession={(sessionId, data) =>
                 updateHistorySessionMutation.mutate({ sessionId, data })
@@ -1164,7 +1355,7 @@ function MainApp() {
           ) : (
             <HistoryView
               sessions={historySessions}
-              planDays={planDays}
+              planDays={originalDays}
               exercises={availableExercises.map((ex) => ({
                 slug: ex.slug,
                 name: ex.label,
@@ -1193,6 +1384,7 @@ function MainApp() {
               isOpen={showAddPastSession}
               onClose={() => setShowAddPastSession(false)}
               planDays={planDays}
+              plansForDate={planFor}
               existingSessionDates={historySessions.map((s) => s.date).filter(Boolean) as string[]}
               onSubmit={async (data) => {
                 await createPastSessionMutation.mutateAsync(data);
@@ -1258,8 +1450,14 @@ function MainApp() {
           }
         >
           <DailyView
+            block={block}
+            checkingBlock={blockQuery.isPending || blockQuery.isError}
+            today={todayDate}
             selectedDate={selectedDailyDate}
             onSelectDate={setSelectedDailyDate}
+            loading={dailyLoading}
+            error={dailyError}
+            retry={() => void retryDaily()}
             dailyLog={currentDailyLog}
             dailySyncState={
               saveDailyMutation.isError && saveDailyMutation.variables?.date === selectedDailyDate
@@ -1270,6 +1468,8 @@ function MainApp() {
             isSaving={saveDailyMutation.isPending}
             weightPoints={weightInsights.points}
             latestWeightInfo={weightInsights.latest}
+            measurementsLoading={measurementsLoading}
+            measurementsError={measurementsError}
             currentMeasurement={currentMeasurement}
             measurementHistory={measurements}
             onSaveMeasurement={(data) => saveMeasurementMutation.mutate(data)}
@@ -1278,8 +1478,6 @@ function MainApp() {
             projection4={weeklyStats?.projection4}
             weeklyRows={weeklyStats?.rows}
             maintenance={weeklyStats?.maintenance}
-            weeklyReview={weeklyReview}
-            isReviewLoading={isReviewLoading}
             onAskCoach={handleAskCoach}
           />
         </React.Suspense>
@@ -1299,10 +1497,53 @@ function MainApp() {
         </React.Suspense>
       ) : view === 'today' ? (
         <div className="animate-fade-in w-full">
+          {todaySessions
+            .filter(
+              (s) =>
+                active(s) &&
+                (s.date !== todayDate ||
+                  s.planDayKey !== selectedKey ||
+                  selectedPlan?.kind === 'rest' ||
+                  (!!s.prescription && s.prescription.name !== selectedPlan?.name)),
+            )
+            .map((s) => (
+              <button
+                key={s._id}
+                className="w-full min-h-12 font-bold bg-surface rounded-lg mb-3"
+                onClick={() => {
+                  setActiveSessionId(s._id!);
+                  setView('session');
+                }}
+              >
+                Resume {s.planDayKey} ·{' '}
+                {s.prescription?.name ?? originalDays.find((p) => p.key === s.planDayKey)?.name} ·{' '}
+                {s.date}
+              </button>
+            ))}
+          {blockQuery.isSuccess && (
+            <BlockPanel
+              key={block?.start ?? 'preview'}
+              block={block}
+              today={todayDate}
+              day={selectedKey}
+              options={{ ...options, easy: localStorage.getItem(easyKey) === 'yes' }}
+              setOptions={(next) => {
+                localStorage.setItem(easyKey, next.easy ? 'yes' : 'no');
+                setOptions(next);
+              }}
+            />
+          )}
           <TodayView
-            loading={loadingToday}
-            unavailable={(!!planError && !planDays.length) || todayError}
+            loading={loadingToday || isPlanLoading || (navigator.onLine && blockQuery.isPending)}
+            unavailable={
+              (navigator.onLine &&
+                blockQuery.isError &&
+                !(todaySessionForSelectedKey && active(todaySessionForSelectedKey))) ||
+              (!!planError && !planDays.length) ||
+              todayError
+            }
             onRetry={() => {
+              if (blockQuery.isError) void blockQuery.refetch();
               if (planError) void refetchPlan();
               if (todayError) void refetchToday();
             }}
@@ -1314,14 +1555,20 @@ function MainApp() {
             onSelectKey={setSelectedKey}
             onStartSession={(key) => startSessionMutation.mutate(key)}
             activeSessionId={
-              todaySessions.find((s) => !s.finishedAt && s.planDayKey === selectedKey)?._id
+              todaySessions.find(
+                (s) => active(s) && s.date === todayDate && s.planDayKey === selectedKey,
+              )?._id
             }
             onNavigateToDaily={() => setMainTab('daily')}
             readiness={readinessData?.readiness ?? null}
             isSkipped={isTodaySkipped}
             skipReason={todaySkipReason}
             skipNote={todaySkipNote}
-            onSkipDay={(data) => skipDayMutation.mutate(data)}
+            onSkipDay={
+              selectedPlan?.program && (selectedPlan.kind === 'rest' || selectedKey === 'D6')
+                ? undefined
+                : (data) => skipDayMutation.mutate(data)
+            }
             onUndoSkipDay={() =>
               todaySessionForSelectedKey?._id &&
               undoSkipDayMutation.mutate(todaySessionForSelectedKey._id)
@@ -1382,8 +1629,15 @@ function MainApp() {
                   lastSet?.reps ?? progression?.suggestedRepsMin ?? priorWorkingSet?.reps ?? 12;
                 addSetMutation.mutate({
                   exerciseSlug,
-                  load: defaultLoad,
-                  reps: defaultReps,
+                  load: bodyweight(exerciseSlug)
+                    ? (lastSet?.load ?? 0)
+                    : currentPlanDay.program
+                      ? (lastSet?.load ?? priorWorkingSet?.load)
+                      : defaultLoad,
+                  loadUnit:
+                    lastSet?.loadUnit ??
+                    (currentPlanDay.program ? undefined : priorWorkingSet?.loadUnit),
+                  reps: currentPlanDay.program ? undefined : defaultReps,
                   setIndex: exerciseSets.length + 1,
                 });
               }}
@@ -1422,7 +1676,9 @@ function MainApp() {
                   });
                 }
               }}
-              onFinishSession={(fatigue, notes) => finishSessionMutation.mutate({ fatigue, notes })}
+              onFinishSession={(fatigue, notes) =>
+                finishSessionMutation.mutateAsync({ fatigue, notes })
+              }
               onBackToToday={() => setView('today')}
               onTriggerTimer={(sec) => {
                 const timer = startRestTimer(sec);

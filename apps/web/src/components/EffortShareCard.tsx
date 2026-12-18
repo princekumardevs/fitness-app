@@ -8,30 +8,39 @@ interface EffortShareCardProps {
 
 export const EffortShareCard: React.FC<EffortShareCardProps> = ({ effortShare }) => {
   const [showFormula, setShowFormula] = useState(false);
-  const { totalWorkingSets, hardSets, hardSetPercentage, breakdown, status } = effortShare;
+  const { totalWorkingSets, hardSets, breakdown } = effortShare;
+  const hardSetPercentage = effortShare.ratedHardPercentage ?? effortShare.hardSetPercentage;
+  const status =
+    hardSetPercentage == null
+      ? 'insufficient_data'
+      : hardSetPercentage >= 80
+        ? 'high_effort'
+        : hardSetPercentage >= 60
+          ? 'moderate_effort'
+          : 'low_effort';
 
   const getStatusConfig = () => {
     switch (status) {
       case 'high_effort':
         return {
-          label: 'High Intensity (Optimal)',
+          label: 'High Intensity',
           badge: 'bg-surface-raised text-primary border-border',
           dot: 'bg-primary',
-          sub: '≥80% of sets taken to effective RIR 0–2 range for maximal growth.',
+          sub: 'Most rated sets are at RIR 0–2.',
         };
       case 'moderate_effort':
         return {
           label: 'Moderate Intensity',
           badge: 'bg-surface-raised text-muted border-border',
           dot: 'bg-muted',
-          sub: '60–79% hard sets. Push a bit closer to failure (RIR 1–2) on working sets.',
+          sub: '60–79% of rated sets are hard.',
         };
       case 'low_effort':
         return {
           label: 'Submaximal',
           badge: 'bg-surface-raised text-muted border-border',
           dot: 'bg-muted',
-          sub: '<60% hard sets. Most sets are RIR 3+; increase load or push closer to failure.',
+          sub: 'Under 60% of rated sets are hard. Follow the planned RIR.',
         };
       default:
         return {
@@ -81,7 +90,16 @@ export const EffortShareCard: React.FC<EffortShareCardProps> = ({ effortShare })
           {hardSetPercentage !== null ? `${hardSetPercentage}%` : '—'}
         </span>
         <span className="text-xs text-muted font-mono">
-          hard sets ({hardSets} / {totalWorkingSets} total working sets)
+          hard sets ({hardSets} /{' '}
+          {effortShare.rated == null
+            ? totalWorkingSets + ' total working sets'
+            : effortShare.rated + ' rated'}
+          )
+          <br />
+          Failure · {breakdown.rir0} at RIR 0 ·{' '}
+          {effortShare.failurePercentage == null ? '—' : effortShare.failurePercentage + '%'}
+          <br />
+          Coverage · {effortShare.rated ?? totalWorkingSets}/{totalWorkingSets} working sets rated
         </span>
       </div>
 
@@ -138,11 +156,10 @@ export const EffortShareCard: React.FC<EffortShareCardProps> = ({ effortShare })
           </div>
           <div className="leading-relaxed">
             <span className="text-primary font-medium">Hard Set Share</span> = (Sets at RIR 0–2 ÷
-            Total Working Sets) × 100%
+            Rated Working Sets) × 100%
           </div>
           <p className="text-[10px] text-muted leading-relaxed mt-0.5">
-            Non-warmup sets within 0 to 2 repetitions in reserve provide maximal motor unit
-            recruitment and mechanical tension for muscle hypertrophy. Target is ≥80% hard sets.
+            Failure share uses RIR 0 only. Warm-ups, skills and unrated sets are excluded.
           </p>
         </div>
       )}

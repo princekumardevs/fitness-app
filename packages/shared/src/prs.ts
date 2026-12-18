@@ -1,6 +1,9 @@
+import { bodyweight, timed } from './hybrid.js';
 import { isValidWorkingSet, type SetStatus } from './types.js';
 
 export interface LiftSet {
+  seconds?: number;
+  loadUnit?: 'total' | 'perHand';
   load?: number;
   reps?: number;
   isWarmup?: boolean;
@@ -9,12 +12,20 @@ export interface LiftSet {
 }
 
 export interface LiftSessionInput {
+  bodyweightKg?: number;
+  weightDate?: string;
   sessionId: string;
   date: string;
   sets: LiftSet[];
 }
 
 export interface LiftSessionPoint {
+  seconds?: number;
+  totalReps?: number;
+  totalSeconds?: number;
+  added1RM?: number;
+  weightDate?: string;
+  loadUnit?: 'total' | 'perHand';
   sessionId: string;
   date: string;
   topLoad: number;
@@ -61,24 +72,62 @@ export const MAX_REPS_FOR_1RM_ESTIMATE = 10;
  * that session used ≤ MAX_REPS_FOR_1RM_ESTIMATE (10) reps; Epley is unreliable
  * above that threshold.
  */
+export function matchingLoads<T extends LiftSessionInput>(rows: T[], slug: string) {
+  if (bodyweight(slug) || slug === 'weighted-pull-up') return { sessions: rows };
+  const unit = [...rows]
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .flatMap((row) => row.sets)
+    .find((s) => isValidWorkingSet(s) && (s.load ?? 0) > 0)?.loadUnit;
+  return {
+    loadUnit: unit,
+    sessions: unit
+      ? rows
+          .map((row) => ({ ...row, sets: row.sets.filter((s) => s.loadUnit === unit) }))
+          .filter((row) => row.sets.length > 0)
+      : rows,
+  };
+}
 export function calculateLiftProgress(
   sessions: LiftSessionInput[],
   exerciseSlug: string,
 ): ExercisePRs {
   // Sort chronologically ascending
-  const sortedSessions = [...sessions].sort((a, b) => a.date.localeCompare(b.date));
+  const sortedSessions = [...matchingLoads(sessions, exerciseSlug).sessions].sort((a, b) =>
+    a.date.localeCompare(b.date),
+  );
 
+  const bw = bodyweight(exerciseSlug);
+  const hold = timed(exerciseSlug);
+  const weighted = exerciseSlug === 'weighted-pull-up';
+  let record = 0;
   let runningMaxLoad = 0;
   let runningBest1RM = 0;
   const history: LiftSessionPoint[] = [];
 
   for (const session of sortedSessions) {
     const workingSets = session.sets.filter(
-      (s) => isValidWorkingSet(s) && s.load !== undefined && s.load > 0,
+      (s) =>
+        isValidWorkingSet(hold ? { ...s, reps: s.seconds } : s) &&
+        (hold || (bw && s.load != null) || (s.load ?? 0) > 0),
     );
 
     if (workingSets.length === 0) continue;
 
+    if (bw) {
+      const values = workingSets.map((s) => (hold ? s.seconds : s.reps) ?? 0);
+      const best = Math.max(...values),
+        total = values.reduce((a, b) => a + b, 0);
+      history.push({
+        sessionId: session.sessionId,
+        date: session.date,
+        topLoad: 0,
+        topReps: hold ? 0 : best,
+        ...(hold ? { seconds: best, totalSeconds: total } : { totalReps: total }),
+        isPR: record > 0 && best > record,
+      });
+      record = Math.max(record, best);
+      continue;
+    }
     let sessionTopLoad = 0;
     let sessionTopReps = 0;
     let sessionBest1RM = 0;
@@ -86,7 +135,14 @@ export function calculateLiftProgress(
     for (const set of workingSets) {
       const load = set.load ?? 0;
       const reps = set.reps ?? 0;
-      const est1RM = reps <= MAX_REPS_FOR_1RM_ESTIMATE ? calculate1RM(load, reps) : 0;
+      const est1RM =
+        reps <= MAX_REPS_FOR_1RM_ESTIMATE
+          ? weighted
+            ? session.bodyweightKg
+              ? calculate1RM(load + session.bodyweightKg, reps)
+              : 0
+            : calculate1RM(load, reps)
+          : 0;
 
       if (load > sessionTopLoad || (load === sessionTopLoad && reps > sessionTopReps)) {
         sessionTopLoad = load;
@@ -111,6 +167,13 @@ export function calculateLiftProgress(
     history.push({
       sessionId: session.sessionId,
       date: session.date,
+      loadUnit: workingSets[0]?.loadUnit,
+      ...(weighted && estimated1RM && session.bodyweightKg
+        ? {
+            added1RM: Math.round((estimated1RM - session.bodyweightKg) * 10) / 10,
+            weightDate: session.weightDate,
+          }
+        : {}),
       topLoad: sessionTopLoad,
       topReps: sessionTopReps,
       estimated1RM,

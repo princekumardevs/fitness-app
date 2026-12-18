@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { type ClientSession } from 'mongoose';
 import {
+  phase,
   evaluateNutrition,
   getTodayDateIST,
   getWeekRange,
@@ -127,6 +128,7 @@ async function calculate(goal: NutritionGoal | undefined, now: Date, session: Cl
 export async function reviewNutrition() {
   return mongoose.connection.transaction(async (session) => {
     const settings = await Settings.findOne().session(session).lean();
+    if (phase(settings?.block, getTodayDateIST()) !== 'bulk') throw new StaleReview();
     return (await calculate(settings?.nutrition, new Date(), session)).review;
   }, transactionOptions);
 }
@@ -171,6 +173,10 @@ export async function listDecisions() {
 
 export async function decideNutrition(input: NutritionChoice) {
   return mongoose.connection.transaction(async (session) => {
+    if (
+      phase((await Settings.findOne().session(session).lean())?.block, getTodayDateIST()) !== 'bulk'
+    )
+      throw new StaleReview();
     const prior = await history().findOne({ _id: input.revision }, { session });
     if (prior) {
       if (prior.outcome !== input.outcome || prior.proposedKcal !== input.proposedKcal)

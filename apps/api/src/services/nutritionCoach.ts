@@ -1,3 +1,5 @@
+import { phase, cutReview, defaultStart, cutEnd } from '@fitness-app/shared';
+import { DailyLog } from '../models/DailyLog.js';
 import { Settings } from '../models/Settings.js';
 import { listDecisions, reviewNutrition, StaleReview } from './nutritionDecisions.js';
 import { supportsDecisions } from './nutritionTransaction.js';
@@ -24,7 +26,31 @@ const explanations: Record<NutritionResult['reason'], string> = {
 };
 
 export async function nutritionFacts() {
-  const goal = (await Settings.findOne().lean())?.nutrition;
+  const settings = await Settings.findOne().lean();
+  const block = settings?.block;
+  const today = getTodayDateIST(),
+    mode = phase(block, today);
+  if (block && mode !== 'bulk') {
+    if (mode === 'cut') {
+      const rows = await DailyLog.find({ date: { $gte: defaultStart, $lte: cutEnd } }).lean();
+      const review = cutReview(rows, today);
+      return {
+        summary:
+          'Mini-cut · ' +
+          block.diet.kcal +
+          ' kcal/day. ' +
+          (review.loss === null ? '' : 'Completed-week loss ' + review.loss.toFixed(2) + ' kg. ') +
+          review.advice +
+          ' No automatic changes.',
+      };
+    }
+    return {
+      summary: block.maintenance
+        ? 'Confirmed maintenance · ' + block.maintenance + ' kcal/day.'
+        : 'Cut ended. Review maintenance in Daily before changing targets.',
+    };
+  }
+  const goal = settings?.nutrition;
   if (!(await supportsDecisions()))
     return { goal, summary: 'Authoritative nutrition review unavailable.' };
   const history = (await listDecisions()).slice(0, 4).map((d) => ({

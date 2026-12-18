@@ -75,3 +75,52 @@ test('production precache boots offline after reload and a new page preserves th
     reopened.getByTestId('set-row-' + item.clientId).locator('input[inputmode="numeric"]'),
   ).toHaveValue('9');
 });
+
+test('durable finish survives offline restart before ordered replay', async ({ page, context }) => {
+  await controlledPage(page);
+  const { item, sessionId } = await logFromToday(page);
+  await page.locator('header button:has-text("Finish")').click();
+  await page.getByRole('button', { name: 'Save & Finish' }).click();
+  await expect.poll(async () => (await queue(page)).length).toBe(2);
+  const saved = await queue(page);
+  expect(saved[1]?.payload).toMatchObject({
+    status: 'completed',
+    finishedAt: expect.any(String),
+    fatigue: 3,
+  });
+  await page.reload();
+  await expect(page.getByText('Offline', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('rest_timer_ends_at'))).toBeNull();
+  await expect(page.getByRole('button', { name: /Resume Workout/ })).toHaveCount(0);
+  expect(await queue(page)).toEqual(saved);
+  await context.setOffline(false);
+  await drained(page);
+  expect(await session(page, sessionId)).toMatchObject({
+    ...saved[1]!.payload,
+    sets: [{ clientId: item.clientId, reps: 9 }],
+  });
+});
+
+test('built app downloads both dated exports at 360 px', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await controlledPage(page);
+  await page.getByRole('button', { name: 'Weight', exact: true }).click();
+  await expect(page.getByText('Daily Metrics', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Next Day' })).toBeDisabled();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  for (const format of ['JSON', 'CSV']) {
+    const wait = page.waitForEvent('download');
+    await page.getByRole('link', { name: 'Export ' + format }).click();
+    const file = await wait;
+    expect(file.suggestedFilename()).toMatch(/^fittrack-export-\d{4}-\d{2}-\d{2}\.(csv|json)$/);
+    const chunks = [];
+    for await (const chunk of await file.createReadStream()) chunks.push(chunk);
+    const content = Buffer.concat(chunks).toString();
+    if (format === 'JSON')
+      expect(JSON.parse(content)).toMatchObject({
+        sets: expect.any(Array),
+        sessions: expect.any(Array),
+      });
+    else expect(content).toContain('FITTRACK WORKOUT SETS');
+  }
+});

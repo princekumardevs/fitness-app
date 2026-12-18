@@ -135,7 +135,8 @@ export const RecycleBinView: React.FC<RecycleBinViewProps> = ({
         /* Deleted Sessions List */
         <div className="flex flex-col gap-3">
           {items.map((item) => {
-            const planDayName = planDayNameMap.get(item.planDayKey) ?? item.planDayKey;
+            const planDayName =
+              item.prescription?.name ?? planDayNameMap.get(item.planDayKey) ?? item.planDayKey;
             const daysLeft = getDaysRemaining(item.deletedAt);
             const isItemRestoring = isRestoring && restoringId === item._id;
 

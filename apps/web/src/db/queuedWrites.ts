@@ -52,9 +52,22 @@ export function write(qc: QueryClient, op: Mutation, children: Mutation[] = []) 
       const key = ['daily', payload.date];
       void qc.cancelQueries({ queryKey: key }, { revert: false });
       qc.setQueryData<IDailyLog[]>(key, (old) => [
-        { ...applyDailyEdit(old?.[0], payload, String(payload.date)), updatedAt },
+        {
+          ...children.reduce<IDailyLog>(
+            (log, child) => applyDailyEdit(log, child.payload, String(payload.date)),
+            applyDailyEdit(old?.[0], payload, String(payload.date)),
+          ),
+          updatedAt,
+        },
       ]);
       return;
+    }
+    if (op.entity === 'session' && op.payload.finishedAt) {
+      void qc.cancelQueries({ queryKey: ['sessions'] }, { revert: false });
+      qc.setQueriesData<import('@fitness-app/shared').ISession[]>(
+        { queryKey: ['sessions'] },
+        (rows) => rows?.map((s) => (s._id === clientId ? { ...s, ...op.payload, updatedAt } : s)),
+      );
     }
     if (op.isNew && op.entity === 'session') return;
     const key = ['session', op.entity === 'session' ? clientId : payload.sessionId];

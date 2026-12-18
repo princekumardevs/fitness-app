@@ -1,3 +1,4 @@
+import { isSkill } from './hybrid.js';
 import { getWeekRange, shiftDateIST } from './date.js';
 import { isHardSet, type SetStatus } from './types.js';
 import { DEFAULT_VOLUME_BANDS, type VolumeBand } from './volume.js';
@@ -24,6 +25,9 @@ export interface RIRBreakdown {
 }
 
 export interface EffortShareResult {
+  rated?: number;
+  ratedHardPercentage?: number;
+  failurePercentage?: number | null;
   totalWorkingSets: number;
   hardSets: number;
   hardSetPercentage: number | null;
@@ -115,6 +119,7 @@ export function calculateEffortShare(
 ): EffortShareResult {
   const workingSets = sets.filter(
     (s) =>
+      !('exercise' in s && typeof s.exercise === 'string' && isSkill(s.exercise)) &&
       !s.isWarmup &&
       s.status !== 'skipped' &&
       s.status !== 'planned' &&
@@ -146,7 +151,15 @@ export function calculateEffortShare(
   }
 
   const hardSets = rir0 + rir1 + rir2;
+  const rated = hardSets + rir3Plus;
   const hardSetPercentage = Math.round((hardSets / workingSets.length) * 100);
+  if (!rated)
+    return {
+      ...calculateEffortShare([]),
+      totalWorkingSets: workingSets.length,
+      rated: 0,
+      failurePercentage: null,
+    };
 
   let status: EffortStatus = 'low_effort';
   if (hardSetPercentage >= 80) {
@@ -156,6 +169,9 @@ export function calculateEffortShare(
   }
 
   return {
+    rated,
+    ratedHardPercentage: Math.round((1000 * hardSets) / rated) / 10,
+    failurePercentage: Math.round((1000 * rir0) / rated) / 10,
     totalWorkingSets: workingSets.length,
     hardSets,
     hardSetPercentage,
@@ -318,7 +334,10 @@ export function calculateBalanceRatios(muscleCounts: Record<string, number>): Ba
       hamstringSets: hamstrings,
       ratio: null,
       status: 'insufficient_data',
-      suggestion: 'Log at least 3 leg hard sets to evaluate quad/hamstring balance.',
+      suggestion:
+        quads >= 3 && hamstrings === 0
+          ? 'Missing hamstring work. No rated hard sets recorded.'
+          : 'Log at least 3 leg hard sets to evaluate quad/hamstring balance.',
     };
   } else {
     const ratio = Math.round((quads / hamstrings) * 100) / 100;

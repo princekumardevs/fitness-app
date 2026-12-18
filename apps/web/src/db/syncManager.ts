@@ -104,9 +104,17 @@ async function coalesce(op: Mutation): Promise<void> {
   const current = pending
     .filter((item) => item.status !== 'failed' && item.entity === op.entity)
     .at(-1);
+  if (
+    op.entity === 'session' &&
+    op.payload.finishedAt &&
+    current?.payload.finishedAt &&
+    current.payload.status === 'completed'
+  )
+    return;
   // A confirmation must never inherit a pending calorie write or its timestamp.
   if (
     current?.id === undefined ||
+    (op.entity === 'session' && (op.payload.finishedAt || current.payload.finishedAt)) ||
     (op.entity === 'daily' &&
       Object.hasOwn(current.payload, 'caloriesComplete') !==
         Object.hasOwn(op.payload, 'caloriesComplete'))
@@ -244,6 +252,14 @@ export async function submitOperations(ops: [Mutation, ...Mutation[]], onQueued:
   try {
     await persistOperations(ops);
     onQueued();
+    if (
+      first.entity === 'session' &&
+      first.payload.status === 'completed' &&
+      first.payload.finishedAt
+    ) {
+      wake();
+      return 'queued' as const;
+    }
     if (!disposed && !authPaused && navigator.onLine) {
       if (isFlushing) {
         flushRequested = true;

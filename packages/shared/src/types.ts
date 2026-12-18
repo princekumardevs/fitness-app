@@ -1,3 +1,4 @@
+import { isSkill } from './hybrid.js';
 import { PlanDayKey } from './date.js';
 
 export interface IExercise {
@@ -11,6 +12,9 @@ export interface IExercise {
 }
 
 export interface IPlanItem {
+  rir?: string;
+  skill?: boolean;
+  perSide?: boolean;
   exercise: string; // slug
   sets: number;
   repMin: number;
@@ -20,6 +24,8 @@ export interface IPlanItem {
 }
 
 export interface IPlanDay {
+  program?: 'hybrid' | 'template';
+  sourceId?: string;
   _id?: string;
   key: PlanDayKey;
   name: string;
@@ -67,6 +73,7 @@ export interface ISessionExerciseEntry {
 }
 
 export interface ISession {
+  prescription?: IPlanDay;
   _id?: string;
   date: string; // YYYY-MM-DD
   planDayKey: string;
@@ -90,6 +97,8 @@ export interface ISession {
 }
 
 export interface ISetLog {
+  seconds?: number;
+  assistance?: string;
   _id?: string;
   sessionId: string;
   exercise: string; // slug
@@ -133,6 +142,7 @@ export function resolveSetStatus(set: Partial<ISetLog>): SetStatus {
 }
 
 export interface SetFilterable {
+  exercise?: string;
   isWarmup?: boolean;
   status?: SetStatus;
   deletedAt?: string | Date | null;
@@ -145,6 +155,7 @@ export interface SetFilterable {
  * not warmup, not skipped/planned, not soft-deleted, and reps >= 1.
  */
 export function isValidWorkingSet(set: SetFilterable): boolean {
+  if (set.exercise && isSkill(set.exercise)) return false;
   if (set.isWarmup) return false;
   if (set.status === 'skipped' || set.status === 'planned') return false;
   if (set.deletedAt) return false;

@@ -1,3 +1,4 @@
+import { timed, loadLabel, isSkill } from '@fitness-app/shared';
 import React, { useState, useEffect, useRef } from 'react';
 import type { ISetLog } from '@fitness-app/shared';
 import { REASON_CONFIG } from './SkipBottomSheet.tsx';
@@ -65,7 +66,12 @@ const SetRowComponent: React.FC<SetRowProps> = ({
   onSkip,
   onUnskip,
 }) => {
-  const isCompleted = set.rir != null;
+  const hold = timed(set.exercise);
+  const amount = hold ? set.seconds : set.reps;
+  const max = hold ? 3600 : 100;
+  const amountPatch = (n?: number) => (hold ? { seconds: n } : { reps: n });
+  const [invalid, setInvalid] = useState('');
+  const isCompleted = isSkill(set.exercise) ? !!amount : set.rir != null;
   const isSkipped = set.status === 'skipped';
   const reasonConfig = set.skipReason ? REASON_CONFIG[set.skipReason] : null;
 
@@ -74,7 +80,7 @@ const SetRowComponent: React.FC<SetRowProps> = ({
     set.load !== undefined ? String(set.load) : '',
   );
   const [localReps, setLocalReps] = useState<string>(() =>
-    set.reps !== undefined ? String(set.reps) : '',
+    amount !== undefined ? String(amount) : '',
   );
 
   const isEditingLoadRef = useRef(false);
@@ -89,9 +95,9 @@ const SetRowComponent: React.FC<SetRowProps> = ({
 
   useEffect(() => {
     if (!isEditingRepsRef.current) {
-      setLocalReps(set.reps !== undefined ? String(set.reps) : '');
+      setLocalReps(amount !== undefined ? String(amount) : '');
     }
-  }, [set.reps]);
+  }, [amount]);
 
   useEffect(() => {
     return () => {
@@ -111,17 +117,27 @@ const SetRowComponent: React.FC<SetRowProps> = ({
     return Number.isFinite(value) ? Math.max(0, Math.round(value * 10) / 10) : undefined;
   };
   const parseReps = (raw: string) => {
-    const value = parseInt(raw, 10);
+    const value = Number(raw);
     return Number.isFinite(value) && value > 0 ? value : undefined;
   };
 
   const handleLoadInput = (raw: string) => {
+    if (raw && (!Number.isFinite(+raw) || +raw < 0 || +raw > 200)) {
+      setInvalid('Enter 0–200 kg');
+      return;
+    }
+    setInvalid('');
     setLocalLoad(raw);
     triggerDebouncedUpdate({ load: parseLoad(raw) });
   };
   const handleRepsInput = (raw: string) => {
+    if (raw && (!Number.isInteger(+raw) || +raw < 1 || +raw > max)) {
+      setInvalid('Enter 1–' + max + (hold ? ' seconds' : ' reps'));
+      return;
+    }
+    setInvalid('');
     setLocalReps(raw);
-    triggerDebouncedUpdate({ reps: parseReps(raw) });
+    triggerDebouncedUpdate(amountPatch(parseReps(raw)));
   };
   const handleLoadBlur = () => {
     isEditingLoadRef.current = false;
@@ -135,17 +151,17 @@ const SetRowComponent: React.FC<SetRowProps> = ({
     if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
     const reps = parseReps(localReps);
     setLocalReps(String(reps ?? ''));
-    if (reps !== set.reps) onUpdate({ reps });
+    if (reps !== amount) onUpdate(amountPatch(reps));
   };
   const handleStepLoad = (delta: number) => {
-    const load = parseLoad(String((set.load ?? 0) + delta));
+    const load = parseLoad(String(Math.min(200, (set.load ?? 0) + delta)));
     setLocalLoad(String(load));
     if (load !== set.load) onUpdate({ load });
   };
   const handleStepReps = (delta: number) => {
-    const reps = Math.max(1, (set.reps ?? 0) + delta);
+    const reps = Math.min(max, Math.max(1, (amount ?? 0) + delta));
     setLocalReps(String(reps));
-    if (reps !== set.reps) onUpdate({ reps });
+    if (reps !== amount) onUpdate(amountPatch(reps));
   };
 
   const handleRirSelect = (rir: number) => {
@@ -341,58 +357,72 @@ const SetRowComponent: React.FC<SetRowProps> = ({
         </div>
       </div>
 
+      {invalid && <p role="alert">{invalid}</p>}
+      {isSkill(set.exercise) && (
+        <input
+          aria-label="Assistance"
+          placeholder="Assistance (optional)"
+          className="w-full p-2 bg-surface-raised"
+          maxLength={80}
+          defaultValue={set.assistance}
+          onBlur={(e) => {
+            if (e.target.value !== (set.assistance ?? '')) onUpdate({ assistance: e.target.value });
+          }}
+        />
+      )}
       {/* Load & Reps steppers row */}
       <div className="set-steppers grid grid-cols-2 gap-2 sm:gap-3">
-        {/* Load (kg) */}
-        <div className="flex flex-col gap-1">
-          <label
-            className="font-semibold tracking-[0.08em] uppercase"
-            style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)' }}
-          >
-            Load (kg)
-          </label>
-          <div
-            className="flex items-stretch overflow-hidden"
-            style={{
-              height: 'var(--stepper-button)',
-              border: '1px solid var(--color-border)',
-              borderRadius: 'var(--radius-md)',
-              background: 'var(--color-surface)',
-            }}
-          >
-            <StepBtn label="-2.5" onClick={() => handleStepLoad(-2.5)}>
-              −2.5
-            </StepBtn>
-            <input
-              type="number"
-              step="0.5"
-              inputMode="decimal"
-              value={localLoad}
-              aria-label="Load (kg)"
-              onFocus={() => {
-                isEditingLoadRef.current = true;
+        {!hold && (
+          <div className="flex flex-col gap-1">
+            <label
+              className="font-semibold tracking-[0.08em] uppercase"
+              style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)' }}
+            >
+              {loadLabel(set.exercise, set.loadUnit)}
+            </label>
+            <div
+              className="flex items-stretch overflow-hidden"
+              style={{
+                height: 'var(--stepper-button)',
+                border: '1px solid var(--color-border)',
+                borderRadius: 'var(--radius-md)',
+                background: 'var(--color-surface)',
               }}
-              onChange={(e) => handleLoadInput(e.target.value)}
-              onBlur={handleLoadBlur}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') e.currentTarget.blur();
-              }}
-              placeholder="—"
-              style={setValueStyle}
-            />
-            <StepBtn label="+2.5" onClick={() => handleStepLoad(2.5)}>
-              +2.5
-            </StepBtn>
+            >
+              <StepBtn label="-2.5" onClick={() => handleStepLoad(-2.5)}>
+                −2.5
+              </StepBtn>
+              <input
+                type="number"
+                min={0}
+                max={200}
+                step="any"
+                inputMode="decimal"
+                value={localLoad}
+                aria-label="Load (kg)"
+                onFocus={() => {
+                  isEditingLoadRef.current = true;
+                }}
+                onChange={(e) => handleLoadInput(e.target.value)}
+                onBlur={handleLoadBlur}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') e.currentTarget.blur();
+                }}
+                placeholder="—"
+                style={setValueStyle}
+              />
+              <StepBtn label="+2.5" onClick={() => handleStepLoad(2.5)}>
+                +2.5
+              </StepBtn>
+            </div>
           </div>
-        </div>
-
-        {/* Reps */}
+        )}
         <div className="flex flex-col gap-1">
           <label
             className="font-semibold tracking-[0.08em] uppercase"
             style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)' }}
           >
-            Reps
+            {hold ? 'Seconds' : 'Reps'}
           </label>
           <div
             className="flex items-stretch overflow-hidden"
@@ -410,7 +440,9 @@ const SetRowComponent: React.FC<SetRowProps> = ({
               type="number"
               inputMode="numeric"
               value={localReps}
-              aria-label="Reps"
+              aria-label={hold ? 'Seconds' : 'Reps'}
+              min={1}
+              max={max}
               onFocus={() => {
                 isEditingRepsRef.current = true;
               }}
@@ -438,35 +470,37 @@ const SetRowComponent: React.FC<SetRowProps> = ({
           RIR
         </label>
         <div className="flex items-center gap-1.5 sm:gap-2">
-          {RIR_OPTIONS.map((rir) => {
-            const isSelected = set.rir === rir;
-            const label = rir === 3 ? '3+' : String(rir);
-            return (
-              <button
-                key={rir}
-                type="button"
-                aria-pressed={isSelected}
-                onClick={() => handleRirSelect(rir)}
-                className="flex-1 min-w-0 flex items-center justify-center font-semibold select-none active:scale-95 transition-all duration-150"
-                style={{
-                  minHeight: 'var(--tap-min)',
-                  height: 'var(--tap-min)',
-                  borderRadius: 'var(--radius-full)',
-                  background: isSelected ? 'var(--color-primary)' : 'var(--color-surface)',
-                  color: isSelected ? 'var(--color-on-primary)' : 'var(--color-muted)',
-                  border: isSelected
-                    ? '1px solid var(--color-primary)'
-                    : '1px solid var(--color-border)',
-                  fontFamily: 'var(--font-mono)',
-                  fontSize: 'clamp(0.95rem, 3.2vw, 1.25rem)',
-                  transitionDuration: 'var(--duration-fast)',
-                  touchAction: 'manipulation',
-                }}
-              >
-                {label}
-              </button>
-            );
-          })}
+          {RIR_OPTIONS.filter((rir) => set.exercise !== 'assisted-pistol-squat' || rir >= 3).map(
+            (rir) => {
+              const isSelected = set.rir === rir;
+              const label = rir === 3 ? '3+' : String(rir);
+              return (
+                <button
+                  key={rir}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => handleRirSelect(rir)}
+                  className="flex-1 min-w-0 flex items-center justify-center font-semibold select-none active:scale-95 transition-all duration-150"
+                  style={{
+                    minHeight: 'var(--tap-min)',
+                    height: 'var(--tap-min)',
+                    borderRadius: 'var(--radius-full)',
+                    background: isSelected ? 'var(--color-primary)' : 'var(--color-surface)',
+                    color: isSelected ? 'var(--color-on-primary)' : 'var(--color-muted)',
+                    border: isSelected
+                      ? '1px solid var(--color-primary)'
+                      : '1px solid var(--color-border)',
+                    fontFamily: 'var(--font-mono)',
+                    fontSize: 'clamp(0.95rem, 3.2vw, 1.25rem)',
+                    transitionDuration: 'var(--duration-fast)',
+                    touchAction: 'manipulation',
+                  }}
+                >
+                  {label}
+                </button>
+              );
+            },
+          )}
         </div>
       </div>
     </div>

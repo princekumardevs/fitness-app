@@ -1,3 +1,5 @@
+import { WeightChart } from './WeightChart.tsx';
+import { HistoricalReview } from './HistoricalReview.tsx';
 import React from 'react';
 import type {
   IDailyLog,
@@ -9,18 +11,24 @@ import type {
   MaintenanceEstimate,
   WeeklyReviewMetrics,
 } from '@fitness-app/shared';
-import { formatDisplayDate } from '@fitness-app/shared';
-import { WeightStatsCard } from './WeightStatsCard.tsx';
-import { WeightChart } from './WeightChart.tsx';
+import { getTodayDateIST, formatDisplayDate } from '@fitness-app/shared';
+import { phase, type Block } from '@fitness-app/shared';
+import { CutPanel } from './BlockPanel.tsx';
 import { DailyLogForm } from './DailyLogForm.tsx';
 import { MeasurementsSection } from './MeasurementsSection.tsx';
 import { ExportSection } from './ExportSection.tsx';
 import { WeeklyStatsTable } from './WeeklyStatsTable.tsx';
-import { MaintenanceCard } from './MaintenanceCard.tsx';
 import { NutritionPreview } from './NutritionPreview.tsx';
-import { WeeklyReviewCard } from './WeeklyReviewCard.tsx';
 
 interface DailyViewProps {
+  block?: Block | null;
+  today?: string;
+  checkingBlock?: boolean;
+  measurementsLoading?: boolean;
+  measurementsError?: boolean;
+  loading?: boolean;
+  error?: boolean;
+  retry?: () => void;
   selectedDate: string;
   onSelectDate: (date: string) => void;
   dailyLog?: IDailyLog | null;
@@ -56,35 +64,29 @@ function shiftDateString(dateStr: string, deltaDays: number): string {
 }
 
 export const DailyView: React.FC<DailyViewProps> = ({
+  measurementsLoading,
+  measurementsError,
+  loading,
+  error,
+  retry,
   selectedDate,
   onSelectDate,
   dailyLog,
   dailySyncState,
   onSaveDailyLog,
   isSaving,
+  block,
+  today = getTodayDateIST(),
+  checkingBlock,
   weightPoints,
-  latestWeightInfo,
   currentMeasurement,
   measurementHistory = [],
   onSaveMeasurement,
   isSavingMeasurement,
-  trendBand,
-  projection4,
   weeklyRows = [],
-  maintenance = null,
-  weeklyReview = null,
-  isReviewLoading = false,
   onAskCoach,
 }) => {
-  const lastDate =
-    [...(trendBand ?? [])].reverse().find((p) => p.movingAverage !== null)?.date ??
-    weightPoints[weightPoints.length - 1]?.date;
-
-  // Count qualifying weeks for maintenance progress indicator
-  const qualifyingWeeks = weeklyRows.filter(
-    (r) => r.calAvg !== null && r.weightAvg !== null && r.daysLogged >= 4,
-  ).length;
-
+  const [showBulk, setShowBulk] = React.useState(false);
   return (
     <div className="flex flex-col gap-6 w-full max-w-xl mx-auto pb-24 animate-in fade-in duration-150">
       {/* Page header */}
@@ -156,6 +158,7 @@ export const DailyView: React.FC<DailyViewProps> = ({
         <button
           type="button"
           aria-label="Next Day"
+          disabled={selectedDate >= getTodayDateIST()}
           onClick={() => onSelectDate(shiftDateString(selectedDate, 1))}
           className="flex items-center justify-center font-bold text-lg hover:opacity-70 active:opacity-50 transition-opacity"
           style={{
@@ -169,57 +172,71 @@ export const DailyView: React.FC<DailyViewProps> = ({
         </button>
       </div>
 
-      {/* KPI Stats Card */}
-      <WeightStatsCard
-        latestWeight={latestWeightInfo?.weightKg}
-        movingAverage={latestWeightInfo?.movingAverage}
-        weeklyRate={latestWeightInfo?.weeklyRate}
-        status={latestWeightInfo?.status}
-      />
-
-      {/* Weight Trend Chart — with trend band + 4-week projection */}
-      <WeightChart
-        points={weightPoints}
-        trendBand={trendBand}
-        projection={projection4}
-        lastDate={lastDate}
-        onAskCoach={onAskCoach}
-      />
-
-      {/* Daily Metrics Form */}
-      <DailyLogForm
-        date={selectedDate}
-        initialData={dailyLog}
-        syncState={dailySyncState}
-        onSave={onSaveDailyLog}
-        isSaving={isSaving}
-      />
-
-      {/* Weekly Coaching Review */}
-      {weeklyReview && (
-        <WeeklyReviewCard
-          metrics={weeklyReview.metrics}
-          summary={weeklyReview.summary}
-          isLoading={isReviewLoading}
+      {loading ? (
+        <p role="status">Loading daily metrics…</p>
+      ) : error ? (
+        <button onClick={retry}>Couldn’t load metrics. Retry</button>
+      ) : (
+        <>
+          {!navigator.onLine && (
+            <p>Offline · {dailyLog ? 'Cached values' : 'No saved copy on this device'}</p>
+          )}
+          <DailyLogForm
+            key={selectedDate}
+            date={selectedDate}
+            initialData={dailyLog}
+            syncState={dailySyncState}
+            onSave={onSaveDailyLog}
+            isSaving={isSaving}
+          />
+        </>
+      )}
+      {(!showBulk || (block && phase(block, today) !== 'bulk')) && weightPoints.length > 0 && (
+        <WeightChart points={weightPoints} />
+      )}
+      {checkingBlock ? (
+        <p>Waiting for current goal. Reconnect to review.</p>
+      ) : block && phase(block, today) !== 'bulk' ? (
+        <CutPanel
+          block={block}
+          date={selectedDate}
+          today={today}
+          log={dailyLog}
+          onAsk={onAskCoach}
+        />
+      ) : (
+        <NutritionPreview
+          onToggle={setShowBulk}
+          onSelectDate={(date) => {
+            onSelectDate(date);
+            window.scrollTo(0, 0);
+          }}
           onAskCoach={onAskCoach}
         />
       )}
+      {weeklyRows.length > 0 && (
+        <details>
+          <summary className="min-h-11">Weekly logged averages</summary>
+          <WeeklyStatsTable rows={weeklyRows} />
+        </details>
+      )}
 
-      {/* Weekly Summary Table */}
-      {weeklyRows.length > 0 && <WeeklyStatsTable rows={weeklyRows} />}
-
-      {/* Adaptive Maintenance Card */}
-      <MaintenanceCard maintenance={maintenance} weeksAvailable={qualifyingWeeks} />
-      <NutritionPreview onAskCoach={onAskCoach} />
-
+      <HistoricalReview today={today} onSelectDate={onSelectDate} />
       {/* Body Measurements */}
-      <MeasurementsSection
-        date={selectedDate}
-        currentMeasurement={currentMeasurement}
-        history={measurementHistory}
-        onSave={(data) => onSaveMeasurement?.(data)}
-        isSaving={isSavingMeasurement}
-      />
+      {measurementsLoading ? (
+        <p>Loading measurements…</p>
+      ) : measurementsError ? (
+        <p>Measurements unavailable. Reconnect to refresh.</p>
+      ) : (
+        <MeasurementsSection
+          key={selectedDate}
+          date={selectedDate}
+          currentMeasurement={currentMeasurement}
+          history={measurementHistory}
+          onSave={(data) => onSaveMeasurement?.(data)}
+          isSaving={isSavingMeasurement}
+        />
+      )}
 
       {/* Data Export */}
       <ExportSection />

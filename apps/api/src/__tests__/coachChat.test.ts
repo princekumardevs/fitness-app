@@ -1,3 +1,4 @@
+import { Settings } from '../models/Settings.js';
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import request from 'supertest';
 import { MongoMemoryServer } from 'mongodb-memory-server';
@@ -109,6 +110,31 @@ describe('Coach Chat API (POST /api/v1/coach/chat)', () => {
     expect(await Message.countDocuments({ role: 'assistant' })).toBe(0);
   });
 
+  it('uses local facts on failure without logging a second unanswered question', async () => {
+    const message = 'Explain my current nutrition review';
+    const call = () =>
+      request(app)
+        .post('/api/v1/coach/chat')
+        .set('Cookie', ['token=' + authToken])
+        .send({ message });
+    toolCallMock.mockRejectedValue(new Error('private failure'));
+    await call();
+    await call();
+    expect(await Message.countDocuments({ role: 'user' })).toBe(1);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-12-24T00:00:00Z'));
+      await Settings.create({ block: { start: '2026-12-21', diet: { kcal: 2000 } } });
+      const result = await call();
+      expect(result.text).toContain('Mini-cut');
+      expect(result.text).toContain('event: done');
+      expect(result.text).not.toContain('private failure');
+      expect(await Message.countDocuments({ role: 'user' })).toBe(1);
+    } finally {
+      vi.useRealTimers();
+      await Settings.deleteMany({});
+    }
+  });
   afterAll(async () => {
     await disconnectDb();
     if (mongod) await mongod.stop();

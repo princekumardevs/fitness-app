@@ -1,4 +1,5 @@
 import {
+  trainingWeek,
   calculateAdherence,
   getDayKeyFromDate,
   getTodayDateIST,
@@ -7,12 +8,13 @@ import {
   type AdherenceSessionInput,
 } from '@fitness-app/shared';
 import { analyticsStatus } from './workoutHistory.js';
+import { Settings } from '../models/Settings.js';
 import { PlanDay } from '../models/PlanDay.js';
 import { Session } from '../models/Session.js';
 
 export async function loadAdherence(weeks: number, today = getTodayDateIST()) {
   const from = shiftDateIST(today, 1 - 7 * weeks);
-  const [plan, sessions] = await Promise.all([
+  const [plan, sessions, settings] = await Promise.all([
     PlanDay.find().select('key kind'),
     Session.find({ date: { $gte: from, $lte: today }, deletedAt: { $exists: false } })
       .sort({
@@ -20,7 +22,12 @@ export async function loadAdherence(weeks: number, today = getTodayDateIST()) {
         startedAt: 1,
       })
       .lean(),
+    Settings.findOne().select('block.start').lean(),
   ]);
+  const required = (date: string, key: string) => {
+    if (!settings?.block || date < settings.block.start) return training.has(key);
+    return trainingWeek(settings.block.start, date) <= 12 && ['D1', 'D2', 'D4', 'D5'].includes(key);
+  };
   const training = new Set<string>(
     plan.filter((day) => day.kind === 'training').map((day) => day.key),
   );
@@ -31,23 +38,29 @@ export async function loadAdherence(weeks: number, today = getTodayDateIST()) {
   const slotKey = (date: string, key: string) => getWeekRange(date).weekStart + '-' + key;
   for (let date = from; date <= today; date = shiftDateIST(date, 1)) {
     const key = getDayKeyFromDate(date);
-    if (training.has(key)) slots.set(slotKey(date, key), { date, status: 'planned' });
+    if (required(date, key)) slots.set(slotKey(date, key), { date, status: 'planned' });
   }
   const logged: AdherenceSessionInput[] = [];
   for (const session of sessions) {
     const { date, planDayKey, skipReason } = session;
     const status = analyticsStatus(session);
     if (!status) continue;
-    if (!plan.length) {
+    if (!plan.length && (!settings?.block || date < settings.block.start)) {
       // Without a schedule only recorded outcomes are known.
       if (status === 'completed' || status === 'skipped') logged.push({ date, status, skipReason });
       continue;
     }
-    if (!training.has(planDayKey)) continue;
+    if (!required(date, planDayKey)) continue;
+    if (
+      settings?.block &&
+      date >= settings.block.start &&
+      session.prescription?.program !== 'hybrid'
+    )
+      continue;
     const key = slotKey(date, planDayKey);
     if (slots.get(key)?.status !== 'completed') slots.set(key, { date, status, skipReason });
   }
-  const inputs = plan.length ? [...slots.values()] : logged;
+  const inputs = [...slots.values(), ...logged];
   function summarize(start: string, end: string) {
     const within = (date: string) => date >= start && date <= end;
     return calculateAdherence(inputs.filter((s) => within(s.date)));
@@ -63,5 +76,10 @@ export async function loadAdherence(weeks: number, today = getTodayDateIST()) {
       unexcused: result.unexcusedSkips,
     };
   });
-  return { hasPlan: plan.length > 0, sessions, adherence: summarize(from, today), weeklyBreakdown };
+  return {
+    hasPlan: plan.length > 0 || !!settings?.block,
+    sessions,
+    adherence: summarize(from, today),
+    weeklyBreakdown,
+  };
 }

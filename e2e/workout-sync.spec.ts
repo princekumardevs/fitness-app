@@ -148,6 +148,7 @@ test('offline session deletion and recycle bin restore keep only the cascaded se
   await page.getByRole('button', { name: 'History' }).click();
   const card = page.getByTestId('history-session-' + sessionId);
   await card.click();
+  await page.getByRole('button', { name: 'Edit Workout' }).click();
   await expect(page.getByRole('button', { name: 'Delete', exact: true })).toBeVisible();
   await offline(page);
   await page.getByRole('button', { name: 'Delete', exact: true }).click();

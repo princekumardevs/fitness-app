@@ -13,6 +13,22 @@ describe('DailyLogForm', () => {
     note: 'Good day',
   };
 
+  it('retains the draft and refreshes untouched values after a background sync', () => {
+    const onSave = vi.fn();
+    const props = { date: initialLog.date, onSave };
+    const view = render(<DailyLogForm {...props} initialData={initialLog} />);
+    fireEvent.change(screen.getByDisplayValue('8000'), { target: { value: '8200' } });
+    fireEvent.click(screen.getByRole('checkbox'));
+    view.rerender(
+      <DailyLogForm {...props} initialData={{ ...initialLog, calories: 2600, weightKg: 61 }} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /save daily log/i }));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ calories: 2600, steps: 8200, weightKg: 61 }),
+    );
+    expect(onSave.mock.calls[0]?.[0]).not.toHaveProperty('caloriesComplete');
+  });
+
   it('renders all metric fields with initial values', () => {
     render(<DailyLogForm date="2026-11-02" initialData={initialLog} onSave={vi.fn()} />);
 
@@ -100,5 +116,20 @@ describe('DailyLogForm', () => {
     expect(screen.queryByRole('checkbox')).toBeNull();
     fireEvent.submit(screen.getByText('Save Daily Log').closest('form')!);
     expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ calories: null }));
+  });
+
+  it('rejects future days before enqueue and supports one-step confirmation', () => {
+    const save = vi.fn();
+    const view = render(<DailyLogForm date="2099-01-01" onSave={save} />);
+    fireEvent.submit(screen.getByText('Save Daily Log').closest('form')!);
+    expect(save).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert').textContent).toMatch(/earlier/);
+    view.rerender(<DailyLogForm key="past" date={initialLog.date} onSave={save} />);
+    fireEvent.change(screen.getByPlaceholderText('2,400'), { target: { value: '2050' } });
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.submit(screen.getByText('Save Daily Log').closest('form')!);
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({ calories: 2050, caloriesComplete: true, confirmedCalories: 2050 }),
+    );
   });
 });
