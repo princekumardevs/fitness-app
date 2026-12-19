@@ -302,7 +302,7 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
   };
 
   return (
-    <div className="flex flex-col gap-6 w-full max-w-md md:max-w-4xl mx-auto pb-28">
+    <div className="flex flex-col gap-3 w-full max-w-xl md:max-w-4xl mx-auto pb-16">
       {/* ── Session top bar (sticky) ───────────────────────────────── */}
       <header
         className="sticky top-0 z-20 flex flex-wrap items-center justify-between pt-safe py-2.5 sm:py-3 px-1 gap-1 sm:gap-2"
@@ -331,7 +331,7 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
         {/* Plan day + elapsed */}
         <div className="flex flex-col items-center flex-1 min-w-0 px-1 text-center">
           <span
-            className="font-semibold tracking-[0.08em] uppercase truncate max-w-full"
+            className="font-semibold tracking-[0.08em] uppercase max-w-full"
             style={{
               fontSize: 'var(--text-overline)',
               color: 'var(--color-muted)',
@@ -342,7 +342,7 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
             {done}/{total} sets
           </span>
           <h2
-            className="font-semibold tracking-tight truncate max-w-full"
+            className="font-semibold tracking-tight max-w-full"
             style={{ fontSize: 'clamp(0.95rem, 3.5vw, 1.25rem)', color: 'var(--color-text)' }}
           >
             {planDay.name}
@@ -405,7 +405,7 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
             transitionDuration: 'var(--duration-fast)',
           }}
         >
-          Quick Log with AI (Gemini)
+          Quick Log with AI
         </button>
       </div>
 

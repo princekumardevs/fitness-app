@@ -43,9 +43,9 @@ export const Button: React.FC<ButtonProps> = ({
   };
 
   const sizeStyles: Record<string, string> = {
-    sm: 'text-xs sm:text-sm h-[var(--tap-min)] px-3 sm:px-4 gap-1.5 sm:gap-2',
-    md: 'text-sm sm:text-base h-[var(--control-height)] px-4 sm:px-6 gap-2',
-    lg: 'text-base h-[var(--control-height)] px-5 sm:px-8 gap-2.5',
+    sm: 'text-xs sm:text-sm min-h-[var(--tap-min)] px-3 sm:px-4 gap-1.5 sm:gap-2',
+    md: 'text-sm sm:text-base min-h-[var(--control-height)] px-4 sm:px-6 gap-2',
+    lg: 'text-base min-h-[var(--control-height)] px-5 sm:px-8 gap-2.5',
   };
 
   return (
@@ -74,7 +74,9 @@ export const Button: React.FC<ButtonProps> = ({
       ) : (
         icon && <span className="shrink-0">{icon}</span>
       )}
-      <span className="truncate">{children}</span>
+      <span className="inline-flex items-center justify-center gap-1.5 leading-tight">
+        {children}
+      </span>
     </button>
   );
 };

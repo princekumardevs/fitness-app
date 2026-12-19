@@ -110,7 +110,9 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
   if (lastSetsInfo && lastSetsInfo.sets.length > 0) {
     const workingSets = lastSetsInfo.sets.filter((s) => !s.isWarmup);
     const setsToShow = workingSets.length > 0 ? workingSets : lastSetsInfo.sets;
-    const sameLoad = setsToShow.every((s) => s.load === setsToShow[0]?.load);
+    const sameLoad = setsToShow.every(
+      (s) => s.load === setsToShow[0]?.load && s.loadUnit === setsToShow[0]?.loadUnit,
+    );
     const rirStr = setsToShow[0]?.rir !== undefined ? ` @ RIR ${setsToShow[0].rir}` : '';
 
     if (sameLoad) {
@@ -121,12 +123,19 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
       lastSessionSummary = loadStr
         ? `${loadStr} × ${repsSummary}${rirStr}`
         : `${repsSummary} reps${rirStr}`;
+      if (loadVal)
+        lastSessionSummary +=
+          ' · ' + loadLabel(exerciseSlug, setsToShow[0]?.loadUnit ?? '').replace(/^kg /, '');
     } else {
       lastSessionSummary =
         setsToShow
           .map((s) => {
             const lStr =
-              s.load !== undefined && s.load > 0 ? `${s.load}kg` : s.load === 0 ? 'BW' : '';
+              s.load !== undefined && s.load > 0
+                ? `${s.load} ${loadLabel(exerciseSlug, s.loadUnit)}`
+                : s.load === 0
+                  ? 'BW'
+                  : '';
             return lStr ? `${lStr} × ${s.reps ?? '-'}` : `${s.reps ?? '-'}`;
           })
           .join(', ') + rirStr;
@@ -143,8 +152,6 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
             (s.assistance ?? ''),
         )
         .join(', ');
-    else if (lastSetsInfo.sets[0]?.load)
-      lastSessionSummary += ' · ' + loadLabel(exerciseSlug, lastSetsInfo.sets[0].loadUnit);
   }
   const handleExerciseSkipConfirm = (data: SkipConfirmData) => {
     if (onSkipExercise) {
@@ -163,7 +170,7 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
   return (
     <article
       data-testid={`exercise-card-${exerciseSlug}`}
-      className="flex flex-col gap-3.5 p-4 rounded-lg border transition-[transform,opacity]"
+      className="flex flex-col gap-3 p-3 sm:p-4 rounded-lg border transition-[transform,opacity]"
       style={{
         background: 'var(--color-surface)',
         borderColor: isExerciseSkipped ? 'var(--color-border)' : 'var(--color-border)',
@@ -180,7 +187,7 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
         <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0 flex-1">
             <h3
-              className="capitalize font-semibold tracking-tight truncate text-base sm:text-lg"
+              className="font-semibold tracking-tight text-lg leading-tight"
               style={{ color: 'var(--color-text)' }}
             >
               {title}
@@ -196,7 +203,6 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
                   textTransform: 'uppercase',
                 }}
               >
-                <span>{reasonConfig?.icon ?? '⏸️'}</span>
                 <span>Skipped ({reasonConfig?.label ?? skipReason ?? 'Skipped'})</span>
               </span>
             )}
@@ -212,7 +218,7 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
                 border: '1px solid var(--color-border)',
               }}
             >
-              ⏱ {restSec}s rest
+              {restSec}s rest
             </span>
 
             {isExerciseSkipped
@@ -280,11 +286,9 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
 
         {/* Last session numbers */}
         <div
-          className="flex items-center justify-between px-3 py-2 rounded-md mt-1"
+          className="flex flex-wrap gap-1 items-center justify-between py-1"
           style={{
             fontSize: 'var(--text-sm)',
-            background: 'var(--color-surface-raised)',
-            border: '1px solid var(--color-border)',
             color: 'var(--color-text)',
           }}
         >
@@ -329,7 +333,6 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
               className="flex items-center gap-1.5 font-semibold"
               style={{ fontSize: 'var(--text-sm)' }}
             >
-              <span>💡</span>
               <span>{alternativeSuggestion.message}</span>
             </div>
             <div className="flex flex-wrap gap-1.5 pt-0.5">
@@ -347,7 +350,6 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
                     transitionDuration: 'var(--duration-fast)',
                   }}
                 >
-                  <span>🔄</span>
                   <span className="capitalize">{alt.name}</span>
                 </button>
               ))}
@@ -359,7 +361,7 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
         {progression && !isExerciseSkipped && (
           <div
             role="status"
-            className="flex flex-col gap-1 p-3 rounded-md mt-1.5 transition-colors"
+            className="flex flex-col gap-1 p-2 rounded-md"
             style={{
               fontSize: 'var(--text-sm)',
               background: 'var(--color-surface-raised)',
@@ -372,14 +374,12 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
               style={{ fontSize: 'var(--text-sm)' }}
             >
               {progression.action === 'non_load_progression' ? (
-                <span>💡 Variation / Intensity Technique</span>
+                <span>Variation / Intensity Technique</span>
               ) : progression.action === 'initial' ? (
-                <span>
-                  🎯 First session — Target: {targetRepMin}–{targetRepMax} reps
-                </span>
+                <span>First session</span>
               ) : (
                 <span>
-                  🎯 Target:{' '}
+                  Target:{' '}
                   {progression.suggestedLoad !== undefined
                     ? `${progression.suggestedLoad}kg × `
                     : ''}
@@ -429,12 +429,12 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
           <button
             type="button"
             onClick={onAddSet}
-            className="w-full min-h-[var(--tap-min)] py-2.5 px-3 rounded-md border border-dashed font-semibold transition-opacity flex items-center justify-center gap-1.5 select-none active:scale-[0.99]"
+            className="w-full min-h-[var(--tap-min)] py-2.5 px-3 rounded-md border font-semibold transition-opacity flex items-center justify-center gap-1.5 select-none active:scale-[0.99]"
             style={{
               fontSize: 'var(--text-sm)',
-              background: 'transparent',
-              borderColor: 'var(--color-border)',
-              color: 'var(--color-muted)',
+              background: 'var(--color-primary)',
+              borderColor: 'var(--color-primary)',
+              color: 'var(--color-on-primary)',
               transitionDuration: 'var(--duration-fast)',
             }}
           >

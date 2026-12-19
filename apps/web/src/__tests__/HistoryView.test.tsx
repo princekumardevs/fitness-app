@@ -203,6 +203,36 @@ describe('HistoryView', () => {
     expect(onChangeDateRange).toHaveBeenCalledWith({ from: '2026-11-01', to: '' });
   });
 
+  it('checks the remaining history pages when filters open and stops on failure', () => {
+    const onFetchNextPage = vi.fn();
+    const props = {
+      planDays: mockPlanDays,
+      sessions: mockSessions,
+      onSelectSession: vi.fn(),
+      hasNextPage: true,
+      onFetchNextPage,
+    };
+    const { rerender } = render(<HistoryView {...props} />);
+    const panel = screen.getByText('Filter').closest('details')!;
+    panel.open = true;
+    fireEvent(panel, new Event('toggle'));
+    expect(onFetchNextPage).toHaveBeenCalledTimes(1);
+    rerender(<HistoryView {...props} pageError />);
+    expect(onFetchNextPage).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('alert').textContent).toContain('Incomplete');
+    rerender(
+      <HistoryView
+        {...props}
+        hasNextPage={false}
+        sessions={[...mockSessions, { ...mockSessions[0]!, _id: 'older', planDayKey: 'D6' }]}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('Saved program and workout'), {
+      target: { value: 'Legacy · D6' },
+    });
+    expect(screen.getByTestId('history-session-older')).toBeDefined();
+    expect(screen.queryByTestId('history-session-sess-1')).toBeNull();
+  });
   it('shows Load More button when hasNextPage is true and fires onFetchNextPage', () => {
     const onFetchNextPage = vi.fn();
     render(

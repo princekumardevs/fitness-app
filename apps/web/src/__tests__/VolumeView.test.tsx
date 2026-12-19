@@ -1,3 +1,4 @@
+import { hybridDays } from '@fitness-app/shared';
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
@@ -131,4 +132,66 @@ it('shows untargeted hard sets without a below-target warning', () => {
   expect(screen.getByText('traps')).toBeDefined();
   expect(screen.getByText('No target')).toBeDefined();
   expect(screen.queryByText('Below')).toBeNull();
+});
+
+it('accounts for every prescribed strength set in the hybrid week', () => {
+  const plan = hybridDays({ start: '2026-12-21', bars: true, pike: true }, '2027-01-25', {
+    saturday: 'Park',
+  });
+  render(
+    <VolumeView
+      plan={plan}
+      summary={null}
+      selectedWeek="2027-01-25"
+      onPrevWeek={() => {}}
+      onNextWeek={() => {}}
+      onCurrentWeek={() => {}}
+    />,
+  );
+  for (const muscle of [
+    'chest',
+    'triceps',
+    'quads',
+    'calves',
+    'abs',
+    'hamstrings',
+    'glutes',
+    'lats',
+    'rear delts',
+    'biceps',
+  ])
+    expect(screen.getByText(muscle)).toBeTruthy();
+  const total = screen
+    .getAllByText(/^– \/ \d+$/)
+    .reduce((sum, e) => sum + Number(e.textContent?.split('/')[1]), 0);
+  expect(total).toBe(
+    plan
+      .filter((d) => d.key !== 'D6')
+      .flatMap((d) => d.items)
+      .filter((i) => !i.skill)
+      .reduce((sum, i) => sum + i.sets, 0),
+  );
+});
+it('counts non-optional sixth-day exercises and keeps unknown ones visible', () => {
+  render(
+    <VolumeView
+      plan={[
+        {
+          key: 'D6',
+          kind: 'training',
+          name: 'Legs B',
+          items: ['db-hip-thrust', 'weighted-crunch', 'sliding-leg-curl', 'custom-movement'].map(
+            (exercise) => ({ exercise, sets: 3, repMin: 8, repMax: 12, restSec: 90 }),
+          ),
+        },
+      ]}
+      summary={null}
+      selectedWeek="2026-12-19"
+      onPrevWeek={() => {}}
+      onNextWeek={() => {}}
+      onCurrentWeek={() => {}}
+    />,
+  );
+  for (const name of ['glutes', 'abs', 'hamstrings', 'Unclassified'])
+    expect(screen.getByText(name).parentElement?.textContent).toContain('/ 3');
 });

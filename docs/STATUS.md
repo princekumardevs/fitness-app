@@ -1,5 +1,11 @@
 # FitTrack status
 
+## Mobile polish (2026-12-19)
+
+Based on deployed v2.2 merge `de29560`. History follows remaining cursors when filters open. Coach shortcuts create editable drafts. Only the newest 50 messages of the latest conversation are returned. Personal history was not inspected. No changes to storage, sync, plan activation, targets or dependencies.
+
+Isolated screenshots covered 320, 360, 390, 430 and 1280 CSS pixels. Physical Android keyboard and lock/unlock behavior still need a device check.
+
 ## FitTrack v2.2 candidate (2026-12-19)
 
 Built on the verified live Render baseline `bb0de2b`. Today, History, Progress, Health and More share the existing workout and daily queues. Use More for the saved plan, Coach and partial exports. Historical loads retain their units. The read-only analytics include comparable reps and timed holds. No activation, migration or target change is needed.

@@ -184,7 +184,7 @@ describe('SessionDetailView', () => {
     expect(screen.getByText(/Warm-up/i)).toBeTruthy();
 
     // Load & reps values
-    expect(screen.getByText(/15kg/i)).toBeTruthy();
+    expect(screen.getByText(/15 kg per hand/i)).toBeTruthy();
     expect(screen.getByText(/14 reps/i)).toBeTruthy();
     expect(screen.getByText(/RIR 1/i)).toBeTruthy();
   });

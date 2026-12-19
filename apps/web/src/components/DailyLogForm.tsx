@@ -10,10 +10,9 @@ interface DailyLogFormProps {
   syncState?: 'pending' | 'failed';
 }
 
-// Labelled metric input field with icon
+// Labelled metric input field
 function MetricField({
   label,
-  icon,
   value,
   onChange,
   placeholder,
@@ -21,7 +20,6 @@ function MetricField({
   inputMode,
 }: {
   label: string;
-  icon: string;
   value: number | null;
   onChange: (v: number | null) => void;
   placeholder: string;
@@ -34,7 +32,6 @@ function MetricField({
         className="flex items-center gap-1.5 font-semibold"
         style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
       >
-        <span aria-hidden="true">{icon}</span>
         {label}
       </label>
       <input
@@ -243,7 +240,7 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
           className="font-semibold"
           style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
         >
-          ⚖️ Bodyweight{' '}
+          Bodyweight{' '}
           <span style={{ color: 'var(--color-muted)', fontWeight: 400 }}>• morning, fasted</span>
         </label>
         <div
@@ -258,10 +255,10 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
             type="button"
             aria-label="Decrease by 0.1 kg"
             onClick={() => handleWeightStep(-0.1)}
-            className="px-2 sm:px-4 font-bold flex items-center justify-center hover:opacity-70 active:scale-90 transition-all shrink-0"
+            className="whitespace-nowrap font-bold flex items-center justify-center hover:opacity-70 active:scale-90 transition-all shrink-0"
             style={{
-              width: 'clamp(38px, 10vw, 56px)',
-              minWidth: 'clamp(38px, 10vw, 56px)',
+              width: 'clamp(48px, 12vw, 56px)',
+              minWidth: 'clamp(48px, 12vw, 56px)',
               borderRight: '1px solid var(--color-border)',
               color: 'var(--color-text)',
               fontSize: 'clamp(0.8rem, 2.5vw, 1rem)',
@@ -294,10 +291,10 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
             type="button"
             aria-label="Increase by 0.1 kg"
             onClick={() => handleWeightStep(0.1)}
-            className="px-2 sm:px-4 font-bold flex items-center justify-center hover:opacity-70 active:scale-90 transition-all shrink-0"
+            className="whitespace-nowrap font-bold flex items-center justify-center hover:opacity-70 active:scale-90 transition-all shrink-0"
             style={{
-              width: 'clamp(38px, 10vw, 56px)',
-              minWidth: 'clamp(38px, 10vw, 56px)',
+              width: 'clamp(48px, 12vw, 56px)',
+              minWidth: 'clamp(48px, 12vw, 56px)',
               borderLeft: '1px solid var(--color-border)',
               color: 'var(--color-text)',
               fontSize: 'clamp(0.8rem, 2.5vw, 1rem)',
@@ -313,7 +310,6 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
       <div className="grid grid-cols-2 gap-3">
         <MetricField
           label="Steps"
-          icon="👟"
           value={steps}
           onChange={setSteps}
           placeholder="Not logged"
@@ -321,7 +317,6 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
         />
         <MetricField
           label="Sleep (hrs)"
-          icon="🛌"
           value={sleepHours}
           onChange={setSleepHours}
           placeholder="Not logged"
@@ -334,7 +329,6 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
       <div className="grid grid-cols-2 gap-3">
         <MetricField
           label="Calories (kcal)"
-          icon="🔥"
           value={calories}
           onChange={(v) => {
             setConfirm(undefined);
@@ -345,7 +339,6 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
         />
         <MetricField
           label="Protein (g)"
-          icon="🥩"
           value={proteinG}
           onChange={setProteinG}
           placeholder="Not logged"

@@ -32,6 +32,7 @@ async function enable(page: Page, missingDay = false) {
   await expect(page.getByText('Adaptive nutrition off')).toBeVisible();
   await page.getByRole('button', { name: 'Trends', exact: true }).click();
   await expect(page.getByText('Weight & 7-Day Trend')).toBeVisible();
+  await expect(page.getByText('21 weigh-ins')).toBeVisible();
   await page.getByRole('button', { name: 'Nutrition', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Review change' })).toHaveCount(0);
   expect(await (await page.request.get(decisions)).json()).toEqual([]);
@@ -95,7 +96,7 @@ test('offline historical intake unlocks an online adjustment that survives reloa
 
   await openDaily(page);
   await expect(page.getByText(/Cooldown. Wait for 14 full IST days/)).toBeVisible();
-  await expect(page.getByText(/^2600 kcal\/day ·/)).toBeVisible();
+  await expect(page.getByText('2600 kcal/day', { exact: true })).toBeVisible();
   await page.getByText('Decision history').click();
   await expect(page.getByText(/Accepted · 2500 → 2600 kcal/)).toBeVisible();
   await page.getByRole('button', { name: /Trajectory & weekly reviews/ }).click();

@@ -42,18 +42,10 @@ export const WeightChart: React.FC<WeightChartProps> = ({
   lastDate,
   onAskCoach,
 }) => {
-  if (points.length === 0) {
+  const weighIns = points.filter((p) => p.weightKg != null).length;
+  if (!weighIns && !points.some((p) => p.movingAverage != null)) {
     return (
       <Card className="p-8 flex flex-col items-center text-center gap-3">
-        <div
-          className="w-12 h-12 rounded-full flex items-center justify-center text-2xl"
-          style={{
-            background: 'var(--color-surface-raised)',
-            border: '1px solid var(--color-border)',
-          }}
-        >
-          📉
-        </div>
         <p
           className="font-semibold"
           style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
@@ -113,13 +105,13 @@ export const WeightChart: React.FC<WeightChartProps> = ({
 
   return (
     <Card className={adjustments ? 'min-w-0 flex flex-col gap-2' : 'p-5 flex flex-col gap-3'}>
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap gap-2 items-center justify-between">
         <h3
           className="font-semibold uppercase tracking-[0.08em]"
           style={{
             fontSize: 'var(--text-overline)',
             color: 'var(--color-muted)',
-            fontFamily: 'var(--font-mono)',
+            fontFamily: 'var(--font-text)',
           }}
         >
           {adjustments ? 'Trajectory · kg' : 'Weight & 7-Day Trend'}
@@ -132,19 +124,18 @@ export const WeightChart: React.FC<WeightChartProps> = ({
               className="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold bg-surface-raised hover:bg-surface border border-border text-primary transition-colors active:scale-95"
               aria-label="Ask coach about weight trend"
             >
-              <span aria-hidden="true">🤖</span>
               <span>Ask coach</span>
             </button>
           )}
           <span
             className="font-semibold tabular-nums"
             style={{
-              fontFamily: 'var(--font-mono)',
+              fontFamily: 'var(--font-text)',
               fontSize: 'var(--text-overline)',
               color: 'var(--color-muted)',
             }}
           >
-            {adjustments ? points.filter((p) => p.weightKg != null).length : points.length} entries
+            {weighIns} {weighIns === 1 ? 'weigh-in' : 'weigh-ins'}
           </span>
         </div>
       </div>
@@ -190,7 +181,7 @@ export const WeightChart: React.FC<WeightChartProps> = ({
 
       <div className="w-full h-56">
         <ResponsiveContainer width="100%" height="100%">
-          <ComposedChart data={allData} margin={{ top: 4, right: 8, left: -24, bottom: 0 }}>
+          <ComposedChart data={allData} margin={{ top: 4, right: 8, left: -32, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" vertical={false} />
             <XAxis
               dataKey="date"
@@ -198,7 +189,7 @@ export const WeightChart: React.FC<WeightChartProps> = ({
               fontSize={10}
               tickLine={false}
               axisLine={false}
-              tick={{ fill: 'var(--color-muted)', fontFamily: 'var(--font-mono)' }}
+              tick={{ fill: 'var(--color-muted)', fontFamily: 'var(--font-text)' }}
             />
             <YAxis
               domain={[minVal, maxVal]}
@@ -206,7 +197,7 @@ export const WeightChart: React.FC<WeightChartProps> = ({
               fontSize={10}
               tickLine={false}
               axisLine={false}
-              tick={{ fill: 'var(--color-muted)', fontFamily: 'var(--font-mono)' }}
+              tick={{ fill: 'var(--color-muted)', fontFamily: 'var(--font-text)' }}
               tickFormatter={(v) => `${v}`}
             />
             <Tooltip
@@ -222,7 +213,7 @@ export const WeightChart: React.FC<WeightChartProps> = ({
                         background: 'var(--color-surface-raised)',
                         border: '1px solid var(--color-border)',
                         color: 'var(--color-text)',
-                        fontFamily: 'var(--font-mono)',
+                        fontFamily: 'var(--font-text)',
                       }}
                     >
                       <span className="font-semibold" style={{ color: 'var(--color-muted)' }}>
@@ -304,7 +295,7 @@ export const WeightChart: React.FC<WeightChartProps> = ({
                 label={{
                   value: String(a.kcal),
                   position: 'insideTopRight',
-                  fontSize: 10,
+                  fontSize: 12,
                   fill: 'var(--color-text)',
                 }}
               />

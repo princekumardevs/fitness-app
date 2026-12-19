@@ -92,25 +92,9 @@ export const DailyView: React.FC<DailyViewProps> = ({
   const [range, setRange] = React.useState(90);
   const points = weightPoints.filter((p) => !range || p.date >= shiftDateString(today, 1 - range));
   const logged = points.filter((p) => p.weightKg != null);
-  return (
-    <div className="flex flex-col gap-6 w-full max-w-xl mx-auto pb-24 animate-in fade-in duration-150">
-      {/* Page header */}
-      <h1 className="text-2xl font-bold">Health</h1>
-      <div className="switcher">
-        {['Daily', 'Nutrition', 'Trends'].map((t) => (
-          <button
-            key={t}
-            aria-pressed={tab === t}
-            onClick={() => {
-              if (t === 'Nutrition') setOpened(true);
-              setTab(t);
-            }}
-          >
-            {t}
-          </button>
-        ))}
-      </div>
-      <div className="flex justify-around">
+  const dateControls = (
+    <div className="date-controls">
+      <div className="flex justify-around gap-4 text-sm font-medium">
         <button onClick={() => onSelectDate(shiftDateString(today, -1))}>Yesterday</button>
         <button aria-label="Log today" onClick={() => onSelectDate(today)}>
           Today
@@ -178,6 +162,27 @@ export const DailyView: React.FC<DailyViewProps> = ({
           →
         </button>
       </div>
+    </div>
+  );
+  return (
+    <div className="flex flex-col gap-3 w-full max-w-xl mx-auto animate-in fade-in duration-150">
+      {/* Page header */}
+      <h1>Health</h1>
+      <div className="switcher">
+        {['Daily', 'Nutrition', 'Trends'].map((t) => (
+          <button
+            key={t}
+            aria-pressed={tab === t}
+            onClick={() => {
+              if (t === 'Nutrition') setOpened(true);
+              setTab(t);
+            }}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+      {tab !== 'Trends' && dateControls}
 
       <div hidden={tab !== 'Daily'}>
         {loading ? (
@@ -247,12 +252,11 @@ export const DailyView: React.FC<DailyViewProps> = ({
               </button>
             ))}
           </div>
-          <p>
-            {logged.length} days logged{' '}
-            {logged.length > 1 && (
-              <> · Change {(logged.at(-1)!.weightKg! - logged[0]!.weightKg!).toFixed(2)} kg</>
-            )}
-          </p>
+          {logged.length > 1 && (
+            <p className="text-sm text-muted">
+              First to latest · {(logged.at(-1)!.weightKg! - logged[0]!.weightKg!).toFixed(2)} kg
+            </p>
+          )}
           <WeightChart points={points} />
           {weeklyRows.length > 0 && (
             <details>
@@ -262,6 +266,7 @@ export const DailyView: React.FC<DailyViewProps> = ({
           )}
 
           {/* Body Measurements */}
+          {dateControls}
           {measurementsLoading ? (
             <p>Loading measurements…</p>
           ) : measurementsError ? (

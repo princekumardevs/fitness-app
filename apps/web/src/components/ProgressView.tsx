@@ -39,19 +39,20 @@ function Skill({ slug, select }: { slug: string; select: () => void }) {
   return (
     <button className="bg-surface p-4 rounded-lg text-left" onClick={select}>
       <strong>{exerciseName(slug)}</strong>
-      <br />
-      {isLoading
-        ? 'Loading…'
-        : !data
-          ? 'Unavailable'
-          : last
-            ? 'Latest ' +
-              (last.seconds ?? last.topReps) +
-              unit +
-              ' · Best ' +
-              Math.max(...rows.map((r) => r.seconds ?? r.topReps)) +
-              unit
-            : 'Not recorded yet'}
+      <span className="text-sm text-muted block">
+        {isLoading
+          ? 'Loading…'
+          : !data
+            ? 'Unavailable'
+            : last
+              ? 'Latest ' +
+                (last.seconds ?? last.topReps) +
+                unit +
+                ' · Best ' +
+                Math.max(...rows.map((r) => r.seconds ?? r.topReps)) +
+                unit
+              : 'Not recorded yet'}
+      </span>
     </button>
   );
 }
@@ -60,6 +61,8 @@ import { ExerciseDetailView } from './ExerciseDetailView.tsx';
 import { PRTimelineCard } from './PRTimelineCard.tsx';
 
 interface ProgressViewProps {
+  section?: string;
+  onShowStrength?: () => void;
   deload:
     | (DeloadRecommendation & {
         structuredReasons?: DeloadReasonItem[];
@@ -104,6 +107,8 @@ const DEFAULT_EXERCISES: Array<{ slug: string; label: string }> = [
 ];
 
 export const ProgressView: React.FC<ProgressViewProps> = ({
+  section = 'Strength',
+  onShowStrength,
   deload,
   liftProgress,
   selectedExercise,
@@ -115,7 +120,6 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
   availableExercises,
   onAskCoach,
 }) => {
-  const [section, setSection] = React.useState('Strength');
   const [metric, setMetric] = React.useState('Reps');
   const [range, setRange] = React.useState(0);
   const [searchFilter, setSearchFilter] = React.useState('');
@@ -186,44 +190,17 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
     }));
 
   return (
-    <div className="flex flex-col gap-6 w-full max-w-xl mx-auto pb-24 animate-in fade-in duration-150">
-      {/* Page header */}
-      <header className="flex flex-col gap-1">
-        <span
-          className="font-semibold uppercase tracking-[0.08em]"
-          style={{
-            fontSize: 'var(--text-overline)',
-            color: 'var(--color-muted)',
-            fontFamily: 'var(--font-mono)',
-          }}
-        >
-          Strength &amp; PRs
-        </span>
-        <h1
-          className="font-bold tracking-tight"
-          style={{ fontSize: 'var(--text-h1)', color: 'var(--color-text)' }}
-        >
-          Progress
-        </h1>
-      </header>
-
-      <div className="switcher">
-        {['Strength', 'Skills', 'PRs'].map((t) => (
-          <button key={t} aria-pressed={section === t} onClick={() => setSection(t)}>
-            {t}
-          </button>
-        ))}
-      </div>
+    <div className="flex flex-col gap-4 w-full max-w-xl mx-auto animate-in fade-in duration-150">
       {section === 'PRs' ? (
         <PRTimelineCard events={prTimelineEvents} />
       ) : section === 'Skills' ? (
-        <div className="grid gap-3">
+        <div className="skill-list">
           {[...skills, 'straight-bar-dip'].map((slug) => (
             <Skill
               key={slug}
               slug={slug}
               select={() => {
-                setSection('Strength');
+                onShowStrength?.();
                 setSearchFilter('');
                 onSelectExercise(slug);
               }}
@@ -244,9 +221,6 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
             >
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <span className="text-base" aria-hidden="true">
-                    ⚠️
-                  </span>
                   <h3
                     className="font-semibold uppercase tracking-[0.08em]"
                     style={{ fontSize: 'var(--text-sm)', color: 'var(--color-danger)' }}
@@ -351,22 +325,12 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
 
           {/* Exercise picker */}
           <div className="flex flex-col gap-2">
-            <div className="flex items-center justify-between px-1">
-              <span
-                className="font-semibold uppercase tracking-[0.08em]"
-                style={{
-                  fontSize: 'var(--text-overline)',
-                  color: 'var(--color-muted)',
-                  fontFamily: 'var(--font-mono)',
-                }}
-              >
-                Select Exercise ({exercises.length})
-              </span>
+            <div>
               {exercises.length > 6 && (
                 <input
                   type="text"
                   aria-label="Search exercises"
-                  placeholder="Search..."
+                  placeholder={'Search ' + exercises.length + ' exercises'}
                   value={searchFilter}
                   onChange={(e) => setSearchFilter(e.target.value)}
                   className="rounded-md px-2 py-1 text-base focus:outline-none w-full"
@@ -378,7 +342,7 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
                 />
               )}
             </div>
-            <div className="grid gap-1 max-h-36 overflow-y-auto">
+            <div className="exercise-picker">
               {filteredExercises.map((ex) => (
                 <button
                   key={ex.slug}
@@ -388,7 +352,7 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
                     onSelectExercise(ex.slug);
                     setSearchFilter('');
                   }}
-                  className="px-3.5 py-2 rounded-full text-xs font-semibold shrink-0 transition-opacity border flex items-center justify-center active:scale-98"
+                  className="px-3.5 py-2 rounded-md text-sm font-semibold shrink-0 transition-opacity border flex items-center justify-center active:scale-98"
                   style={{
                     minHeight: 'var(--tap-min)',
                     background:
@@ -421,11 +385,10 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
           {matching && (
             <>
               <h3 className="font-semibold">
-                Selected ·{' '}
                 {matching.label.split(' ').map((word, i) => (
                   <span key={i}>{word} </span>
                 ))}{' '}
-                · {label}
+                {history.length > 0 && <small className="text-muted"> · {label}</small>}
               </h3>
               {_isLoading ? (
                 <p>Loading exercise history…</p>
@@ -435,26 +398,30 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
                 <>
                   {history.length > 0 && (
                     <>
-                      <div className="switcher">
-                        {(bw ? [hold ? 'Duration' : 'Reps'] : ['Reps', 'Load']).map((t) => (
-                          <button
-                            key={t}
-                            aria-pressed={bw || metric === t}
-                            onClick={() => setMetric(t)}
-                          >
-                            {t}
-                          </button>
-                        ))}
-                      </div>
-                      <div className="switcher">
-                        {[30, 90, 0].map((n) => (
-                          <button key={n} aria-pressed={range === n} onClick={() => setRange(n)}>
-                            {n ? n + 'd' : 'All'}
-                          </button>
-                        ))}
+                      <div className="metric-controls">
+                        {!bw && (
+                          <div className="switcher">
+                            {['Reps', 'Load'].map((t) => (
+                              <button
+                                key={t}
+                                aria-pressed={metric === t}
+                                onClick={() => setMetric(t)}
+                              >
+                                {t}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        <div className="switcher">
+                          {[30, 90, 0].map((n) => (
+                            <button key={n} aria-pressed={range === n} onClick={() => setRange(n)}>
+                              {n ? n + 'd' : 'All'}
+                            </button>
+                          ))}
+                        </div>
                       </div>
                       {atLoad === 15 && history.at(-1)?.loadUnit === 'perHand' && (
-                        <p>Equipment cap · 15 kg / hand</p>
+                        <p>Equipment cap · 15 kg per hand</p>
                       )}
                       {chartData.length > 0 && (
                         <p className="text-lg font-semibold">
@@ -465,7 +432,9 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
                     </>
                   )}
                   {history.length < 3 && (
-                    <p>Collecting data · {history.length}/3 completed sessions</p>
+                    <p className="text-sm text-muted">
+                      Collecting data · {history.length}/3 completed sessions
+                    </p>
                   )}
                   {/* PR Milestone tiles */}
                   <div className="grid grid-cols-2 gap-3">
@@ -476,7 +445,7 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
                       >
                         {bw ? 'Best set' : 'Max Load'}
                       </span>
-                      <div className="flex items-baseline gap-1 font-mono">
+                      <div className="flex flex-col gap-1">
                         <span
                           className="font-bold tabular-nums"
                           style={{ fontSize: 'var(--text-h2)', color: 'var(--color-text)' }}
@@ -484,7 +453,7 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
                           {(bw ? best : maxLoad) || '—'}
                         </span>
                         <span style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}>
-                          {label}
+                          {history.length ? label : 'No sets yet'}
                         </span>
                       </div>
                     </Card>
@@ -500,7 +469,7 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
                             ? 'Best Est. 1RM · total'
                             : 'Best Est. 1RM'}
                       </span>
-                      <div className="flex items-baseline gap-1 font-mono">
+                      <div className="flex flex-col gap-1">
                         <span
                           className="font-bold tabular-nums"
                           style={{ fontSize: 'var(--text-h2)', color: 'var(--color-text)' }}
@@ -624,7 +593,7 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
                                             color: 'var(--color-on-primary)',
                                           }}
                                         >
-                                          🏆 PR Set
+                                          PR Set
                                         </span>
                                       )}
                                     </div>
@@ -712,8 +681,11 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
                               (s.seconds != null
                                 ? s.seconds + 's'
                                 : (s.load
-                                    ? (weighted ? '+' + s.load + ' kg' : s.load + ' ' + label) +
-                                      ' × '
+                                    ? (weighted
+                                        ? '+' + s.load + ' kg'
+                                        : s.load +
+                                          ' ' +
+                                          loadLabel(selectedExercise, h.loadUnit ?? '')) + ' × '
                                     : '') + s.reps) + (s.rir != null ? ' RIR ' + s.rir : ''),
                           )
                           .join(', ') ?? h.topReps}
@@ -726,7 +698,7 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
                     Ask Coach about this exercise
                   </button>
                   {!isSkill(selectedExercise) && exerciseDetail && (
-                    <details>
+                    <details className="analytics">
                       <summary>Advanced analytics</summary>
                       <ExerciseDetailView
                         detail={exerciseDetail}

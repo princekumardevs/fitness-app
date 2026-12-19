@@ -80,7 +80,7 @@ describe('ExerciseCard – progression suggestion banner', () => {
     expect(banner.textContent).toContain(progression.reason);
   });
 
-  it('renders non_load_progression banner with reason (amber chip)', () => {
+  it('renders non_load_progression banner with the technique label and reason', () => {
     const progression: ProgressionSuggestion = {
       action: 'non_load_progression',
       suggestedLoad: 15,
@@ -91,7 +91,7 @@ describe('ExerciseCard – progression suggestion banner', () => {
     render(<ExerciseCard {...baseProps} progression={progression} />);
 
     const banner = screen.getByRole('status');
-    expect(banner.textContent).toMatch(/💡/);
+    expect(banner.textContent).toMatch(/Variation \/ Intensity Technique/);
     expect(banner.textContent).toContain(progression.reason);
   });
 

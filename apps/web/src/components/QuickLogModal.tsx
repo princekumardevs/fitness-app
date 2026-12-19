@@ -64,15 +64,12 @@ export const QuickLogModal: React.FC<QuickLogModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby="quick-log-title"
-        className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+        className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/60"
       >
         <div className="w-full max-w-md bg-surface border border-border rounded-lg overflow-hidden flex flex-col max-h-[90dvh] pb-safe">
           {/* Header */}
           <div className="flex items-center justify-between p-4 border-b border-border bg-surface">
             <div className="flex items-center gap-2">
-              <span className="text-lg" aria-hidden="true">
-                ✨
-              </span>
               <h2
                 id="quick-log-title"
                 className="text-sm font-semibold text-primary uppercase tracking-wider font-mono"
@@ -117,12 +114,10 @@ export const QuickLogModal: React.FC<QuickLogModalProps> = ({
             >
               {isLoading ? (
                 <>
-                  <span className="animate-spin text-sm">⏳</span>
                   <span>Parsing with AI...</span>
                 </>
               ) : (
                 <>
-                  <span>✨</span>
                   <span>Parse</span>
                 </>
               )}
@@ -138,7 +133,7 @@ export const QuickLogModal: React.FC<QuickLogModalProps> = ({
             {parseResponse?.warnings && parseResponse.warnings.length > 0 && (
               <div className="p-3 rounded-md bg-surface-raised border border-border text-muted text-xs font-mono flex flex-col gap-1">
                 {parseResponse.warnings.map((w, idx) => (
-                  <div key={idx}>⚠️ {w}</div>
+                  <div key={idx}>{w}</div>
                 ))}
               </div>
             )}
