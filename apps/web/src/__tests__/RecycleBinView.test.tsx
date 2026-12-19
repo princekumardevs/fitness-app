@@ -100,7 +100,7 @@ describe('RecycleBinView', () => {
 
   it.each([
     ['newly deleted', '2026-11-12T10:00:00Z', '30 days left'],
-    ['day 29', '2026-12-11T10:00:00Z', '1 days left'],
+    ['day 29', '2026-12-11T10:00:00Z', '1 day left'],
     ['day 30', '2026-12-12T10:00:00Z', 'Expires today'],
     ['expired', '2026-12-13T10:00:00Z', 'Expires today'],
   ])('renders the retention countdown for a %s record', (_, now, label) => {

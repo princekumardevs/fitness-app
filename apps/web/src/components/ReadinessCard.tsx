@@ -170,7 +170,7 @@ export const ReadinessCard: React.FC<ReadinessCardProps> = ({ readiness }) => {
             transitionDuration: 'var(--duration-fast)',
           }}
         >
-          <span>{showFormula ? '▾ Hide formula' : '▸ How readiness is calculated?'}</span>
+          <span>{showFormula ? '▾ Hide formula' : '▸ How readiness is calculated'}</span>
         </button>
 
         {showFormula && (

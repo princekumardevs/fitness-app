@@ -397,7 +397,11 @@ export const TodayView: React.FC<TodayViewProps> = ({
           </div>{' '}
           {onPlan && !activeSessionId && selectedKey !== getDayKeyFromDate(dateStr) ? (
             <details key={selectedKey}>
-              <summary>Preview · Use this routine today?</summary>
+              <summary>Use this routine today</summary>
+              <p className="text-sm text-muted mb-3">
+                You&apos;re viewing a different day. Start this routine only if you mean to train it
+                today.
+              </p>
               {actions}
             </details>
           ) : (
@@ -481,7 +485,8 @@ export const TodayView: React.FC<TodayViewProps> = ({
 
       {dailyStatus && (
         <button className="menu-row" onClick={onNavigateToDaily}>
-          Daily metrics <span className="text-muted font-normal">{dailyStatus} ›</span>
+          <span>Daily metrics</span>
+          <span className="text-muted font-normal">{dailyStatus} ›</span>
         </button>
       )}
       <details className="panel">

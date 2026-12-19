@@ -36,6 +36,7 @@ export function useBlockSave() {
 }
 type Props = {
   preview?: boolean;
+  readOnly?: boolean;
   schedule: TrainingSchedule;
   block: Block | null;
   today: string;
@@ -45,6 +46,7 @@ type Props = {
 };
 export function BlockPanel({
   preview,
+  readOnly,
   schedule,
   block,
   today,
@@ -73,194 +75,197 @@ export function BlockPanel({
   );
   return (
     <section className="mx-auto w-full mb-3 max-w-xl text-sm">
-      <details open={preview} className="rounded-lg bg-surface p-3">
-        <summary className="cursor-pointer font-semibold py-2">
-          {week > 12
-            ? 'Training complete · Review'
-            : week < 1
-              ? 'Hybrid starts ' + formatDisplayDate(schedule.start)
-              : 'Hybrid · Week ' + week + ' of 12'}
-        </summary>
-        <div className="grid gap-2 pt-2">
-          <label>
-            Program week{' '}
-            <select value={selectedWeek} onChange={(e) => setWeek(Number(e.target.value))}>
-              {Array.from({ length: 12 }, (_, i) => (
-                <option key={i} value={i + 1}>
-                  {i + 1} · {formatDisplayDate(shiftDateIST(schedule.start, i * 7))}
-                </option>
-              ))}
-            </select>
-          </label>
-          {hybridDays(
-            schedule,
-            shiftDateIST(schedule.start, (selectedWeek - 1) * 7),
-            selectedWeek === week ? o : {},
-          ).map((d, i) => (
-            <details key={d.key}>
-              <summary>
-                {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][i]} · {d.name}
-              </summary>
-              {d.kind === 'rest' && (
-                <p className="text-muted">
-                  {d.key === 'D6'
-                    ? selectedWeek <= 2
-                      ? 'Skip Saturday during re-entry.'
-                      : 'Choose Home or Park from Today after consistent lower days.'
-                    : 'Rest day'}
-                </p>
-              )}
-              {d.items.map((x) => (
-                <p className="py-2" key={x.exercise}>
-                  {exerciseName(x.exercise)} · {x.sets} × {x.repMin}–{x.repMax}
-                  {timed(x.exercise) ? 's' : ''} {x.perSide ? 'per side' : ''} · {x.restSec}s rest
-                  <br />
-                  {x.rir === 'Practice' ? 'Skill practice' : 'RIR ' + x.rir}
-                </p>
-              ))}
-            </details>
-          ))}
-          <details>
-            <summary>Progression and skill goals</summary>
-            <div className="space-y-2 text-muted">
-              <p>
-                Weeks 1–2 · Easy holds, assisted pistols and 1–2 working sets per lower-body
-                exercise at 3 RIR. Rest on Saturday.
-              </p>
-              <p>
-                Weeks 3–4 · Build to full volume as recovery allows. Add one Saturday option only
-                after both lower days are consistent.
-              </p>
-              <p>
-                Weeks 5–12 · Add reps or hold time first. When all sets reach the top of the range
-                at target RIR, increase load if available. At 15 kg per hand use pauses or a harder
-                variation. For persistent fatigue, use a lighter week.
-              </p>
-              <p>
-                Skills · Aim for a controlled 30–45 second wall hold with a safe exit, three
-                30-second L-sits and five controlled pistols per leg. At the park, build toward one
-                clean muscle-up with high pulls, assisted transitions and dips.
-              </p>
-            </div>
-          </details>
-          {block && (
+      {preview && (
+        <details open className="rounded-lg bg-surface p-3">
+          <summary className="cursor-pointer font-semibold py-2">
+            {week > 12
+              ? 'Training complete · Review'
+              : week < 1
+                ? 'Hybrid starts ' + formatDisplayDate(schedule.start)
+                : 'Hybrid · Week ' + week + ' of 12'}
+          </summary>
+          <div className="grid gap-2 pt-2">
+            <label>
+              Program week{' '}
+              <select value={selectedWeek} onChange={(e) => setWeek(Number(e.target.value))}>
+                {Array.from({ length: 12 }, (_, i) => (
+                  <option key={i} value={i + 1}>
+                    {i + 1} · {formatDisplayDate(shiftDateIST(schedule.start, i * 7))}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {hybridDays(
+              schedule,
+              shiftDateIST(schedule.start, (selectedWeek - 1) * 7),
+              selectedWeek === week ? o : {},
+            ).map((d, i) => (
+              <details key={d.key}>
+                <summary>
+                  {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][i]} · {d.name}
+                </summary>
+                {d.kind === 'rest' && (
+                  <p className="text-muted">
+                    {d.key === 'D6'
+                      ? selectedWeek <= 2
+                        ? 'Skip Saturday during re-entry.'
+                        : 'Choose Home or Park from Today after consistent lower days.'
+                      : 'Rest day'}
+                  </p>
+                )}
+                {d.items.map((x) => (
+                  <p className="py-2" key={x.exercise}>
+                    {exerciseName(x.exercise)} · {x.sets} × {x.repMin}–{x.repMax}
+                    {timed(x.exercise) ? 's' : ''} {x.perSide ? 'per side' : ''} · {x.restSec}s rest
+                    <br />
+                    {x.rir === 'Practice' ? 'Skill practice' : 'RIR ' + x.rir}
+                  </p>
+                ))}
+              </details>
+            ))}
             <details>
-              <summary>Saved meal reference</summary>
-              {block.diet.meals.map((meal, i) => (
-                <p key={i}>{meal}</p>
-              ))}
-              <p>{block.diet.notes}</p>
+              <summary>Progression and skill goals</summary>
+              <div className="space-y-2 text-muted">
+                <p>
+                  Weeks 1–2 · Easy holds, assisted pistols and 1–2 working sets per lower-body
+                  exercise at 3 RIR. Rest on Saturday.
+                </p>
+                <p>
+                  Weeks 3–4 · Build to full volume as recovery allows. Add one Saturday option only
+                  after both lower days are consistent.
+                </p>
+                <p>
+                  Weeks 5–12 · Add reps or hold time first. When all sets reach the top of the range
+                  at target RIR, increase load if available. At 15 kg per hand use pauses or a
+                  harder variation. For persistent fatigue, use a lighter week.
+                </p>
+                <p>
+                  Skills · Aim for a controlled 30–45 second wall hold with a safe exit, three
+                  30-second L-sits and five controlled pistols per leg. At the park, build toward
+                  one clean muscle-up with high pulls, assisted transitions and dips.
+                </p>
+              </div>
             </details>
-          )}
-          {preview && (
-            <details open={!!block}>
-              <summary>
-                {block ? 'Training settings' : 'Optional meal reference and targets'}
-              </summary>
-              {!block && (
-                <>
-                  <label>
-                    First Monday{' '}
-                    <input
-                      className="bg-surface-raised p-2"
-                      type="date"
-                      value={start}
-                      onChange={(e) => setStart(e.target.value)}
-                    />
-                  </label>
-                  <p>
-                    {monday ? 'Through ' + shiftDateIST(start, 83) : 'Choose a Monday'} · Four
-                    required sessions per week
-                  </p>
-                  <p>
-                    Import your private meal reference. Cut runs {defaultStart} through {cutEnd}.
-                    Saved bulk settings stay separate. Maintenance requires a new decision.
-                  </p>
-                  <input
-                    className="w-full min-w-0"
-                    aria-label="Private meal reference"
-                    type="file"
-                    accept=".json"
-                    onChange={async (e) => {
-                      setDiet(undefined);
-                      setError(false);
-                      try {
-                        const file = e.target.files?.[0];
-                        if (!file) return;
-                        const data = JSON.parse(await file.text());
-                        if (
-                          !Number.isInteger(data.kcal) ||
-                          !Number.isInteger(data.protein) ||
-                          !Number.isInteger(data.fat) ||
-                          data.meals?.length !== 6 ||
-                          !data.meals.every((m: unknown) => typeof m === 'string')
-                        )
-                          throw Error();
-                        setDiet(data);
-                      } catch {
-                        setError(true);
-                      }
-                    }}
-                  />
-                  {error && <p role="alert">Choose the meal reference JSON file.</p>}
-                  {diet && (
+            {block && (
+              <details>
+                <summary>Saved meal reference</summary>
+                {block.diet.meals.map((meal, i) => (
+                  <p key={i}>{meal}</p>
+                ))}
+                <p>{block.diet.notes}</p>
+              </details>
+            )}
+            {!readOnly && (
+              <details open={!!block}>
+                <summary>
+                  {block ? 'Training settings' : 'Optional meal reference and targets'}
+                </summary>
+                {!block && (
+                  <>
+                    <label>
+                      First Monday{' '}
+                      <input
+                        className="bg-surface-raised p-2"
+                        type="date"
+                        value={start}
+                        onChange={(e) => setStart(e.target.value)}
+                      />
+                    </label>
                     <p>
-                      Daily target · {diet.kcal} kcal · {diet.protein} g protein · {diet.fat} g fat
-                      · {(diet.kcal - 4 * diet.protein - 9 * diet.fat) / 4} g carbs
+                      {monday ? 'Through ' + shiftDateIST(start, 83) : 'Choose a Monday'} · Four
+                      required sessions per week
                     </p>
+                    <p>
+                      Import your private meal reference. Cut runs {defaultStart} through {cutEnd}.
+                      Saved bulk settings stay separate. Maintenance requires a new decision.
+                    </p>
+                    <input
+                      className="w-full min-w-0"
+                      aria-label="Private meal reference"
+                      type="file"
+                      accept=".json"
+                      onChange={async (e) => {
+                        setDiet(undefined);
+                        setError(false);
+                        try {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          const data = JSON.parse(await file.text());
+                          if (
+                            !Number.isInteger(data.kcal) ||
+                            !Number.isInteger(data.protein) ||
+                            !Number.isInteger(data.fat) ||
+                            data.meals?.length !== 6 ||
+                            !data.meals.every((m: unknown) => typeof m === 'string')
+                          )
+                            throw Error();
+                          setDiet(data);
+                        } catch {
+                          setError(true);
+                        }
+                      }}
+                    />
+                    {error && <p role="alert">Choose the meal reference JSON file.</p>}
+                    {diet && (
+                      <p>
+                        Daily target · {diet.kcal} kcal · {diet.protein} g protein · {diet.fat} g
+                        fat · {(diet.kcal - 4 * diet.protein - 9 * diet.fat) / 4} g carbs
+                      </p>
+                    )}
+                  </>
+                )}
+                <details open>
+                  <summary>Equipment substitutions</summary>
+                  <label className="flex items-center gap-2 min-h-11 py-2">
+                    <input
+                      type="checkbox"
+                      checked={bars}
+                      onChange={(e) => setBars(e.target.checked)}
+                    />{' '}
+                    Verified load-rated pull-up setup
+                  </label>
+                  <label className="flex items-center gap-2 min-h-11 py-2">
+                    <input
+                      type="checkbox"
+                      checked={pike}
+                      onChange={(e) => setPike(e.target.checked)}
+                    />{' '}
+                    Clean pike push-ups possible
+                  </label>
+                  {block ? (
+                    <Button
+                      disabled={save.isPending}
+                      onClick={() => save.mutate({ action: 'equipment', bars, pike })}
+                    >
+                      Save substitutions
+                    </Button>
+                  ) : (
+                    <Button
+                      disabled={!diet || !monday || save.isPending}
+                      onClick={() =>
+                        diet &&
+                        save.mutate({ action: 'activate', block: { start, bars, pike, diet } })
+                      }
+                    >
+                      Confirm plan and targets
+                    </Button>
                   )}
-                </>
-              )}
-              <details open>
-                <summary>Equipment substitutions</summary>
-                <label className="flex items-center gap-2 min-h-11 py-2">
-                  <input
-                    type="checkbox"
-                    checked={bars}
-                    onChange={(e) => setBars(e.target.checked)}
-                  />{' '}
-                  Verified load-rated pull-up setup
-                </label>
-                <label className="flex items-center gap-2 min-h-11 py-2">
-                  <input
-                    type="checkbox"
-                    checked={pike}
-                    onChange={(e) => setPike(e.target.checked)}
-                  />{' '}
-                  Clean pike push-ups possible
-                </label>
-                {block ? (
-                  <Button
-                    disabled={save.isPending}
-                    onClick={() => save.mutate({ action: 'equipment', bars, pike })}
-                  >
-                    Save substitutions
-                  </Button>
-                ) : (
-                  <Button
-                    disabled={!diet || !monday || save.isPending}
-                    onClick={() =>
-                      diet &&
-                      save.mutate({ action: 'activate', block: { start, bars, pike, diet } })
-                    }
-                  >
-                    Confirm plan and targets
-                  </Button>
+                </details>
+                {save.isError && (
+                  <p role="alert">Plan unconfirmed. Check the file and reconnect to retry.</p>
                 )}
               </details>
-              {save.isError && (
-                <p role="alert">Plan unconfirmed. Check the file and reconnect to retry.</p>
-              )}
-            </details>
-          )}
-        </div>
-      </details>
+            )}
+          </div>
+        </details>
+      )}
       {!preview &&
         week >= 1 &&
         week <= 12 &&
         !['D3', 'D7'].includes(day) &&
         (day !== 'D6' || week > 2) && (
-          <div className="px-2 py-2">
+          <details className="panel">
+            <summary>Workout options &amp; warm-up</summary>
             <p>
               Warm up 5–10 min with movement, wrist prep and lighter loads. Skills first. Stop
               before form breaks.
@@ -311,7 +316,7 @@ export function BlockPanel({
                 )}
               </>
             )}
-          </div>
+          </details>
         )}
     </section>
   );

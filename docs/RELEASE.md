@@ -6,11 +6,28 @@
 
 ### Qualification pins
 
-- Candidate branch `feature/adaptive-lean-bulk` contains runtime `e635ff6c96353c98f8c25021e7c60040c30eac41` and recovery checkpoint `7abfbfb`. Require successful [candidate CI](https://github.com/princekumardevs/fitness-app/actions/workflows/ci.yml?query=branch%3Afeature%2Fadaptive-lean-bulk) on the exact reviewed head.
+- [PR #4](https://github.com/princekumardevs/fitness-app/pull/4) candidate `72ee0b91268be5fc7a491c53b8566e04789a4b82` contains runtime `e635ff6c96353c98f8c25021e7c60040c30eac41` and recovery checkpoint `7abfbfb`. Both hosted jobs passed on [candidate CI](https://github.com/princekumardevs/fitness-app/actions/runs/49460406137) and the fallback run below. Use only these full source pins.
 - Fallback `release/v2.1-nutrition-fallback` at `dc5cdcf7e66db901cb76a9e74b910cdafc457a50` is a direct child of v2.0.0. [Draft PR #3](https://github.com/princekumardevs/fitness-app/pull/3) is for [qualification CI](https://github.com/princekumardevs/fitness-app/actions/runs/49460144156) only. Keep it unmerged. No adaptive UI or decision endpoints.
 - Run the synthetic command below with `-NutritionFallback` in place of `-Nutrition` for this pin. Require successful invalidation, conflict retention, retry, requalification, all three restores and cleanup. Unsupported confirmations return per-operation conflicts. Preserve failed rows, review the actual intake on v2.1.0 and retry only matching confirmations. Reconfirm changed days explicitly. Never dismiss a failed operation just to drain the queue.
 
 ### Transaction and access gates
+
+Read-only operator checks after separate authorization. Confirm privately whether `fittrack-app-v2` identifies the database user, role or database. Match the actual app principal and explicit database to the approved configuration. In a private fresh mongosh session using that app connection with primary reads, run these individually. Inspect results locally only.
+
+```js
+db.getName();
+const h = db.adminCommand({ hello: 1 });
+h.ok === 1 &&
+  h.logicalSessionTimeoutMinutes != null &&
+  h.isWritablePrimary === true &&
+  Boolean(h.setName || h.msg === 'isdbgrid');
+const a = db.runCommand({ connectionStatus: 1, showPrivileges: true }).authInfo;
+a.authenticatedUsers;
+a.authenticatedUserRoles;
+a.authenticatedUserPrivileges;
+```
+
+Require true and compare effective actions below, including inherited, database-wide and wildcard grants. A broad readWrite grant permits ledger mutation. Hold on excess or missing rights. Via the authorized [Atlas cluster GET](https://www.mongodb.com/docs/api/doc/atlas-admin-api-v2/2025-02-19/operation/operation-getgroupcluster) use `GET /api/atlas/v2/groups/{groupId}/clusters/{clusterName}` and inspect `mongoDBVersion`, `featureCompatibilityVersion` and `stateName`. Require stable compatible FCV across members (transaction minimum 4.0 replica set, 4.2 sharded). Resolve unavailable fields or upgrades with Atlas before proceeding. These reads cannot prove commit or abort behavior.
 
 1. In a separately approved window, privately confirm the intended Atlas deployment, database, server version, FCV, storage engine, TLS and SCRAM configuration. Check [MongoDB transaction requirements](https://www.mongodb.com/docs/v8.0/core/transactions-production-consideration/) against the actual topology. Use the provider or an authorized operator for FCV. Do not grant the app cluster administration. Local evidence covers MongoDB 8.0.40, FCV 8.0, single-member WiredTiger only.
 2. On a fresh application connection, check `db.adminCommand({ hello: 1 })` for logical sessions and a replica set (`setName`) with a writable primary, or a compatible router (`msg: "isdbgrid"`). For sharding, verify cross-shard transactions and keep the ledger unsharded or guarantee global revision uniqueness. Require primary reads, snapshot transactions and majority commits. The app caches its topology check per connection. A successful ping, readiness or topology check alone cannot qualify writes.
@@ -25,7 +42,16 @@
 - On the prepared Windows host with the pinned Git objects and installed dependencies, run `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\apps\api\scripts\r3c.ps1 -Nutrition` from the root. This [worker](../apps/api/scripts/nutrition-recovery.mjs) is synthetic only. The launcher rejects combining this mode with archive access. Require exit zero, the expected unsafe v2.0.0 findings, all three restored states and verified cleanup. Qualify deployed artifacts separately.
 - Before a switch in either direction, apply [the freeze and fence](#before-the-first-switch) to every instance, purge worker, tab and installed client. Require zero pending and failed operations, no requests in flight and closed old clients. Keep offline devices isolated and preserve their storage. Reconcile through a compatible client and server before releasing them. A server restore cannot recover an acknowledged but discarded confirmation.
 - Take a fresh, consistent [full database backup](#backup-and-isolated-restore). Restore separately to a transaction-capable destination. Apply the [nutrition checks](PHASE_7.md#7h-backup-and-restore-checklist) before reopening writes. Protect the incident snapshot and all later changes. If an old writer ran, treat affected confirmations and unsubmitted reviews as suspect even if the calorie value and revision match. Isolate, reconcile and require fresh confirmation under a separately approved recovery plan.
-- Until the patched fallback also passes hosted CI, artifact and installed-client checks, keep writes paused on failure and repair forward under separate authorization. Never restore an older archive over newer writes.
+- Until the patched fallback also passes artifact and installed-client checks, keep writes paused on failure and repair forward under separate authorization. Never restore an older archive over newer writes.
+
+### Ordered v2.1.0 cutover after approval
+
+1. Clear the gates above and [build prerequisites](#before-the-first-switch) for both pins. Keep automatic deployment and previews off. Verify installed-client compatibility in isolation.
+2. Pause edits, drain and reconcile every queue to zero pending and failed, settle requests and close clients. Stop purges and fence every old writer against overlap and restart.
+3. Take a fresh encrypted full backup under freeze. Verify checksum and isolated restore against the complete source inventory, indexes and nutrition checks above.
+4. [Deploy by full SHA](#deploy-one-complete-service) with the freeze intact. Deploy fallback first, verify step 5 and retain its rollback ID. Only then deploy candidate and repeat step 5.
+5. Match live SHA, retired predecessor, startup and deploy ID. Require GET `/api/v1/health` (200 ok) and `/api/v1/ready` (200 ready). Check routing, login, customized plan, historical lifts and candidate nutrition reads. Keep old clients closed.
+6. At the unchanged origin update and relaunch each installed PWA, verify worker and assets against candidate, offline reload, reconnect and zero queues before reopening writes. On failure freeze and [recover](#recover) using only the qualified patched fallback.
 
 ## v2.0.0 production handoff (2026-12-14)
 

@@ -1245,10 +1245,11 @@ function MainApp() {
             AI Coach <span aria-hidden="true">›</span>
           </button>
           <h2 className="font-semibold mt-2">Training plan</h2>
-          {blockQuery.isSuccess && (
+          {(blockQuery.isSuccess || !navigator.onLine) && (
             <BlockPanel
               schedule={schedule}
               preview
+              readOnly={!blockQuery.isSuccess}
               key={block?.start ?? 'preview'}
               block={block}
               today={todayDate}
