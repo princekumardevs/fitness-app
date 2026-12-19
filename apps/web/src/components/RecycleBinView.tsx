@@ -173,7 +173,9 @@ export const RecycleBinView: React.FC<RecycleBinViewProps> = ({
                           : 'bg-surface-raised border-border text-muted font-medium'
                       }`}
                     >
-                      {daysLeft === 0 ? 'Expires today' : `${daysLeft} days left`}
+                      {daysLeft === 0
+                        ? 'Expires today'
+                        : `${daysLeft} day${daysLeft === 1 ? '' : 's'} left`}
                     </span>
                   </div>
                 </div>

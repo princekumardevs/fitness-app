@@ -1693,20 +1693,6 @@ function MainApp() {
             onPlan={() => setMainTab('more')}
             onCoach={() => handleAskCoach()}
           />
-          {(blockQuery.isSuccess || !navigator.onLine) && (
-            <BlockPanel
-              schedule={schedule}
-              key={block?.start ?? 'preview'}
-              block={block}
-              today={todayDate}
-              day={selectedKey}
-              options={{ ...options, easy: localStorage.getItem(easyKey) === 'yes' }}
-              setOptions={(next) => {
-                localStorage.setItem(easyKey, next.easy ? 'yes' : 'no');
-                setOptions(next);
-              }}
-            />
-          )}
         </div>
       ) : loadingSession ? (
         <div role="status" className="text-center">

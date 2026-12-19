@@ -242,7 +242,12 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         onToggle={(e) => setFiltersOpen(e.currentTarget.open)}
         open={filtersOpen}
       >
-        <summary>Filter {workout || (hasActiveFilters ? '· Active' : '')}</summary>
+        <summary>
+          Filter
+          {(hasActiveFilters || workout) && (
+            <span className="text-muted font-normal"> · Active</span>
+          )}
+        </summary>
         <select
           className="w-full"
           aria-label="Saved program and workout"
@@ -414,6 +419,38 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           </div>
         </div>
       </details>
+      {(hasActiveFilters || workout) && (
+        <div className="flex flex-wrap gap-2" aria-label="Active filters">
+          {workout && (
+            <Chip active onClick={() => setWorkout('')}>
+              {workout} ×
+            </Chip>
+          )}
+          {selectedPlanDay && (
+            <Chip active onClick={() => onSelectPlanDay?.('')}>
+              {selectedPlanDay} ×
+            </Chip>
+          )}
+          {selectedExercise && (
+            <Chip active onClick={() => onSelectExercise?.('')}>
+              {(exercises.find((e) => e.slug === selectedExercise)?.name ?? selectedExercise) +
+                ' ×'}
+            </Chip>
+          )}
+          {(dateRange.from || dateRange.to) && (
+            <Chip active onClick={() => onChangeDateRange?.({ from: '', to: '' })}>
+              {(dateRange.from || '…') + ' to ' + (dateRange.to || '…')} ×
+            </Chip>
+          )}
+          <button
+            type="button"
+            onClick={handleClearFilters}
+            className="text-sm font-semibold text-muted underline min-h-[44px] px-2"
+          >
+            Clear all
+          </button>
+        </div>
+      )}
       {pageError ? (
         <p role="alert">Incomplete history. Use Load more to retry.</p>
       ) : hasNextPage && (filtersOpen || workout) ? (

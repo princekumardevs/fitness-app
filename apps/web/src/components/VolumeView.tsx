@@ -194,7 +194,7 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
           className="menu-row"
           onClick={() => onNavigateToCoach('How balanced is my training volume?')}
         >
-          Ask Coach about volume ›
+          Ask Coach about volume <span aria-hidden="true">›</span>
         </button>
       )}
       {/* Muscle volume cards */}
