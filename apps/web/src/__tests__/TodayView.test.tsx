@@ -45,6 +45,19 @@ describe('TodayView', () => {
     expect(props.onSelectKey).toHaveBeenCalledWith('D7');
   });
 
+  it('distinguishes push and pull in the week strip', () => {
+    render(
+      <TodayView
+        dateStr="2026-11-02"
+        planDays={[...mockPlanDays, { key: 'D2', name: 'Pull A', kind: 'training', items: [] }]}
+        selectedKey="D1"
+        onSelectKey={vi.fn()}
+        onStartSession={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'D1' }).textContent).toContain('PsA');
+    expect(screen.getByRole('button', { name: 'D2' }).textContent).toContain('PlA');
+  });
   it('renders today workout information and exercises', () => {
     render(
       <TodayView

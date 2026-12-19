@@ -29,16 +29,13 @@ export const WeeklyReviewCard: React.FC<WeeklyReviewCardProps> = ({
     return null;
   }
 
-  const badgeText = 'Computed Review 📊';
+  const badgeText = 'Computed Review ';
 
   return (
     <div className="flex flex-col gap-3.5 p-4 rounded-lg bg-surface border border-border">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <span className="text-lg" aria-hidden="true">
-            📋
-          </span>
           <div className="flex flex-col">
             <span className="text-[10px] font-semibold uppercase tracking-wider text-muted font-mono">
               Coaching Debrief
@@ -112,7 +109,6 @@ export const WeeklyReviewCard: React.FC<WeeklyReviewCardProps> = ({
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold bg-surface-raised hover:bg-surface border border-border text-primary transition-colors active:scale-95"
             aria-label="Ask coach about weekly review"
           >
-            <span aria-hidden="true">🤖</span>
             <span>Ask coach</span>
           </button>
         </div>

@@ -21,7 +21,6 @@ export const ReadinessCard: React.FC<ReadinessCardProps> = ({ readiness }) => {
           className="flex items-center justify-center gap-2"
           style={{ color: 'var(--color-muted)' }}
         >
-          <span className="text-xl">⚡</span>
           <span className="font-semibold" style={{ fontSize: 'var(--text-sm)' }}>
             No recovery data yet
           </span>
@@ -47,9 +46,6 @@ export const ReadinessCard: React.FC<ReadinessCardProps> = ({ readiness }) => {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <span className="text-base" aria-hidden="true">
-            ⚡
-          </span>
           <div className="flex flex-col">
             <span
               className="font-semibold uppercase tracking-[0.08em]"

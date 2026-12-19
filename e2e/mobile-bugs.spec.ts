@@ -85,6 +85,15 @@ test.describe('Bug 2: Dialogs and bottom sheets on mobile', () => {
     const finishDialog = page.locator('[role="dialog"][aria-labelledby="finish-modal-title"]');
     await expect(finishDialog).toBeVisible({ timeout: 5000 });
 
+    // A visible portal must also sit above the sticky session header.
+    expect(
+      await finishDialog.evaluate((dialog) => {
+        const header = document.querySelector('header')!.getBoundingClientRect();
+        return dialog.contains(
+          document.elementFromPoint(header.left + header.width / 2, header.top + header.height / 2),
+        );
+      }),
+    ).toBe(true);
     // Check that it renders through Portal into document.body
     const isPortal = await finishDialog.evaluate((el) => {
       return el.parentElement === document.body || el.parentElement?.id === 'portal-root';

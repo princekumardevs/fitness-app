@@ -217,39 +217,54 @@ function Timeline({ goal, today, stale }: { goal: NutritionGoal; today: string; 
       {(history.isError || !history.data) && (
         <p>Decision history {history.isFetching ? 'loading' : 'unavailable'}.</p>
       )}
-      <p>
-        7-day trend · {trend == null ? 'Insufficient weigh-ins' : trend.toFixed(2) + ' kg'} ·
-        Rolling weekly gain {data.weeklyGain ?? '—'}
-        {trend != null &&
-          goal.config &&
-          ' · Goal ' + Math.round(trend * goal.config.strategy.targetPct * 10) + ' g/week'}
-      </p>
-      <p>
-        {macros && !macros.infeasible
-          ? 'Current targets · Protein ' +
-            macros.proteinG +
-            ' g · Fat ' +
-            macros.fatG +
-            ' g · Carbs ' +
-            macros.carbsG +
-            ' g'
-          : 'Macro targets unavailable. Check weight coverage and calorie budget.'}
-      </p>
+      <dl className="stats">
+        <div>
+          <dt>7-day weight</dt>
+          <dd>{trend == null ? 'Need more weigh-ins' : trend.toFixed(2) + ' kg'}</dd>
+        </div>
+        <div>
+          <dt>Weekly change</dt>
+          <dd>{data.weeklyGain ?? '—'}</dd>
+        </div>
+      </dl>
+      {trend != null && goal.config && (
+        <p>Target gain · {Math.round(trend * goal.config.strategy.targetPct * 10)} g/week</p>
+      )}
+      {macros && !macros.infeasible ? (
+        <dl className="stats">
+          <div>
+            <dt>Protein</dt>
+            <dd>{macros.proteinG} g</dd>
+          </div>
+          <div>
+            <dt>Fat</dt>
+            <dd>{macros.fatG} g</dd>
+          </div>
+          <div>
+            <dt>Carbs</dt>
+            <dd>{macros.carbsG} g</dd>
+          </div>
+        </dl>
+      ) : (
+        <p>Macro targets unavailable. Check weight coverage and calorie budget.</p>
+      )}{' '}
       {data.points.some((p) => p.weightKg != null) && (
         <>
           <WeightChart points={data.points} trendBand={data.band} adjustments={data.adjustments} />
           <p className="text-muted">
-            Shading follows the configured weekly range from the first available trend. Dashed lines
-            mark accepted and manual kcal changes.
+            Shading shows your target range. Dashed lines mark calorie changes.
           </p>
         </>
       )}
       <h4 className="font-semibold">Weekly reviews · IST</h4>
-      <p className="text-muted">
-        Change compares weekly means. Calories use confirmed days against the applicable target,
-        excluding change days. Protein uses logged days against the weekly weight-based target.
-        Unknown targets leave adherence unavailable. Sleep and steps need four days per week.
-      </p>
+      <details>
+        <summary>How weekly averages work</summary>
+        <p className="text-muted">
+          Change compares weekly means. Calories use confirmed days against the applicable target,
+          excluding change days. Protein uses logged days against the weekly weight-based target.
+          Unknown targets leave adherence unavailable. Sleep and steps need four days per week.
+        </p>
+      </details>
       {data.weeks.map((w) => (
         <details key={w.first} className="border-t border-border py-2">
           <summary className="cursor-pointer min-h-11">
@@ -314,9 +329,17 @@ export function NutritionDashboard({
   const config = goal.config!;
   return (
     <section className="min-w-0">
-      <p className="font-mono">
-        {config.acceptedKcal} kcal/day · {config.strategy.minPct}–{config.strategy.maxPct}%/week
-      </p>
+      <div className="stats">
+        <div>
+          Daily target<strong className="block text-h3">{config.acceptedKcal} kcal/day</strong>
+        </div>
+        <div>
+          Weekly gain
+          <strong className="block text-h3">
+            {config.strategy.minPct}–{config.strategy.maxPct}%
+          </strong>
+        </div>
+      </div>
       <button
         type="button"
         aria-expanded={open}

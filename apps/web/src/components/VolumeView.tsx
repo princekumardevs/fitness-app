@@ -6,6 +6,29 @@ import { CardSkeleton } from './ui/index.ts';
 import { EffortShareCard } from './EffortShareCard.tsx';
 import { BalanceRatiosCard } from './BalanceRatiosCard.tsx';
 
+// Saved PPL exercises outside the selectable catalog. Match the plan's primary muscles.
+const planMuscles: Record<string, string> = {
+  'deficit-push-up': 'chest',
+  'db-skullcrusher': 'triceps',
+  'one-arm-db-row': 'lats',
+  'db-pullover': 'lats',
+  'rear-delt-raise': 'rear delts',
+  'incline-style-db-curl': 'biceps',
+  'two-arm-bent-over-db-row': 'lats',
+  'paused-single-arm-row': 'lats',
+  'db-shrug': 'traps',
+  'standing-db-curl': 'biceps',
+  'reverse-curl': 'forearms',
+  'heel-elevated-goblet-squat': 'quads',
+  'sissy-squat': 'quads',
+  'single-leg-calf-raise': 'calves',
+  'lying-leg-raise': 'abs',
+  'weighted-crunch': 'abs',
+  'staggered-rdl': 'hamstrings',
+  'sliding-leg-curl': 'hamstrings',
+  'db-hip-thrust': 'glutes',
+};
+
 interface VolumeViewProps {
   plan?: IPlanDay[];
   summary: VolumeSummary | null;
@@ -39,12 +62,14 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
   const partial = weekEnd >= getTodayDateIST();
   const scheduled = new Map<string, number>();
   for (const day of plan ?? []) {
-    if (day.kind === 'rest' || (day.program && day.key === 'D6')) continue;
+    if (day.kind === 'rest' || (day.program === 'hybrid' && day.key === 'D6')) continue;
     for (const item of day.items) {
       if (item.skill || isSkill(item.exercise)) continue;
       const muscle =
         CATALOG_EXERCISES.find((e) => e.slug === item.exercise)?.primaryMuscle ??
-        extraMuscles[item.exercise];
+        extraMuscles[item.exercise] ??
+        planMuscles[item.exercise] ??
+        'Unclassified';
       if (muscle) scheduled.set(muscle, (scheduled.get(muscle) ?? 0) + item.sets);
     }
   }
@@ -53,41 +78,7 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
   const fourWeekTotalSets = fourWeekSummary?.totalHardSets ?? 0;
 
   return (
-    <div className="flex flex-col gap-5 w-full max-w-xl mx-auto pb-24">
-      {/* Page header */}
-      <header className="flex flex-col gap-1">
-        <span className="text-xs font-semibold tracking-wider text-muted uppercase font-mono">
-          Training Load &amp; Balance
-        </span>
-        <h1 className="text-2xl md:text-3xl font-bold text-primary tracking-tight">
-          Volume &amp; Effort
-        </h1>
-      </header>
-
-      {/* AI Coach Banner */}
-      {onNavigateToCoach && (
-        <div className="p-3.5 rounded-lg border border-border bg-surface-raised flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <span className="text-2xl" aria-hidden="true">
-              🤖
-            </span>
-            <div className="flex flex-col">
-              <span className="text-xs font-semibold text-primary">AI Coach Chat</span>
-              <span className="text-[11px] text-muted">
-                Ask questions about your volume, recovery &amp; progression
-              </span>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => onNavigateToCoach()}
-            className="px-3.5 py-1.5 rounded-md text-xs font-semibold bg-primary text-on-primary hover:opacity-90 active:scale-95 transition-all"
-          >
-            Chat
-          </button>
-        </div>
-      )}
-
+    <div className="flex flex-col gap-3 w-full max-w-xl mx-auto">
       {/* Week navigator */}
       <div className="flex items-center justify-between bg-surface border border-border rounded-lg p-2">
         <button
@@ -103,7 +94,7 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
           <span className="text-[10px] font-semibold text-muted uppercase tracking-wider font-mono">
             Weekly Volume
           </span>
-          <span className="text-xs font-semibold text-primary tabular-nums font-mono truncate max-w-[180px] text-center">
+          <span className="text-sm font-semibold text-center">
             {weekStart} – {weekEnd}
           </span>
         </div>
@@ -118,69 +109,18 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
           →
         </button>
       </div>
-
-      {volumeWindow === 'weekly' && (
-        <>
-          <p>
-            {partial ? 'Week in progress' : 'Completed week'} · Generic ranges are references only.
-          </p>
-          {scheduled.size > 0 && (
-            <details open>
-              <summary>Hard sets logged / scheduled sets</summary>
-              <p className="text-sm">
-                Plan preview excludes optional practice. Not every scheduled set requires low RIR.
-              </p>
-              {Array.from(scheduled, ([m, n]) => (
-                <div key={m} className="flex justify-between capitalize py-1">
-                  <span>{m}</span>
-                  <span>
-                    {weeklyMuscles.find((x) => x.muscle === m)?.hardSets ?? (summary ? 0 : '–')} /{' '}
-                    {n}
-                  </span>
-                </div>
-              ))}
-            </details>
-          )}
-        </>
-      )}
-      {fourWeekSummary && (
-        <h3 className="text-sm font-semibold">
-          Effort and balance · {fourWeekSummary.windowStart} – {fourWeekSummary.windowEnd} ·{' '}
-          {fourWeekTotalSets} hard sets ({(fourWeekTotalSets / 4).toFixed(1)}/wk)
-        </h3>
-      )}
-      {effortAndBalance && <EffortShareCard effortShare={effortAndBalance.effortShare} />}
-
-      {/* Movement Balance Ratios */}
-      {effortAndBalance && <BalanceRatiosCard balanceRatios={effortAndBalance.balanceRatios} />}
-
-      {/* 1-Week vs 4-Week Rolling Volume Selector */}
-      <div className="flex items-center justify-between p-1 bg-surface-raised rounded-md border border-border">
-        <button
-          type="button"
-          onClick={() => setVolumeWindow('weekly')}
-          aria-label="Show weekly volume"
-          className={`flex-1 min-h-[44px] py-2 px-3 text-xs font-semibold rounded-md transition-colors ${
-            volumeWindow === 'weekly'
-              ? 'bg-primary text-on-primary'
-              : 'text-muted hover:text-primary'
-          }`}
-        >
-          Week ({weekStart.slice(5)})
-        </button>
-        <button
-          type="button"
-          onClick={() => setVolumeWindow('rolling4')}
-          className={`flex-1 min-h-[44px] py-2 px-3 text-xs font-semibold rounded-md transition-colors ${
-            volumeWindow === 'rolling4'
-              ? 'bg-primary text-on-primary'
-              : 'text-muted hover:text-primary'
-          }`}
-        >
-          4-Week Rolling Total
-        </button>
-      </div>
-
+      <div className="switcher">
+        {(['weekly', 'rolling4'] as const).map((w) => (
+          <button
+            key={w}
+            aria-pressed={volumeWindow === w}
+            aria-label={w === 'weekly' ? 'Show weekly volume' : 'Last 4 weeks'}
+            onClick={() => setVolumeWindow(w)}
+          >
+            {w === 'weekly' ? 'Week' : 'Last 4 weeks'}
+          </button>
+        ))}
+      </div>{' '}
       {/* Summary row */}
       <div className="flex items-center justify-between px-1">
         <button
@@ -207,7 +147,56 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
           </span>
         </div>
       </div>
+      {volumeWindow === 'weekly' && (
+        <>
+          <p className="text-sm text-muted">
+            {partial ? 'Week in progress' : 'Completed week'} · Reference ranges are estimates.
+          </p>
+          {scheduled.size > 0 && (
+            <details className="panel" open>
+              <summary>Hard sets vs. plan</summary>
+              <p className="text-sm">
+                Hard sets logged / strength sets planned. Excludes skill work and optional practice.
+              </p>
+              {Array.from(scheduled, ([m, n]) => (
+                <div
+                  key={m}
+                  className="flex justify-between capitalize border-t border-border py-2 text-sm"
+                >
+                  <span>{m}</span>
+                  <span>
+                    {weeklyMuscles.find((x) => x.muscle === m)?.hardSets ?? (summary ? 0 : '–')} /{' '}
+                    {n}
+                  </span>
+                </div>
+              ))}
+            </details>
+          )}
+        </>
+      )}
+      {effortAndBalance && (
+        <details className="panel">
+          <summary>Effort and movement balance</summary>
+          {fourWeekSummary && (
+            <h3 className="text-sm font-semibold">
+              Effort and balance · {fourWeekSummary.windowStart} – {fourWeekSummary.windowEnd} ·{' '}
+              {fourWeekTotalSets} hard sets ({(fourWeekTotalSets / 4).toFixed(1)}/wk)
+            </h3>
+          )}
+          <EffortShareCard effortShare={effortAndBalance.effortShare} />
 
+          {/* Movement Balance Ratios */}
+          <BalanceRatiosCard balanceRatios={effortAndBalance.balanceRatios} />
+        </details>
+      )}
+      {onNavigateToCoach && (
+        <button
+          className="menu-row"
+          onClick={() => onNavigateToCoach('How balanced is my training volume?')}
+        >
+          Ask Coach about volume ›
+        </button>
+      )}
       {/* Muscle volume cards */}
       {isLoading ? (
         <div className="flex flex-col gap-3">
@@ -218,9 +207,6 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
       ) : volumeWindow === 'weekly' ? (
         weeklyMuscles.length === 0 ? (
           <div className="flex flex-col items-center justify-center p-12 text-center gap-3 bg-surface border border-border rounded-lg">
-            <span className="text-3xl" aria-hidden="true">
-              📊
-            </span>
             <p className="text-sm font-semibold text-primary">No sessions this week</p>
             <p className="text-xs text-muted">Complete a workout to see your volume breakdown.</p>
           </div>
@@ -235,18 +221,15 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
               const isAbove = item.status === 'above';
 
               return (
-                <div
-                  key={item.muscle}
-                  className="flex flex-col gap-2.5 p-4 rounded-lg border border-border bg-surface"
-                >
-                  <div className="flex items-center justify-between">
+                <div key={item.muscle} className="flex flex-col gap-2 py-3 border-b border-border">
+                  <div className="flex flex-wrap gap-2 items-center justify-between">
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-semibold text-primary capitalize">
                         {item.muscle}
                       </span>
                       {isOptimal && (
                         <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-surface-raised border border-border text-primary">
-                          Optimal 🎯
+                          Optimal
                         </span>
                       )}
                       {isAbove && (
@@ -303,18 +286,15 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
             const isAbove = item.status === 'above';
 
             return (
-              <div
-                key={item.muscle}
-                className="flex flex-col gap-2.5 p-4 rounded-lg border border-border bg-surface"
-              >
-                <div className="flex items-center justify-between">
+              <div key={item.muscle} className="flex flex-col gap-2 py-3 border-b border-border">
+                <div className="flex flex-wrap gap-2 items-center justify-between">
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-semibold text-primary capitalize">
                       {item.muscle}
                     </span>
                     {isOptimal && (
                       <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-surface-raised border border-border text-primary">
-                        Optimal 🎯
+                        Optimal
                       </span>
                     )}
                     {isAbove && (

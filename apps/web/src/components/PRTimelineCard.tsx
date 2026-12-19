@@ -12,37 +12,28 @@ export const PRTimelineCard: React.FC<PRTimelineCardProps> = ({ events }) => {
   return (
     <div className="flex flex-col gap-3 p-4 rounded-lg bg-surface border border-border">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap gap-2 items-center justify-between">
         <div className="flex items-center gap-2">
-          <span className="text-lg" aria-hidden="true">
-            🏆
-          </span>
           <div className="flex flex-col">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-muted font-mono">
-              Milestone Feed
-            </span>
-            <h2 className="text-sm font-semibold text-primary">Personal Records Timeline</h2>
+            <h2 className="text-lg font-semibold text-primary">Personal Records Timeline</h2>
           </div>
         </div>
 
-        <span className="text-xs font-mono font-medium text-muted bg-surface-raised px-2 py-0.5 rounded-md border border-border">
+        <span className="text-sm font-mono font-medium text-muted bg-surface-raised px-2 py-0.5 rounded-md border border-border">
           {events.length} {events.length === 1 ? 'Record' : 'Records'}
         </span>
       </div>
 
       {/* Events list */}
       {events.length === 0 ? (
-        <div className="flex flex-col items-center justify-center p-6 text-center gap-2 bg-surface-raised rounded-md border border-border">
-          <span className="text-2xl" aria-hidden="true">
-            🎯
-          </span>
-          <p className="text-xs text-muted font-semibold">No personal records logged yet.</p>
-          <p className="text-xs text-muted">
+        <div className="flex flex-col items-center justify-center p-6 text-center gap-2">
+          <p className="text-sm text-muted font-semibold">No personal records logged yet.</p>
+          <p className="text-sm text-muted">
             Log working sets to track load, rep, hold and estimated 1RM milestones automatically.
           </p>
         </div>
       ) : (
-        <div className="flex flex-col gap-2 max-h-[380px] overflow-y-auto pr-1">
+        <div className="flex flex-col gap-2 ">
           {events.slice(0, limit).map((ev) => {
             const isWeight = ev.type === 'weight_pr';
             const isFirst = ev.type === 'first_recorded';
@@ -60,16 +51,14 @@ export const PRTimelineCard: React.FC<PRTimelineCardProps> = ({ events }) => {
             return (
               <div
                 key={ev.id}
-                className="flex items-center justify-between p-2.5 rounded-md bg-surface-raised border border-border transition-colors"
+                className="flex flex-wrap items-start justify-between gap-2 py-3 border-t border-border"
               >
-                <div className="flex flex-col gap-0.5">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-semibold text-primary">{ev.exerciseName}</span>
-                    <span className="text-[10px] font-mono font-medium px-1.5 py-0.5 rounded-full border border-border bg-surface text-muted uppercase tracking-wider">
-                      {badgeText}
-                    </span>
+                <div className="flex flex-col gap-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-semibold text-primary">{ev.exerciseName}</span>
+                    <span className="text-xs font-medium text-muted">{badgeText}</span>
                   </div>
-                  <span className="text-xs text-muted font-mono">
+                  <span className="text-sm text-muted font-mono">
                     {ev.seconds
                       ? ev.seconds + ' s'
                       : (ev.load
@@ -96,16 +85,16 @@ export const PRTimelineCard: React.FC<PRTimelineCardProps> = ({ events }) => {
                   </span>
                 </div>
 
-                <div className="flex flex-col items-end gap-0.5">
-                  <span className="text-xs text-muted font-mono">{ev.date}</span>
+                <div className="flex flex-wrap gap-2 items-baseline">
+                  <span className="text-sm text-muted font-mono">{ev.date}</span>
                   {ev.improvement > 0 ? (
-                    <span className="text-xs font-bold font-mono text-primary">
+                    <span className="text-sm font-bold font-mono text-primary">
                       +{ev.improvement}{' '}
                       {ev.type === 'duration_pr' ? 's' : ev.type === 'rep_pr' ? 'reps' : 'kg'} (
                       {ev.improvementPercent}%)
                     </span>
                   ) : (
-                    <span className="text-xs text-muted font-mono">Baseline</span>
+                    <span className="text-sm text-muted font-mono">Baseline</span>
                   )}
                 </div>
               </div>
@@ -122,13 +111,13 @@ export const PRTimelineCard: React.FC<PRTimelineCardProps> = ({ events }) => {
           type="button"
           onClick={() => setShowFormula((prev) => !prev)}
           aria-label="How PRs are calculated"
-          className="text-xs font-mono text-muted hover:text-primary transition-colors flex items-center gap-1 min-h-[44px]"
+          className="text-sm font-mono text-muted hover:text-primary transition-colors flex items-center gap-1 min-h-[44px]"
         >
           <span>{showFormula ? '▾ Hide formula' : '▸ How PRs are calculated?'}</span>
         </button>
 
         {showFormula && (
-          <div className="mt-2 p-3 rounded-md bg-surface-raised border border-border text-xs text-muted leading-relaxed flex flex-col gap-1 font-mono">
+          <div className="mt-2 p-3 rounded-md bg-surface-raised border border-border text-sm text-muted leading-relaxed flex flex-col gap-1 font-mono">
             <div>
               <span className="text-primary font-medium">Epley Formula:</span> estimated 1RM = load
               × (1 + reps / 30).

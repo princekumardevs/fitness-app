@@ -8,16 +8,6 @@ export interface TabBarProps {
   hasActiveSession?: boolean;
 }
 
-/**
- * Tab bar — DESIGN.md spec:
- * - 56px height + safe-area inset at bottom
- * - surface background + 1px top border
- * - Active tab: primary pill (rounded-full) with on-primary icon + label
- * - Inactive tabs: muted icon + overline label
- * - Five tabs: Today, Workout, History, Progress, Weight, More
- * - Icons: Lucide-style inline SVG, 24px, 1.5px stroke
- * - Labels: overline (0.64rem, tracking 0.08em, uppercase)
- */
 export const TabBar: React.FC<TabBarProps> = ({
   activeTab,
   onSelectTab,
@@ -184,7 +174,7 @@ export const TabBar: React.FC<TabBarProps> = ({
       }}
     >
       <div
-        className="max-w-md md:max-w-xl mx-auto flex items-center justify-between px-1 overflow-x-auto"
+        className="max-w-md md:max-w-xl mx-auto flex items-center justify-between px-1 "
         style={{ height: 'var(--tab-bar-height)' }}
       >
         {tabs
@@ -210,15 +200,6 @@ export const TabBar: React.FC<TabBarProps> = ({
                   minWidth: 'var(--tap-min)',
                 }}
               >
-                {/* Active pill */}
-                {isActive && (
-                  <span
-                    className="absolute inset-x-0.5 sm:inset-x-1 inset-y-1 rounded-md sm:rounded-full transition-all duration-200"
-                    style={{ background: 'var(--color-primary)' }}
-                    aria-hidden="true"
-                  />
-                )}
-
                 {/* Badge dot for active session */}
                 {tab.badge && !isActive && (
                   <span
@@ -232,23 +213,21 @@ export const TabBar: React.FC<TabBarProps> = ({
                 <span
                   className="relative z-10 flex items-center justify-center transition-colors duration-150 shrink-0"
                   style={{
-                    color: isActive ? 'var(--color-on-primary)' : 'var(--color-muted)',
+                    color: isActive ? 'var(--color-primary)' : 'var(--color-muted)',
                   }}
                   aria-hidden="true"
                 >
-                  <span className="scale-[0.82] sm:scale-100 flex items-center justify-center">
-                    {tab.icon}
-                  </span>
+                  <span className="scale-90 flex items-center justify-center">{tab.icon}</span>
                 </span>
 
                 {/* Overline label */}
                 <span
-                  className="relative z-10 font-semibold uppercase leading-none truncate max-w-full px-0.5 transition-colors duration-150"
+                  className="relative z-10 font-semibold leading-none pt-1 transition-colors duration-150"
                   style={{
                     fontFamily: 'var(--font-text)',
-                    fontSize: 'clamp(8px, 2.2vw, 10px)',
+                    fontSize: 'clamp(11px, 3vw, 12px)',
                     letterSpacing: '0.02em',
-                    color: isActive ? 'var(--color-on-primary)' : 'var(--color-muted)',
+                    color: isActive ? 'var(--color-primary)' : 'var(--color-muted)',
                   }}
                 >
                   {tab.label}

@@ -84,7 +84,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
   };
 
   const actions = (
-    <div className="flex flex-col gap-2 mt-1">
+    <div className="routine-actions">
       <Button
         variant="primary"
         size="lg"
@@ -121,8 +121,8 @@ export const TodayView: React.FC<TodayViewProps> = ({
   return (
     <div className="flex flex-col gap-3 w-full max-w-xl mx-auto pb-3 animate-in fade-in duration-150">
       {/* Date & Title Header */}
-      <header className="flex flex-col gap-1">
-        <div className="flex items-center justify-between">
+      <header className="flex flex-wrap gap-x-3 justify-between items-center">
+        <div className="flex w-full items-center justify-between">
           <span
             className="font-semibold tracking-[0.08em] uppercase"
             style={{
@@ -143,7 +143,6 @@ export const TodayView: React.FC<TodayViewProps> = ({
                   color: 'var(--color-muted)',
                 }}
               >
-                <span>⏸️</span>
                 <span>Skipped</span>
               </span>
             )}
@@ -173,8 +172,13 @@ export const TodayView: React.FC<TodayViewProps> = ({
             color: 'var(--color-text)',
           }}
         >
-          Today&apos;s Training
+          Today
         </h1>
+        {onPlan && (
+          <button className="text-left text-sm font-semibold" onClick={onPlan}>
+            {blockTitle} · View plan ›
+          </button>
+        )}
       </header>
 
       {/* Pain Warnings Banner (3+ pain logs in 14 days) */}
@@ -189,7 +193,6 @@ export const TodayView: React.FC<TodayViewProps> = ({
           }}
         >
           <div className="flex items-center gap-2 font-semibold text-sm">
-            <span>⚠️</span>
             <span>Recurring Pain Warning</span>
           </div>
           {painWarnings.map((warning, i) => (
@@ -202,13 +205,6 @@ export const TodayView: React.FC<TodayViewProps> = ({
             </p>
           ))}
         </div>
-      )}
-
-      {/* Daily Readiness */}
-      {onPlan && (
-        <button className="text-left font-semibold" onClick={onPlan}>
-          {blockTitle} · View plan ›
-        </button>
       )}
 
       {/* Day Selector (D1–D7) */}
@@ -236,7 +232,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 minHeight: 'var(--tap-min)',
                 minWidth: 0,
                 fontSize: 'clamp(0.75rem, 2.8vw, 0.875rem)',
-                fontFamily: 'var(--font-mono)',
+                fontFamily: 'var(--font-text)',
                 background: isSelected ? 'var(--color-primary)' : 'transparent',
                 color: isSelected ? 'var(--color-on-primary)' : 'var(--color-muted)',
                 transitionDuration: 'var(--duration-fast)',
@@ -250,7 +246,8 @@ export const TodayView: React.FC<TodayViewProps> = ({
                   .find((p) => p.key === key)
                   ?.name.replace(
                     /^(Upper|Lower|Push|Pull|Legs) ([AB]).*$/,
-                    (_, n: string, a: string) => n.slice(0, 2) + a,
+                    (_, n: string, a: string) =>
+                      (n === 'Push' ? 'Ps' : n === 'Pull' ? 'Pl' : n.slice(0, 2)) + a,
                   )
                   .slice(0, 4) ?? '–'}
               </span>
@@ -279,15 +276,6 @@ export const TodayView: React.FC<TodayViewProps> = ({
             borderColor: 'var(--color-border)',
           }}
         >
-          <div
-            className="w-14 h-14 rounded-md flex items-center justify-center text-2xl"
-            style={{
-              background: 'var(--color-surface-raised)',
-              border: '1px solid var(--color-border)',
-            }}
-          >
-            {reasonConfig?.icon ?? '⏸️'}
-          </div>
           <div className="flex flex-col gap-1 max-w-sm">
             <span
               className="font-semibold uppercase tracking-[0.08em]"
@@ -346,15 +334,6 @@ export const TodayView: React.FC<TodayViewProps> = ({
         </Card>
       ) : isRest ? (
         <Card className="p-8 flex flex-col items-center text-center gap-4">
-          <div
-            className="w-16 h-16 rounded-md flex items-center justify-center text-3xl"
-            style={{
-              background: 'var(--color-surface-raised)',
-              border: '1px solid var(--color-border)',
-            }}
-          >
-            🛌
-          </div>
           <div className="flex flex-col gap-1 max-w-sm">
             <h2
               className="font-semibold"
@@ -399,47 +378,14 @@ export const TodayView: React.FC<TodayViewProps> = ({
           </p>
         </Card>
       ) : (
-        <Card className="p-5 md:p-6 flex flex-col gap-5">
-          {/* Card Title & Exercises Counter */}
-          <div
-            className="flex items-center justify-between pb-3"
-            style={{ borderBottom: '1px solid var(--color-border)' }}
-          >
-            <div className="flex flex-col">
-              <span
-                className="font-semibold tracking-[0.08em] uppercase"
-                style={{
-                  fontSize: 'var(--text-overline)',
-                  color: 'var(--color-muted)',
-                  fontFamily: 'var(--font-mono)',
-                }}
-              >
-                {currentPlan.key}
-              </span>
-              <h2
-                className="font-semibold tracking-tight"
-                style={{
-                  fontSize: 'var(--text-h2)',
-                  color: 'var(--color-text)',
-                }}
-              >
-                {currentPlan.name}
-              </h2>
-            </div>
-            <span
-              className="px-2.5 py-1 rounded-sm font-semibold tabular-nums"
-              style={{
-                fontFamily: 'var(--font-mono)',
-                fontSize: 'var(--text-sm)',
-                background: 'var(--color-surface-raised)',
-                border: '1px solid var(--color-border)',
-                color: 'var(--color-muted)',
-              }}
-            >
-              <span>{currentPlan.items.length}</span> exercises
-            </span>
-          </div>
-
+        <Card className="routine flex flex-col gap-3">
+          <div>
+            <h2 className="text-h2 font-bold tracking-tight">{currentPlan.name}</h2>
+            <p className="text-sm text-muted">
+              {currentPlan.key} · <span>{currentPlan.items.length}</span> exercises ·{' '}
+              {currentPlan.items.reduce((sum, i) => sum + i.sets, 0)} sets
+            </p>
+          </div>{' '}
           {onPlan && !activeSessionId && selectedKey !== getDayKeyFromDate(dateStr) ? (
             <details key={selectedKey}>
               <summary>Preview · Use this routine today?</summary>
@@ -449,9 +395,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
             actions
           )}
           <details>
-            <summary>
-              View exercises · {currentPlan.items.reduce((sum, i) => sum + i.sets, 0)} sets
-            </summary>
+            <summary>View exercises</summary>
             <div className="flex flex-col gap-2">
               {currentPlan.items.map((item, idx) => (
                 <div
@@ -477,7 +421,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                         {idx + 1}
                       </span>
                       <span
-                        className="font-semibold capitalize truncate"
+                        className="font-semibold"
                         style={{
                           fontSize: 'var(--text-sm)',
                           color: 'var(--color-text)',
@@ -488,7 +432,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                     </div>
                     {item.notes && (
                       <span
-                        className="pl-7 truncate"
+                        className="pl-7"
                         style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}
                       >
                         {item.notes}
@@ -527,15 +471,21 @@ export const TodayView: React.FC<TodayViewProps> = ({
       )}
 
       {dailyStatus && (
-        <button className="text-left rounded-lg p-3 bg-surface" onClick={onNavigateToDaily}>
-          Daily metrics · {dailyStatus} ›
+        <button className="menu-row" onClick={onNavigateToDaily}>
+          Daily metrics <span className="text-muted font-normal">{dailyStatus} ›</span>
         </button>
       )}
-      <details>
-        <summary>Recovery estimate · {readiness?.score ?? 'View details'}</summary>
+      <details className="panel">
+        <summary>
+          Recovery estimate <span className="text-muted">{readiness?.score ?? ''}</span>
+        </summary>
         <ReadinessCard readiness={readiness} />
       </details>
-      {onCoach && <button onClick={onCoach}>Ask Coach</button>}
+      {onCoach && (
+        <button className="menu-row" onClick={onCoach}>
+          Ask Coach <span aria-hidden="true">›</span>
+        </button>
+      )}
       <SkipBottomSheet
         isOpen={showSkipSheet}
         onClose={() => setShowSkipSheet(false)}

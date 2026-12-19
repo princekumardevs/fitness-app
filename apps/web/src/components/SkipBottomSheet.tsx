@@ -20,34 +20,27 @@ export interface SkipBottomSheetProps {
   onConfirm: (data: SkipConfirmData) => void;
 }
 
-export const REASON_CONFIG: Record<
-  SkipReason,
-  { label: string; icon: string; description: string }
-> = {
-  sick: { label: 'Sick / Illness', icon: '🤒', description: 'Fever, cold, bug, or medical need' },
+export const REASON_CONFIG: Record<SkipReason, { label: string; description: string }> = {
+  sick: { label: 'Sick / Illness', description: 'Fever, cold, bug, or medical need' },
   injury_pain: {
     label: 'Injury / Pain',
-    icon: '🩹',
     description: 'Joint pain, muscle strain, or flare-up',
   },
   fatigue_sleep: {
     label: 'Fatigue / Poor Sleep',
-    icon: '😴',
     description: 'Exhausted, under-recovered, or sleep deficit',
   },
-  no_time: { label: 'No Time / Busy', icon: '⏱️', description: 'Work, family, or schedule crunch' },
-  travel: { label: 'Travel', icon: '✈️', description: 'On the road or away from routine' },
+  no_time: { label: 'No Time / Busy', description: 'Work, family, or schedule crunch' },
+  travel: { label: 'Travel', description: 'On the road or away from routine' },
   equipment: {
     label: 'Equipment Issue',
-    icon: '🏋️',
     description: 'Gym closed or machine unavailable',
   },
   motivation: {
     label: 'Low Motivation',
-    icon: '🧠',
     description: 'Mental break or needing a reset',
   },
-  other: { label: 'Other Reason', icon: '📝', description: 'Personal or unspecified reason' },
+  other: { label: 'Other Reason', description: 'Personal or unspecified reason' },
 };
 
 const COMMON_BODY_AREAS = [
@@ -225,13 +218,10 @@ export const SkipBottomSheet: React.FC<SkipBottomSheetProps> = ({
                       transitionDuration: 'var(--duration-fast)',
                     }}
                   >
-                    <span className="text-lg shrink-0" aria-hidden="true">
-                      {config.icon}
-                    </span>
                     <div className="flex flex-col leading-tight min-w-0">
-                      <span className="font-semibold text-sm truncate">{config.label}</span>
+                      <span className="font-semibold text-sm">{config.label}</span>
                       <span
-                        className="text-xs truncate"
+                        className="text-xs"
                         style={{
                           color: isSelected ? 'var(--color-on-primary)' : 'var(--color-muted)',
                           opacity: 0.9,

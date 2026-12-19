@@ -32,7 +32,6 @@ export const WeeklyStatsTable: React.FC<WeeklyStatsTableProps> = ({ rows }) => {
           border: '1px solid var(--color-border)',
         }}
       >
-        <span className="text-2xl">📋</span>
         <p
           className="font-semibold"
           style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
@@ -135,7 +134,7 @@ export const WeeklyStatsTable: React.FC<WeeklyStatsTableProps> = ({ rows }) => {
                         style={{ fontSize: '11px', cursor: 'help' }}
                         aria-label="Sparse data"
                       >
-                        ⚠️
+                        !
                       </span>
                     )}
                   </div>
@@ -218,7 +217,7 @@ export const WeeklyStatsTable: React.FC<WeeklyStatsTableProps> = ({ rows }) => {
           padding: '0 4px',
         }}
       >
-        ⚠️ fewer than 3 weight readings — averages may be unreliable. Sleep below 6.5h indicated in
+        ! Fewer than 3 weight readings — averages may be unreliable. Sleep below 6.5h indicated in
         danger style.
       </p>
     </div>

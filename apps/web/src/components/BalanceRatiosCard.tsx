@@ -68,9 +68,6 @@ export const BalanceRatiosCard: React.FC<BalanceRatiosCardProps> = ({ balanceRat
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <span className="text-base" aria-hidden="true">
-            ⚖️
-          </span>
           <h4 className="text-xs font-semibold uppercase tracking-wider text-muted font-mono">
             Movement Balance Ratios
           </h4>

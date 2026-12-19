@@ -65,12 +65,14 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
 
   // Scroll to bottom on updates
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    messagesEndRef.current?.scrollIntoView({ block: 'nearest' });
   }, [messages, streamingContent, currentToolCalls]);
 
   const [failed, setFailed] = useState('');
   const [copied, setCopied] = useState('');
   const [ready, setReady] = useState(false);
+  const [historyAttempt, retryHistory] = useState(0);
+  const [historyFailed, setHistoryFailed] = useState(false);
   // Load existing conversation on mount
   useEffect(() => {
     let isMounted = true;
@@ -92,7 +94,7 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
         }
       })
       .catch(() => {
-        if (isMounted) setError('Saved conversation unavailable. Reopen Coach to retry.');
+        if (isMounted) setHistoryFailed(true);
       })
       .finally(() => {
         if (isMounted) setReady(true);
@@ -101,24 +103,15 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [historyAttempt]);
 
-  const sentInitialRef = useRef<string | null>(null);
-
-  // Handle prefilled question from other views — auto-send it once
+  const composer = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
-    if (
-      ready &&
-      initialPrompt &&
-      initialPrompt.trim() &&
-      sentInitialRef.current !== initialPrompt
-    ) {
-      sentInitialRef.current = initialPrompt;
+    if (initialPrompt?.trim()) {
+      setInput(initialPrompt.trim());
       onClearInitialPrompt?.();
-      void handleSend(initialPrompt.trim());
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialPrompt, ready]);
+  }, [initialPrompt, onClearInitialPrompt]);
 
   const handleSend = async (overrideText?: string) => {
     const textToSend = (overrideText ?? input).trim();
@@ -239,32 +232,16 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-[calc(100vh-var(--tab-bar-height)-env(safe-area-inset-bottom,0px)-4rem)] max-w-xl mx-auto w-full pb-4 animate-in fade-in duration-150">
+    <div className="flex flex-col coach max-w-xl mx-auto w-full pb-4 animate-in fade-in duration-150">
       {/* Header */}
       <div className="flex items-center justify-between pb-3 border-b border-border mb-3 px-1">
-        <div className="flex items-center gap-2.5">
-          <span className="text-2xl" aria-hidden="true">
-            🏋️
-          </span>
-          <div className="flex flex-col">
-            <h1 className="text-base font-bold text-primary flex items-center gap-1.5">
-              <span>AI Coach</span>
-              <span className="text-[10px] font-mono font-medium px-2 py-0.5 rounded-full border border-border bg-surface-raised text-muted uppercase">
-                Context-Aware
-              </span>
-            </h1>
-            <span className="text-xs text-muted font-mono">
-              Strength &amp; Hypertrophy Specialist
-            </span>
-          </div>
-        </div>
-
+        <h1>AI Coach</h1>
         {messages.length > 0 && (
           <button
             type="button"
             onClick={handleClearHistory}
             disabled={isStreaming}
-            className="text-xs font-mono text-muted hover:text-red-400 disabled:opacity-40 transition-colors p-1"
+            className="text-sm font-semibold text-danger disabled:opacity-40 transition-colors p-1"
             title="Clear Chat History"
           >
             Clear History
@@ -276,9 +253,8 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
       {!isOnline && (
         <div
           role="alert"
-          className="mb-3 p-3 rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-300 text-xs flex items-center gap-2"
+          className="mb-3 p-3 rounded-lg border border-border bg-surface text-primary text-xs flex items-center gap-2"
         >
-          <span aria-hidden="true">⚠️</span>
           <span>You are currently offline. Connect to the internet to talk to your AI coach.</span>
         </div>
       )}
@@ -287,11 +263,12 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
       {error && (
         <div
           role="alert"
-          className="mb-3 p-3 rounded-lg border border-red-500/40 bg-red-500/10 text-red-300 text-xs flex items-center justify-between"
+          className="mb-3 p-3 rounded-lg border border-border bg-surface text-danger text-xs flex items-center justify-between"
         >
           <span>{error}</span>
           <button
             type="button"
+            aria-label="Dismiss error"
             onClick={() => setError(null)}
             className="text-muted hover:text-primary ml-2 font-bold"
           >
@@ -301,15 +278,34 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
       )}
 
       {/* Messages Scroll Area */}
-      <div className="flex-1 overflow-y-auto space-y-3.5 pr-1 py-1">
+      <div className="min-h-0 flex-1 overflow-y-auto space-y-3.5 pr-1 py-1">
         {!ready && <p role="status">Loading conversation…</p>}
-        {ready && !error && messages.length === 0 && !isStreaming && (
+        {historyFailed && messages.length === 0 && (
+          <div role="alert">
+            Saved conversation unavailable.{' '}
+            <button
+              disabled={!isOnline || isStreaming}
+              className="underline"
+              onClick={() => {
+                setReady(false);
+                setHistoryFailed(false);
+                retryHistory((n) => n + 1);
+              }}
+            >
+              Retry history
+            </button>
+          </div>
+        )}
+        {messages.length >= 50 && (
+          <p className="text-sm text-muted">
+            History opens with the latest 50 messages in this conversation.
+          </p>
+        )}
+        {ready && !error && !historyFailed && messages.length === 0 && !isStreaming && (
           <div className="h-full flex flex-col items-center justify-center text-center p-6 text-muted gap-2">
-            <span className="text-4xl">💡</span>
             <h3 className="font-semibold text-primary text-sm">Ask your strength coach anything</h3>
             <p className="text-xs max-w-xs leading-relaxed">
-              I analyze your actual logged sessions, weight trends, volume balance, and readiness
-              using real numbers only.
+              Choose a question below or write your own.
             </p>
           </div>
         )}
@@ -361,7 +357,6 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
             <div className="max-w-[88%] rounded-lg p-3.5 text-xs leading-relaxed bg-surface border border-border text-primary flex flex-col gap-2">
               {currentToolCalls.length > 0 && !streamingContent && (
                 <div className="flex items-center gap-2 font-mono text-muted text-[11px]">
-                  <span className="animate-spin text-primary">⚙️</span>
                   <span>Checking your logs…</span>
                 </div>
               )}
@@ -381,11 +376,9 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
         <div ref={messagesEndRef} />
       </div>
 
-      <p className="text-sm text-muted">
-        AI interpretation uses synchronized logs. Pending changes may be missing.
-      </p>
+      <p className="text-sm text-muted">Coach uses synced data only.</p>
       {!isStreaming && (
-        <div className="flex items-center gap-1.5 overflow-x-auto py-2 no-scrollbar">
+        <div className="flex shrink-0 items-center gap-2 overflow-x-auto py-2 no-scrollbar">
           {(program
             ? [
                 'Review my last workout',
@@ -398,9 +391,12 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
             <button
               key={chip}
               type="button"
-              onClick={() => handleSend(chip)}
+              onClick={() => {
+                setInput(chip);
+                composer.current?.focus();
+              }}
               disabled={!ready || !isOnline || isStreaming}
-              className="shrink-0 px-2.5 py-1 rounded-full text-xs font-mono bg-surface-raised hover:bg-surface border border-border text-muted hover:text-primary transition-colors disabled:opacity-50"
+              className="shrink-0 px-2.5 py-1 rounded-md text-sm bg-surface-raised hover:bg-surface border border-border text-muted hover:text-primary transition-colors disabled:opacity-50"
             >
               {chip}
             </button>
@@ -422,6 +418,7 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
       >
         <div className="flex items-center gap-2">
           <textarea
+            ref={composer}
             rows={2}
             aria-label="Ask Coach"
             value={input}
@@ -437,7 +434,7 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
               type="button"
               onClick={handleStop}
               aria-label="Stop generation"
-              className="px-3.5 py-2.5 rounded-lg font-semibold text-xs bg-red-600 text-white hover:bg-red-700 transition-colors"
+              className="px-3.5 py-2.5 rounded-lg font-semibold text-xs bg-danger text-on-danger transition-colors"
             >
               Stop
             </button>
@@ -453,7 +450,7 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
         </div>
 
         <div className="flex items-center justify-between px-1 text-[10px] font-mono text-muted">
-          <span>Numbers cited strictly from logged training data</span>
+          <span>Review your question before sending</span>
           <span>{input.length}/1000</span>
         </div>
       </form>

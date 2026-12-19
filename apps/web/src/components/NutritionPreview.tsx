@@ -547,7 +547,6 @@ function PreviewSession({ onToggle, onSelectDate, onAskCoach }: CoachProps) {
     goal.resetDate && shiftDateIST(getWeekRange(today).weekStart, -21) <= goal.resetDate;
   return (
     <>
-      <DecisionHistory />
       <p role="status">
         {save.isPending
           ? 'Saving online…'
@@ -557,6 +556,7 @@ function PreviewSession({ onToggle, onSelectDate, onAskCoach }: CoachProps) {
               ? 'Adaptive nutrition enabled · Saved'
               : 'Adaptive nutrition off'}
       </p>
+      <DecisionHistory />
       {save.isError && (
         <p role="alert">Save unconfirmed. Reconnect and reopen to check the latest settings.</p>
       )}
@@ -576,6 +576,9 @@ function PreviewSession({ onToggle, onSelectDate, onAskCoach }: CoachProps) {
         </>
       ) : (
         <>
+          {!save.isPending && !save.isError && (
+            <NutritionDashboard onToggle={onToggle} goal={goal} today={today} />
+          )}
           <div className="flex flex-wrap gap-2">
             <Button size="sm" disabled={save.isPending} onClick={() => setEditing(true)}>
               Edit goal
@@ -588,9 +591,6 @@ function PreviewSession({ onToggle, onSelectDate, onAskCoach }: CoachProps) {
               Disable
             </Button>
           </div>
-          {!save.isPending && !save.isError && (
-            <NutritionDashboard onToggle={onToggle} goal={goal} today={today} />
-          )}
           {!save.isPending &&
             !save.isError &&
             (calibrating ? (
@@ -630,7 +630,13 @@ export function NutritionPreview({ onToggle, onSelectDate, onAskCoach }: CoachPr
           onToggle?.(false);
         }}
       >
-        Lean bulk <span aria-hidden="true">{open ? '−' : '+'}</span>
+        <span>
+          Lean bulk
+          <small aria-hidden="true" className="block text-muted font-normal">
+            Calorie targets and weekly reviews
+          </small>
+        </span>{' '}
+        <span aria-hidden="true">{open ? '−' : '+'}</span>
       </button>
       {open && (
         <PreviewSession onToggle={onToggle} onSelectDate={onSelectDate} onAskCoach={onAskCoach} />

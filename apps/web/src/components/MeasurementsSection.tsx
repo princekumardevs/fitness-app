@@ -106,7 +106,7 @@ export const MeasurementsSection: React.FC<MeasurementsSectionProps> = ({
       {/* Header */}
       <div className="flex items-center justify-between pb-3 border-b border-border">
         <div>
-          <h3 className="text-sm font-semibold text-primary">📏 Body Measurements</h3>
+          <h3 className="text-sm font-semibold text-primary">Body Measurements</h3>
           <p className="text-xs text-muted mt-0.5">
             Track circumference (cm) to monitor body composition.
           </p>

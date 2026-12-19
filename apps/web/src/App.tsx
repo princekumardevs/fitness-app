@@ -29,6 +29,7 @@ import {
   type Options,
   type IPlanDay,
   hybridDays,
+  exerciseName,
   trainingWeek,
   totalLoad,
   timed,
@@ -132,6 +133,7 @@ function MainApp() {
   const [mainTab, setMainTab] = useState<
     'training' | 'volume' | 'progress' | 'daily' | 'history' | 'coach' | 'more'
   >('training');
+  const [progressSection, setProgressSection] = useState('Strength');
   const [coachPrefill, setCoachPrefill] = useState<string | undefined>(undefined);
 
   const handleAskCoach = (question?: string) => {
@@ -149,6 +151,10 @@ function MainApp() {
       run: 0,
     };
   });
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [mainTab, view]);
 
   // History state & filters
   const [historyPlanDay, setHistoryPlanDay] = useState<string>('');
@@ -456,6 +462,8 @@ function MainApp() {
     data: historyData,
     isLoading: isHistoryLoading,
     isLoadingError: historyError,
+    isFetchNextPageError: historyPageError,
+    isFetching: fetchingHistory,
     refetch: refetchHistory,
     fetchNextPage: fetchNextHistoryPage,
     hasNextPage: hasNextHistoryPage,
@@ -475,7 +483,7 @@ function MainApp() {
         from: historyDateRange.from || undefined,
         to: historyDateRange.to || undefined,
         cursor: pageParam as string | undefined,
-        limit: 20,
+        limit: 50,
       }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
@@ -541,15 +549,7 @@ function MainApp() {
     ]) {
       for (const item of day.items ?? []) {
         if (!map.has(item.exercise)) {
-          const label = item.exercise
-            .split('-')
-            .map((w) => {
-              const u = w.toUpperCase();
-              if (u === 'DB' || u === 'BW' || u === 'RDL') return u;
-              return w.charAt(0).toUpperCase() + w.slice(1);
-            })
-            .join(' ');
-          map.set(item.exercise, label);
+          map.set(item.exercise, exerciseName(item.exercise));
         }
       }
     }
@@ -1103,10 +1103,7 @@ function MainApp() {
       <main className="min-h-screen bg-background flex flex-col items-center justify-center p-6 text-primary">
         <div className="w-full max-w-xs flex flex-col gap-6 bg-surface border border-border p-6 rounded-lg text-center">
           <div className="flex flex-col items-center gap-1">
-            <span className="text-4xl" role="img" aria-label="flexed biceps">
-              💪
-            </span>
-            <h1 className="text-xl font-bold text-primary mt-2">Personal Fitness Tracker</h1>
+            <h1>FitTrack</h1>
             <p className="text-xs text-muted">Enter your passcode to unlock your log.</p>
           </div>
 
@@ -1116,6 +1113,8 @@ function MainApp() {
               inputMode="numeric"
               pattern="[0-9]*"
               autoFocus
+              aria-label="Passcode"
+              autoComplete="current-password"
               placeholder="Passcode"
               value={passcode}
               onChange={(e) => setPasscode(e.target.value)}
@@ -1143,9 +1142,9 @@ function MainApp() {
     originalDays.find((d) => d.key === (activeSessionData?.planDayKey ?? selectedKey));
 
   return (
-    <main className="min-h-screen bg-background text-primary px-3 sm:px-4 py-3 sm:py-5 pb-28 max-w-full overflow-x-clip">
+    <main className="app-shell min-h-screen bg-background text-primary">
       {/* Top App Header & Branding */}
-      <div className="max-w-xl mx-auto mb-4 flex items-center justify-between border-b border-border pb-3">
+      <div className="brand max-w-xl mx-auto flex items-center justify-between">
         <div className="flex items-center gap-2">
           <span role="img" aria-label="flexed biceps" className="flex items-center">
             <svg
@@ -1162,9 +1161,7 @@ function MainApp() {
               <path d="M6 4v16M18 4v16M3 8h3m12 0h3M3 16h3m12 0h3M6 8h12M6 16h12" />
             </svg>
           </span>
-          <span className="font-bold tracking-widest text-xs text-primary uppercase font-mono">
-            FITTRACK
-          </span>
+          <span className="font-bold text-base tracking-tight">FitTrack</span>
         </div>
         <div className="flex items-center gap-3">
           <SyncStatusBadge />
@@ -1219,22 +1216,36 @@ function MainApp() {
       )}
 
       {(mainTab === 'volume' || mainTab === 'progress') && (
-        <div className="switcher">
-          <button aria-pressed={mainTab === 'progress'} onClick={() => setMainTab('progress')}>
-            Progress
-          </button>
-          <button aria-pressed={mainTab === 'volume'} onClick={() => setMainTab('volume')}>
-            Volume
-          </button>
-        </div>
+        <header className="max-w-xl mx-auto mb-4">
+          <h1>Progress</h1>
+          <div className="switcher mt-4">
+            {['Strength', 'Skills', 'Volume', 'PRs'].map((section) => (
+              <button
+                key={section}
+                aria-pressed={
+                  mainTab === 'volume' ? section === 'Volume' : section === progressSection
+                }
+                onClick={() => {
+                  if (section === 'Volume') setMainTab('volume');
+                  else {
+                    setProgressSection(section);
+                    setMainTab('progress');
+                  }
+                }}
+              >
+                {section}
+              </button>
+            ))}
+          </div>
+        </header>
       )}
       {mainTab === 'more' ? (
-        <section className="max-w-xl mx-auto grid gap-4 pb-28">
-          <h1 className="text-2xl font-bold">More</h1>
-          <button className="p-4 rounded-lg bg-surface text-left" onClick={() => handleAskCoach()}>
-            AI Coach ›
+        <section className="settings max-w-xl mx-auto grid gap-3">
+          <h1>More</h1>
+          <button className="menu-row" onClick={() => handleAskCoach()}>
+            AI Coach <span aria-hidden="true">›</span>
           </button>
-          <h2 className="font-semibold">Training plan</h2>
+          <h2 className="font-semibold mt-2">Training plan</h2>
           {blockQuery.isSuccess && (
             <BlockPanel
               preview
@@ -1255,13 +1266,13 @@ function MainApp() {
             <ExportSection />
           </details>
           <button
-            className="text-left"
+            className="menu-row"
             onClick={() => {
               setIsViewingRecycleBin(true);
               setMainTab('history');
             }}
           >
-            Recycle Bin ›
+            Recycle Bin <span aria-hidden="true">›</span>
           </button>
           <details>
             <summary>Sync status</summary>
@@ -1304,6 +1315,8 @@ function MainApp() {
           }
         >
           <ProgressView
+            section={progressSection}
+            onShowStrength={() => setProgressSection('Strength')}
             deload={deloadRecommendation}
             liftProgress={liftProgress}
             selectedExercise={selectedProgressLift}
@@ -1440,7 +1453,8 @@ function MainApp() {
               }))}
               isLoading={isHistoryLoading}
               hasNextPage={hasNextHistoryPage}
-              isFetchingNextPage={isFetchingNextHistoryPage}
+              isFetchingNextPage={isFetchingNextHistoryPage || fetchingHistory}
+              pageError={historyPageError}
               onFetchNextPage={fetchNextHistoryPage}
               selectedPlanDay={historyPlanDay}
               onSelectPlanDay={setHistoryPlanDay}

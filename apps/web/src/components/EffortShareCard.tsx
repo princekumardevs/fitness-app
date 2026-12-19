@@ -57,11 +57,8 @@ export const EffortShareCard: React.FC<EffortShareCardProps> = ({ effortShare })
   return (
     <Card className="flex flex-col gap-3.5">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between">
         <div className="flex items-center gap-2">
-          <span className="text-base" aria-hidden="true">
-            🔥
-          </span>
           <h4 className="text-xs font-semibold uppercase tracking-wider text-muted font-mono">
             Hard sets (RIR 0–2)
           </h4>
@@ -86,7 +83,7 @@ export const EffortShareCard: React.FC<EffortShareCardProps> = ({ effortShare })
 
       {/* Main KPI */}
       <div className="flex items-baseline gap-2">
-        <span className="text-3xl font-light tabular-nums text-primary font-mono">
+        <span className="shrink-0 text-3xl font-semibold tabular-nums text-primary font-mono">
           {hardSetPercentage !== null ? `${hardSetPercentage}%` : '—'}
         </span>
         <span className="text-xs text-muted font-mono">

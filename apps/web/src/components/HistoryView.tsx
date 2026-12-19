@@ -2,7 +2,7 @@ import { getTodayDateIST, getWeekRange, shiftDateIST } from '@fitness-app/shared
 import React, { useMemo, useRef, useEffect } from 'react';
 import type { HistorySessionItem } from '../api/client.ts';
 import type { IPlanDay } from '@fitness-app/shared';
-import { Card, CardSkeleton, Chip, Button } from './ui/index.ts';
+import { CardSkeleton, Chip, Button } from './ui/index.ts';
 import { REASON_CONFIG } from './SkipBottomSheet.tsx';
 
 export interface HistoryViewProps {
@@ -11,6 +11,7 @@ export interface HistoryViewProps {
   exercises?: Array<{ slug: string; name: string }>;
   isLoading?: boolean;
   hasNextPage?: boolean;
+  pageError?: boolean;
   isFetchingNextPage?: boolean;
   onFetchNextPage?: () => void;
   selectedPlanDay?: string;
@@ -55,6 +56,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   exercises = [],
   isLoading = false,
   hasNextPage = false,
+  pageError = false,
   isFetchingNextPage = false,
   onFetchNextPage,
   selectedPlanDay = '',
@@ -70,9 +72,16 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 }) => {
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
+  const [workout, setWorkout] = React.useState('');
+  const [filtersOpen, setFiltersOpen] = React.useState(false);
   // Auto-trigger onFetchNextPage with IntersectionObserver when scrolled to bottom
   useEffect(() => {
-    if (!hasNextPage || isFetchingNextPage || !onFetchNextPage) return;
+    if (!hasNextPage || isFetchingNextPage || !onFetchNextPage || pageError) return;
+    // Program names are stored on session snapshots. Follow all cursors while filtering.
+    if (filtersOpen || workout) {
+      onFetchNextPage();
+      return;
+    }
     const sentinel = sentinelRef.current;
     if (!sentinel) return;
 
@@ -87,7 +96,15 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [hasNextPage, isFetchingNextPage, onFetchNextPage]);
+  }, [
+    hasNextPage,
+    isFetchingNextPage,
+    onFetchNextPage,
+    filtersOpen,
+    workout,
+    pageError,
+    sessions.length,
+  ]);
 
   // Map of planDayKey -> PlanDay name
   const planDayNameMap = useMemo(() => {
@@ -99,7 +116,6 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   }, [planDays]);
 
   const [search, setSearch] = React.useState('');
-  const [workout, setWorkout] = React.useState('');
   const title = (s: HistorySessionItem) =>
     s.prescription
       ? [s.prescription.program, s.prescription.name].filter(Boolean).join(' · ')
@@ -140,20 +156,10 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   };
 
   return (
-    <div className="flex flex-col gap-6 w-full max-w-xl mx-auto pb-28 pt-2 px-3 sm:px-4 animate-in fade-in duration-150">
+    <div className="flex flex-col gap-4 w-full max-w-xl mx-auto animate-in fade-in duration-150">
       {/* Header bar */}
-      <header className="flex items-center justify-between gap-3">
-        <div>
-          <h1
-            className="font-bold tracking-tight"
-            style={{ fontSize: 'var(--text-h1)', color: 'var(--color-text)' }}
-          >
-            Workout History
-          </h1>
-          <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}>
-            Review past workouts, PRs, and volume
-          </p>
-        </div>
+      <header className="flex items-center flex-wrap justify-between gap-2">
+        <h1>History</h1>
 
         <div className="flex items-center gap-2">
           {onOpenRecycleBin && (
@@ -200,11 +206,14 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             <Button
               variant="primary"
               size="sm"
+              aria-label="Log Past Workout"
               onClick={onAddPastSession}
               className="flex items-center gap-1.5"
             >
               <span>+</span>
-              <span>Log Past Workout</span>
+              <span>
+                Log past<span className="hidden sm:inline"> workout</span>
+              </span>
             </Button>
           )}
         </div>
@@ -216,26 +225,36 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           ['Last week', shiftDateIST(start, -7), shiftDateIST(start, -1)],
           ['This month', today.slice(0, 8) + '01', today],
         ].map(([name, from, to]) => (
-          <button key={name} onClick={() => onChangeDateRange?.({ from, to })}>
+          <button
+            key={name}
+            aria-pressed={dateRange.from === from && dateRange.to === to}
+            onClick={() => onChangeDateRange?.({ from, to })}
+          >
             {name}
           </button>
         ))}
-        <button onClick={handleClearFilters}>All time</button>
+        <button aria-pressed={!dateRange.from && !dateRange.to} onClick={handleClearFilters}>
+          All time
+        </button>
       </div>
-      <details open={hasActiveFilters || !!workout}>
-        <summary>Filter {workout}</summary>
+      <details
+        className="panel"
+        onToggle={(e) => setFiltersOpen(e.currentTarget.open)}
+        open={filtersOpen}
+      >
+        <summary>Filter {workout || (hasActiveFilters ? '· Active' : '')}</summary>
         <select
           className="w-full"
           aria-label="Saved program and workout"
           value={workout}
           onChange={(e) => setWorkout(e.target.value)}
         >
-          <option value="">All loaded workouts</option>
-          {Array.from(new Set(sessions.map(title))).map((t) => (
+          <option value="">All workouts</option>
+          {Array.from(new Set([...sessions.map(title), ...(workout ? [workout] : [])])).map((t) => (
             <option key={t}>{t}</option>
           ))}
         </select>
-        <Card className="flex flex-col gap-4 p-4">
+        <div className="flex flex-col gap-3 mt-3">
           {/* Plan Day Chips */}
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between">
@@ -245,7 +264,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               >
                 Filter by Day
               </span>
-              {hasActiveFilters && (
+              {(hasActiveFilters || workout || search) && (
                 <button
                   type="button"
                   onClick={handleClearFilters}
@@ -261,7 +280,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                 </button>
               )}
             </div>
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+            <div className="flex items-center gap-1.5 flex-wrap pb-1">
               <Chip
                 active={!selectedPlanDay}
                 onClick={() => onSelectPlanDay?.('')}
@@ -393,9 +412,18 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               </div>
             </div>
           </div>
-        </Card>
+        </div>
       </details>
-      {workout && !groupedSessions.length && <p>No matching sessions on loaded pages.</p>}
+      {pageError ? (
+        <p role="alert">Incomplete history. Use Load more to retry.</p>
+      ) : hasNextPage && (filtersOpen || workout) ? (
+        <p role="status">Checking older workouts…</p>
+      ) : (
+        workout &&
+        !isLoading &&
+        sessions.length > 0 &&
+        !groupedSessions.length && <p>No matching sessions.</p>
+      )}
 
       {inverted && <p role="alert">Choose an end date on or after the start date.</p>}
       {isLoading && sessions.length === 0 && (
@@ -453,16 +481,10 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                 : 'Complete workouts or log past sessions to see your full history here.'}
             </p>
           </div>
-          {hasActiveFilters ? (
+          {hasActiveFilters && (
             <Button variant="secondary" size="sm" onClick={handleClearFilters}>
               Reset filters
             </Button>
-          ) : (
-            onAddPastSession && (
-              <Button variant="primary" size="sm" onClick={onAddPastSession}>
-                Log Past Workout
-              </Button>
-            )
           )}
         </div>
       )}
@@ -488,7 +510,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                   const dateFormatted = formatSessionDate(sess.date);
                   const durationDisplay =
                     sess.durationMin != null && sess.durationMin > 0 ? `${sess.durationMin}m` : '—';
-                  const hardSetsDisplay = `${sess.totalHardSets ?? 0} hard sets`;
+                  const hardSetsDisplay = `${sess.totalHardSets ?? 0} hard ${sess.totalHardSets === 1 ? 'set' : 'sets'}`;
 
                   return (
                     <div
@@ -511,7 +533,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                       }}
                     >
                       {/* Top row: Date + Badges */}
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center justify-between flex-wrap gap-2">
                         <span
                           className="font-semibold"
                           style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
@@ -601,7 +623,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                       </div>
 
                       {/* Middle row: Plan day & stats */}
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center justify-between flex-wrap gap-2">
                         <div className="flex items-center gap-2">
                           <span
                             className="font-semibold px-2 py-0.5 rounded-sm uppercase"
@@ -624,7 +646,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                         </div>
 
                         <div
-                          className="flex items-center gap-2 font-semibold tabular-nums"
+                          className="flex items-center gap-2 text-sm tabular-nums"
                           style={{
                             fontFamily: 'var(--font-mono)',
                             fontSize: 'var(--text-sm)',
@@ -636,8 +658,12 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                             <span>Skipped</span>
                           ) : (
                             <>
-                              <span>{durationDisplay}</span>
-                              <span>•</span>
+                              {durationDisplay !== '—' && (
+                                <>
+                                  <span>{durationDisplay}</span>
+                                  <span>·</span>
+                                </>
+                              )}
                               <span>{hardSetsDisplay}</span>
                             </>
                           )}

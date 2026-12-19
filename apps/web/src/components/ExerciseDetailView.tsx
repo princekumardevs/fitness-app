@@ -38,9 +38,6 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
   if (!detail || (!detail.bestSet && detail.volumeTrend.length === 0)) {
     return (
       <Card className="p-6 flex flex-col items-center justify-center text-center gap-2 border-border">
-        <span className="text-3xl" aria-hidden="true">
-          🏋️
-        </span>
         <h4 className="text-sm font-semibold text-primary">No session data for this exercise</h4>
         <p className="text-xs text-muted max-w-sm">
           Log sets for this exercise during your workouts to see best sets, volume trends, fatigue
@@ -63,7 +60,7 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
   return (
     <div className="flex flex-col gap-5">
       {/* Header with formula toggle */}
-      <div className="flex items-center justify-between px-1">
+      <div className="flex flex-wrap gap-2 items-center justify-between px-1">
         <h3 className="text-xs font-semibold uppercase tracking-wider text-muted font-mono">
           Deep Exercise Analytics
         </h3>
@@ -75,7 +72,6 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
               className="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold bg-surface-raised hover:bg-surface border border-border text-primary transition-colors active:scale-95"
               aria-label="Ask coach about exercise"
             >
-              <span aria-hidden="true">🤖</span>
               <span>Ask coach</span>
             </button>
           )}
@@ -84,7 +80,7 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
             onClick={() => setShowFormulas((v) => !v)}
             className="text-xs font-mono font-medium text-muted hover:text-primary transition-colors min-h-[44px] px-2 flex items-center gap-1"
           >
-            <span>{showFormulas ? '✕ Hide formulas' : 'ℹ️ Show formulas'}</span>
+            <span>{showFormulas ? '✕ Hide formulas' : 'Show formulas'}</span>
           </button>
         </div>
       </div>
@@ -92,17 +88,17 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
       {/* ── 1. Best Set Card ── */}
       {bestSet && (
         <Card variant="default" className="flex flex-col gap-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap gap-2 items-center justify-between">
             <span className="text-[10px] font-semibold uppercase tracking-wider text-muted font-mono">
-              All-Time Best Set 🏆
+              All-Time Best Set
             </span>
             <span className="text-xs text-muted font-mono tabular-nums">{bestSet.date}</span>
           </div>
 
-          <div className="flex items-baseline gap-2">
-            <span className="text-3xl font-light tabular-nums text-primary font-mono">
+          <div className="flex flex-wrap items-baseline gap-2">
+            <span className="text-xl font-semibold tabular-nums text-primary font-mono">
               {!bw && bestSet.load !== null
-                ? `${bestSet.load}${unit} × ${bestSet.reps}`
+                ? `${bestSet.load} ${unit} × ${bestSet.reps}`
                 : `${bestSet.reps} reps`}
             </span>
             {bestSet.rir !== undefined && (
@@ -138,7 +134,7 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
         )}
       {!bw && pullUp1RM && pullUp1RM.weightDate === pullUp1RM.sessionDate && (
         <Card variant="default" className="flex flex-col gap-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap gap-2 items-center justify-between">
             <span className="text-[10px] font-semibold uppercase tracking-wider text-muted font-mono">
               Weighted Pull-Up 1RM
             </span>
@@ -152,7 +148,7 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
               <span className="text-[10px] font-semibold text-muted uppercase font-mono">
                 Total 1RM
               </span>
-              <span className="text-2xl font-light text-primary tabular-nums font-mono">
+              <span className="text-xl font-semibold shrink-0 text-primary tabular-nums font-mono">
                 {pullUp1RM.total1RM}
                 <span className="text-xs font-normal text-muted ml-1">kg</span>
               </span>
@@ -161,7 +157,7 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
               <span className="text-[10px] font-semibold text-muted uppercase font-mono">
                 Added 1RM
               </span>
-              <span className="text-2xl font-light text-primary tabular-nums font-mono">
+              <span className="text-xl font-semibold shrink-0 text-primary tabular-nums font-mono">
                 +{pullUp1RM.added1RM}
                 <span className="text-xs font-normal text-muted ml-1">kg</span>
               </span>
@@ -187,11 +183,8 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
         <>
           {' '}
           <Card className="flex flex-col gap-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap gap-2 items-center justify-between">
               <div className="flex items-center gap-2">
-                <span className="text-base" aria-hidden="true">
-                  {stallInfo.isStalled ? '⚠️' : '⚡'}
-                </span>
                 <h4 className="text-xs font-semibold uppercase tracking-wider font-mono text-primary">
                   Stall Detector
                 </h4>
@@ -234,7 +227,7 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {/* Fatigue Profile */}
         <Card className="flex flex-col gap-2.5">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap gap-2 items-center justify-between">
             <span className="text-[10px] font-semibold uppercase tracking-wider text-muted font-mono">
               Fatigue Profile
             </span>
@@ -251,8 +244,8 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
 
           {latestFatigue ? (
             <div className="flex flex-col gap-1">
-              <div className="flex items-baseline gap-1.5">
-                <span className="text-2xl font-light tabular-nums text-primary font-mono">
+              <div className="flex flex-wrap items-baseline gap-1.5">
+                <span className="text-xl font-semibold shrink-0 tabular-nums text-primary font-mono">
                   {latestFatigue.dropPercentage}%
                 </span>
                 <span className="text-xs text-muted font-mono">rep drop (Set 1 → Last)</span>
@@ -278,7 +271,7 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
 
         {/* Rest Adherence */}
         <Card className="flex flex-col gap-2.5">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap gap-2 items-center justify-between">
             <span className="text-[10px] font-semibold uppercase tracking-wider text-muted font-mono">
               Rest Adherence
             </span>
@@ -294,8 +287,8 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
           </div>
 
           <div className="flex flex-col gap-1">
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-2xl font-light tabular-nums text-primary font-mono">
+            <div className="flex flex-wrap items-baseline gap-1.5">
+              <span className="text-xl font-semibold shrink-0 tabular-nums text-primary font-mono">
                 {restAdherence.averageActualRestSec !== null
                   ? `${restAdherence.averageActualRestSec}s`
                   : '—'}
@@ -323,16 +316,16 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
       {/* ── 5. Volume Trend Chart ── */}
       {volumeTrend.length > 0 && (
         <Card className="flex flex-col gap-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap gap-2 items-center justify-between">
             <h4 className="text-xs font-semibold uppercase tracking-wider text-muted font-mono">
               {bw ? 'Total reps per session' : 'Volume Trend (Load × Reps)'}
             </h4>
             <span className="text-xs text-muted font-mono tabular-nums">
-              {volumeTrend.length} sessions
+              {volumeTrend.length} {volumeTrend.length === 1 ? 'session' : 'sessions'}
             </span>
           </div>
 
-          <div className="w-full h-44">
+          <div className="w-full h-44 min-w-0">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart
                 data={volumeTrend.map((v) => ({
@@ -408,7 +401,7 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
                 key={group.load}
                 className="flex flex-col gap-2 p-3.5 rounded-md bg-surface-raised border border-border"
               >
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap gap-2 items-center justify-between">
                   <span className="text-xs font-bold text-primary font-mono">
                     {group.load > 0 ? `${group.load} ${unit}` : 'Bodyweight'}
                   </span>

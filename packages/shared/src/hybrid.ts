@@ -105,12 +105,17 @@ export const totalLoad = (slug: string) =>
     'single-leg-calf-raise',
   ].includes(slug);
 export function exerciseName(slug: string) {
+  if (slug === 'pull-up-bw') return 'Pull-Up (BW)';
+  if (slug === 'rdl-db') return 'DB RDL';
   return slug
     .split('-')
     .map((w) =>
       ['db', 'bw', 'rdl'].includes(w) ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1),
     )
-    .join(' ');
+    .join(' ')
+    .replace(/\b(Pull|Push|Muscle) Up\b/g, '$1-Up')
+    .replace(/\b(One|Two) Arm\b/g, '$1-Arm')
+    .replace('L Sit', 'L-Sit');
 }
 export function loadLabel(slug: string, unit: string) {
   if (timed(slug)) return 'Seconds';
@@ -118,8 +123,8 @@ export function loadLabel(slug: string, unit: string) {
   if (bodyweight(slug)) return 'BW + kg';
   if (!unit) return 'kg (unit unknown)';
   if (unit === 'perHand' && (totalLoad(slug) || slug.includes('bulgarian')))
-    return 'kg / hand (legacy entry)';
-  return unit === 'perHand' ? 'kg / hand' : 'kg total';
+    return 'kg per hand (legacy)';
+  return unit === 'perHand' ? 'kg per hand' : 'kg total';
 }
 export const extraMuscles: Record<string, string> = {
   'db-reverse-lunge': 'quads',

@@ -90,7 +90,7 @@ describe('ExerciseDetailView Component', () => {
 
     // Best set
     expect(screen.getByText(/All-Time Best Set/i)).toBeTruthy();
-    expect(screen.getByText('10kg × 8')).toBeTruthy();
+    expect(screen.getByText('10 kg × 8')).toBeTruthy();
 
     // Pull-up 1RM
     expect(screen.getByText(/Weighted Pull-Up 1RM/i)).toBeTruthy();

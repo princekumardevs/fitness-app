@@ -479,12 +479,17 @@ const SetRowComponent: React.FC<SetRowProps> = ({
                   key={rir}
                   type="button"
                   aria-pressed={isSelected}
-                  onClick={() => handleRirSelect(rir)}
+                  onClick={(e) => {
+                    handleRirSelect(rir);
+                    if (set.rir !== rir && onLogged)
+                      e.currentTarget.scrollIntoView?.({ block: 'nearest' });
+                  }}
                   className="flex-1 min-w-0 flex items-center justify-center font-semibold select-none active:scale-95 transition-all duration-150"
                   style={{
                     minHeight: 'var(--tap-min)',
                     height: 'var(--tap-min)',
-                    borderRadius: 'var(--radius-full)',
+                    scrollMarginBottom: '76px',
+                    borderRadius: 'var(--radius-md)',
                     background: isSelected ? 'var(--color-primary)' : 'var(--color-surface)',
                     color: isSelected ? 'var(--color-on-primary)' : 'var(--color-muted)',
                     border: isSelected

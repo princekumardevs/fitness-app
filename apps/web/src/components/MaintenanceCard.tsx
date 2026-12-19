@@ -31,9 +31,6 @@ export const MaintenanceCard: React.FC<MaintenanceCardProps> = ({
     return (
       <Card className="flex flex-col gap-2.5">
         <div className="flex items-center gap-2">
-          <span className="text-base" aria-hidden="true">
-            🔬
-          </span>
           <span className="text-xs font-semibold text-muted uppercase tracking-wider font-mono">
             Maintenance Estimate
           </span>
@@ -71,9 +68,6 @@ export const MaintenanceCard: React.FC<MaintenanceCardProps> = ({
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <span className="text-base" aria-hidden="true">
-            🔬
-          </span>
           <h4 className="text-xs font-semibold text-muted uppercase tracking-wider font-mono">
             Adaptive Maintenance
           </h4>

@@ -1,6 +1,5 @@
 import { getTodayDateIST } from '@fitness-app/shared';
 import React from 'react';
-import { Card } from './ui/index.ts';
 
 export const ExportSection: React.FC = () => {
   const [status, setStatus] = React.useState('');
@@ -22,12 +21,9 @@ export const ExportSection: React.FC = () => {
     }
   }
   return (
-    <Card className="flex flex-col gap-4">
+    <section className="flex flex-col gap-4">
       {/* Header */}
       <div className="flex items-center gap-3 pb-3 border-b border-border">
-        <div className="w-10 h-10 rounded-md bg-surface-raised border border-border flex items-center justify-center text-base shrink-0">
-          📦
-        </div>
         <div>
           <h3 className="text-sm font-semibold text-primary">Data Export</h3>
           <p className="text-xs text-muted mt-0.5 leading-relaxed">
@@ -44,9 +40,6 @@ export const ExportSection: React.FC = () => {
           download
           className="flex-1 min-h-[48px] bg-surface-raised hover:bg-surface active:scale-[0.98] border border-border text-primary font-medium text-xs py-3 px-3 rounded-md flex items-center justify-center gap-2 transition-colors"
         >
-          <span aria-hidden="true" className="text-base">
-            📊
-          </span>
           Export CSV
         </a>
 
@@ -56,9 +49,6 @@ export const ExportSection: React.FC = () => {
           download
           className="flex-1 min-h-[48px] bg-surface-raised hover:bg-surface active:scale-[0.98] border border-border text-primary font-medium text-xs py-3 px-3 rounded-md flex items-center justify-center gap-2 transition-colors"
         >
-          <span aria-hidden="true" className="text-base">
-            📋
-          </span>
           Export JSON
         </a>
       </div>
@@ -68,6 +58,6 @@ export const ExportSection: React.FC = () => {
         JSON also includes sessions, nutrition settings and the scheduled plan. Both are partial
         exports and cannot restore the entire app.
       </p>
-    </Card>
+    </section>
   );
 };

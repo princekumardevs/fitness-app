@@ -5,6 +5,7 @@ export default {
   darkMode: ['selector', '[data-theme="dark"]'],
   theme: {
     extend: {
+      zIndex: { 60: '60', 70: '70' },
       colors: {
         // DESIGN.md tokens — always reference via CSS var so dark-mode flips automatically
         background: 'var(--color-background)',
@@ -27,7 +28,7 @@ export default {
       },
       fontSize: {
         overline: ['0.64rem', { lineHeight: '1.4', letterSpacing: '0.08em' }],
-        sm: ['0.8rem', { lineHeight: '1.5' }],
+        sm: ['0.875rem', { lineHeight: '1.5' }],
         base: ['1rem', { lineHeight: '1.5' }],
         h3: ['1.25rem', { lineHeight: '1.3' }],
         h2: ['1.563rem', { lineHeight: '1.25' }],
@@ -35,16 +36,16 @@ export default {
         stat: ['3.052rem', { lineHeight: '1.1', letterSpacing: '-0.02em' }],
       },
       borderRadius: {
-        sm: '3px',
-        md: '6px',
-        lg: '12px',
+        sm: 'var(--radius-sm)',
+        md: 'var(--radius-md)',
+        lg: 'var(--radius-lg)',
         full: '9999px',
       },
       height: {
         control: '48px',
         stepper: '56px',
         'tap-min': '44px',
-        'tab-bar': '56px',
+        'tab-bar': 'var(--tab-bar-height)',
       },
       minHeight: {
         control: '48px',

@@ -210,13 +210,13 @@ export const RestTimer: React.FC<RestTimerProps> = ({ seconds, onDismiss }) => {
     <aside
       aria-label="Rest timer"
       aria-live="polite"
-      className="fixed inset-x-3 max-w-sm mx-auto z-40 flex items-center gap-1 px-2 sm:gap-3 sm:px-4"
+      className="fixed inset-x-3 max-w-sm mx-auto z-40 flex items-center gap-1 px-2 sm:gap-2 sm:px-3"
       style={{
         bottom: 'calc(var(--tab-bar-height) + env(safe-area-inset-bottom, 0px) + 8px)',
-        height: 'var(--control-height)' /* 48px */,
+        minHeight: '56px',
         background: 'var(--color-surface-raised)',
         border: '1px solid var(--color-border)',
-        borderRadius: 'var(--radius-full)',
+        borderRadius: 'var(--radius-lg)',
         transitionProperty: 'opacity',
         transitionDuration: 'var(--duration-base)',
         transitionTimingFunction: 'var(--ease)',

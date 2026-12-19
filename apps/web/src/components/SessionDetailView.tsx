@@ -471,7 +471,7 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
 
   if (isLoading) {
     return (
-      <div className="flex flex-col gap-5 w-full max-w-xl mx-auto pb-28 pt-2 px-3 sm:px-4">
+      <div className="flex flex-col gap-3 w-full max-w-xl mx-auto">
         <CardSkeleton className="h-20" />
         <CardSkeleton className="h-36" />
         <CardSkeleton className="h-48" />
@@ -483,7 +483,6 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
   if (!session) {
     return (
       <div className="flex flex-col items-center justify-center p-8 text-center gap-4 max-w-md mx-auto pt-12">
-        <div className="text-3xl">⚠️</div>
         <h2 className="text-lg font-bold" style={{ color: 'var(--color-text)' }}>
           Workout session not found
         </h2>
@@ -521,7 +520,7 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
   };
 
   return (
-    <div className="flex flex-col gap-5 w-full max-w-xl mx-auto pb-28 pt-2 px-3 sm:px-4">
+    <div className="flex flex-col gap-3 w-full max-w-xl mx-auto">
       {/* Top Navigation Bar */}
       <header
         className="flex items-center justify-between gap-3 border-b pb-3"
@@ -574,7 +573,8 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
         {durationMin != null &&
           (durationMin > 240 || durationMin < 0 || session.sets.length > durationMin * 2) && (
             <p role="alert">
-              Review duration · {durationMin} minutes for {session.sets.length} sets
+              Review duration · {durationMin} min · {session.sets.length}{' '}
+              {session.sets.length === 1 ? 'set' : 'sets'}
             </p>
           )}
         {isEditingHeader && onDelete && session._id && (
@@ -631,7 +631,6 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
                 }}
               >
                 <div className="flex items-center gap-2">
-                  <span className="text-lg">⏸️</span>
                   <div className="flex flex-col">
                     <span className="text-xs font-semibold">
                       Workout Skipped:{' '}
@@ -981,7 +980,10 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
         )}
 
         {!isEditingHeader && (
-          <button onClick={() => setExpanded(!expanded)}>
+          <button
+            className="text-sm font-semibold text-left"
+            onClick={() => setExpanded(!expanded)}
+          >
             {expanded ? 'Collapse all' : 'Expand all'}
           </button>
         )}
@@ -1003,10 +1005,10 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
                 borderStyle: isExSkipped ? 'dashed' : 'solid',
               }}
             >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
+              <div className="flex flex-wrap gap-2 items-center justify-between">
+                <div className="flex flex-wrap items-center gap-2">
                   <h3
-                    className="font-semibold capitalize"
+                    className="font-semibold"
                     style={{ fontSize: 'var(--text-h3)', color: 'var(--color-text)' }}
                   >
                     {name}
@@ -1020,8 +1022,7 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
                         color: 'var(--color-muted)',
                       }}
                     >
-                      {exReasonConfig?.icon ?? '⏸️'} Skipped (
-                      {exReasonConfig?.label ?? exerciseEntry?.skipReason ?? 'Skipped'})
+                      Skipped ({exReasonConfig?.label ?? exerciseEntry?.skipReason ?? 'Skipped'})
                     </span>
                   )}
                 </div>
@@ -1193,7 +1194,7 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
                             ? 'BW'
                             : s.exercise === 'weighted-pull-up'
                               ? '+' + s.load + ' kg'
-                              : s.load + loadLabel(s.exercise, s.loadUnit)
+                              : s.load + ' ' + loadLabel(s.exercise, s.loadUnit)
                           : '—';
                       const repsStr = timed(s.exercise)
                         ? (s.seconds ?? '—') + ' s'
@@ -1203,12 +1204,8 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
                       return (
                         <div
                           key={s._id ?? s.clientId ?? idx}
-                          className="flex items-center justify-between p-2.5 rounded-md transition-colors"
-                          style={{
-                            background: 'var(--color-surface-raised)',
-                            border: '1px solid var(--color-border)',
-                            color: 'var(--color-text)',
-                          }}
+                          className="flex flex-wrap gap-2 items-center justify-between py-2"
+                          style={{ borderTop: '1px solid var(--color-border)' }}
                         >
                           {/* Set Number & Warmup pill */}
                           <div className="flex items-center gap-2">
@@ -1238,16 +1235,14 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
 
                           {/* Load, Reps, RIR */}
                           <div
-                            className="flex items-center gap-3 font-semibold tabular-nums"
+                            className="flex flex-wrap items-center gap-x-3 gap-y-1 font-semibold tabular-nums"
                             style={{
                               fontFamily: 'var(--font-mono)',
                               fontSize: 'var(--text-sm)',
                             }}
                           >
                             <span>{loadStr}</span>
-                            <span style={{ color: 'var(--color-muted)' }}>•</span>
                             <span>{repsStr}</span>
-                            <span style={{ color: 'var(--color-muted)' }}>•</span>
                             <span
                               style={{ color: 'var(--color-muted)', fontSize: 'var(--text-xs)' }}
                             >

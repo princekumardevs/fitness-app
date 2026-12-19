@@ -121,7 +121,6 @@ export const AddPastSessionModal: React.FC<AddPastSessionModalProps> = ({
               style={{ fontSize: 'var(--text-h3)', color: 'var(--color-text)' }}
             >
               <span>Log Past Workout</span>
-              <span aria-hidden="true">📝</span>
             </h2>
             <button
               type="button"
@@ -163,7 +162,6 @@ export const AddPastSessionModal: React.FC<AddPastSessionModalProps> = ({
                   color: 'var(--color-muted)',
                 }}
               >
-                <span>⚠️</span>
                 <span>A workout is already logged for this date. You can still save.</span>
               </div>
             )}

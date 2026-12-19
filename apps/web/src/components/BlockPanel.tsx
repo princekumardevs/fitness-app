@@ -62,7 +62,7 @@ export function BlockPanel({ preview, block, today, day, options: o, setOptions 
     </label>
   );
   return (
-    <section className="mx-auto mb-3 max-w-xl text-sm">
+    <section className="mx-auto w-full mb-3 max-w-xl text-sm">
       <details open={preview} className="rounded-lg bg-surface p-3">
         <summary className="cursor-pointer font-semibold py-2">
           {block
@@ -173,11 +173,11 @@ export function BlockPanel({ preview, block, today, day, options: o, setOptions 
           )}
           <details open={!block}>
             <summary>Equipment substitutions</summary>
-            <label className="py-2">
+            <label className="flex items-center gap-2 min-h-11 py-2">
               <input type="checkbox" checked={bars} onChange={(e) => setBars(e.target.checked)} />{' '}
               Verified load-rated pull-up setup
             </label>
-            <label className="py-2">
+            <label className="flex items-center gap-2 min-h-11 py-2">
               <input type="checkbox" checked={pike} onChange={(e) => setPike(e.target.checked)} />{' '}
               Clean pike push-ups possible
             </label>

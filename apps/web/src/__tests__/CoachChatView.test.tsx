@@ -50,10 +50,12 @@ describe('CoachChatView Component', () => {
     expect(screen.getByText(/AI Coach/i)).toBeDefined();
     expect(screen.getByText(/14 hard sets for chest/i)).toBeDefined();
 
-    // Verify chips
+    fireEvent.click(screen.getByText('Review my last Push A'));
+    expect(screen.getByDisplayValue('Review my last Push A')).toBeDefined();
+    expect(api.streamCoachChat).not.toHaveBeenCalled();
     expect(screen.getByText('Why did my weight stall?')).toBeDefined();
     expect(screen.getByText('What should I change next week?')).toBeDefined();
-    expect(screen.getByText('Review my last Push A')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Review my last Push A' })).toBeDefined();
   });
 
   it('renders collapsible Data used section with tool citations', async () => {
@@ -70,7 +72,7 @@ describe('CoachChatView Component', () => {
     expect(screen.getByText('get_volume')).toBeDefined();
   });
 
-  it('handles prefilled question from initialPrompt prop — auto-sends and clears', async () => {
+  it('handles prefilled question from initialPrompt prop — waits for explicit Send', async () => {
     const onClear = vi.fn();
     vi.mocked(api.streamCoachChat).mockImplementation(async () => {});
 
@@ -78,14 +80,24 @@ describe('CoachChatView Component', () => {
       <CoachChatView initialPrompt="Why did my weight stall?" onClearInitialPrompt={onClear} />,
     );
 
-    // Auto-send: wait for streamCoachChat to be called
-    await waitFor(() => {
-      expect(api.streamCoachChat).toHaveBeenCalled();
-    });
+    await waitFor(() => expect(onClear).toHaveBeenCalled());
+    await screen.findByText(/How is my chest volume/i);
+    expect(screen.getByDisplayValue('Why did my weight stall?')).toBeDefined();
+    expect(api.streamCoachChat).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     expect(vi.mocked(api.streamCoachChat).mock.calls[0]?.[0]).toBe('Why did my weight stall?');
     expect(onClear).toHaveBeenCalled();
   });
 
+  it('retries missing history without losing or sending a draft', async () => {
+    vi.mocked(api.getCoachConversation).mockRejectedValueOnce(new Error('offline'));
+    render(<CoachChatView initialPrompt="Review my workout" />);
+    fireEvent.click(await screen.findByText('Retry history'));
+    expect(await screen.findByText(/How is my chest volume/)).toBeDefined();
+    expect(screen.getByDisplayValue('Review my workout')).toBeDefined();
+    expect(api.streamCoachChat).not.toHaveBeenCalled();
+    expect(api.clearCoachHistory).not.toHaveBeenCalled();
+  });
   it('submits a message and handles streaming delta events', async () => {
     let onDeltaCb: ((text: string) => void) | undefined;
     let onDoneCb:
