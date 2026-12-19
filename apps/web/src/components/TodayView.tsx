@@ -244,7 +244,10 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 <br />
                 {planDays
                   .find((p) => p.key === key)
-                  ?.name.replace(
+                  ?.name.replace('Recovery', 'Rest')
+                  .replace('Optional · Rest', 'Rest')
+                  .replace('Optional · ', '')
+                  .replace(
                     /^(Upper|Lower|Push|Pull|Legs) ([AB]).*$/,
                     (_, n: string, a: string) =>
                       (n === 'Push' ? 'Ps' : n === 'Pull' ? 'Pl' : n.slice(0, 2)) + a,
@@ -345,8 +348,11 @@ export const TodayView: React.FC<TodayViewProps> = ({
               className="leading-relaxed"
               style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}
             >
-              Muscles grow during recovery. Hit your protein target, stay hydrated, and get quality
-              sleep tonight.
+              {currentPlan.program === 'hybrid'
+                ? currentPlan.name === 'Review training'
+                  ? 'Your 12-week block is complete. Review your progress before starting another block.'
+                  : 'Train upper body on Monday and Thursday, lower body on Tuesday and Friday.'
+                : 'Muscles grow during recovery. Hit your protein target, stay hydrated, and get quality sleep tonight.'}
             </p>
           </div>
 
@@ -374,7 +380,9 @@ export const TodayView: React.FC<TodayViewProps> = ({
           )}
 
           <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}>
-            Need to catch up? Tap any day above (D1–D6) to train today.
+            {currentPlan.program === 'hybrid'
+              ? 'Tap a training day above to preview its exercises.'
+              : 'Need to catch up? Tap any day above (D1–D6) to train today.'}
           </p>
         </Card>
       ) : (
@@ -384,6 +392,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
             <p className="text-sm text-muted">
               {currentPlan.key} · <span>{currentPlan.items.length}</span> exercises ·{' '}
               {currentPlan.items.reduce((sum, i) => sum + i.sets, 0)} sets
+              {currentPlan.items.some((i) => i.skill) && ' incl. skills'}
             </p>
           </div>{' '}
           {onPlan && !activeSessionId && selectedKey !== getDayKeyFromDate(dateStr) ? (
@@ -400,7 +409,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
               {currentPlan.items.map((item, idx) => (
                 <div
                   key={`${item.exercise}-${idx}`}
-                  className="flex items-center justify-between py-2.5 px-3 rounded-md"
+                  className="flex items-start justify-between gap-2 py-2.5 px-3 rounded-md"
                   style={{
                     background: 'var(--color-surface-raised)',
                     border: '1px solid var(--color-border)',
@@ -458,7 +467,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                         className="tabular-nums"
                         style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)' }}
                       >
-                        {item.rir && <>RIR {item.rir} · </>}
+                        {!currentPlan.program && item.rir && <>RIR {item.rir} · </>}
                         {item.restSec}s rest
                       </span>
                     )}

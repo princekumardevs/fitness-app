@@ -7,6 +7,7 @@ import { app } from '../app.js';
 import { connectDb, disconnectDb } from '../db.js';
 import { Exercise } from '../models/Exercise.js';
 import { PlanDay } from '../models/PlanDay.js';
+import { Settings } from '../models/Settings.js';
 import { Session } from '../models/Session.js';
 import { SetLog } from '../models/SetLog.js';
 
@@ -56,6 +57,36 @@ describe('Today API (GET /api/v1/today)', () => {
     expect(res.status).toBe(401);
   });
 
+  it('switches to Hybrid without importing nutrition or replacing legacy days', async () => {
+    const read = async (date: string) =>
+      (
+        await request(app)
+          .get('/api/v1/today?date=' + date)
+          .set('Cookie', ['token=' + authToken])
+          .expect(200)
+      ).body.planDays;
+    expect((await read('2026-12-18'))[0].name).toBe('Push A');
+    const days = await read('2026-12-19');
+    expect(days.map((d: { name: string }) => d.name)).toEqual([
+      'Upper A',
+      'Lower A',
+      'Recovery',
+      'Upper B',
+      'Lower B',
+      'Optional · Rest',
+      'Rest',
+    ]);
+    expect(days[5].kind).toBe('rest');
+    expect((await read('2026-12-21'))[0].items[0]).toMatchObject({
+      exercise: 'wall-handstand',
+      sets: 3,
+      repMin: 15,
+      repMax: 30,
+      restSec: 90,
+    });
+    expect(await Settings.countDocuments()).toBe(0);
+    expect(await PlanDay.findOne({ key: 'D1' })).toMatchObject({ name: 'Push A' });
+  });
   it('excludes soft-deleted sessions and sets, and computes progression from latest valid session by date', async () => {
     // Valid session on 2026-10-26 (D1 Monday) with 3 sets @ 10kg x 20 RIR 1 -> should suggest 12.5kg
     const validPrev = await Session.create({

@@ -1,5 +1,5 @@
 import type { IPlanDay, IPlanItem, ISetLog, IDailyLog } from './types.js';
-import { shiftDateIST, type PlanDayKey } from './date.js';
+import { getWeekRange, shiftDateIST, type PlanDayKey } from './date.js';
 
 export const defaultStart = '2026-12-21';
 export const cutEnd = '2027-01-17';
@@ -17,6 +17,37 @@ export interface Block {
   };
   maintenance?: number;
 }
+export type TrainingSchedule = Pick<Block, 'start' | 'bars' | 'pike'>;
+// Training is independent of the optional nutrition block. The opening weekend
+// shows the upcoming routines while Saturday and Sunday are rest days.
+export const hybridTraining: TrainingSchedule = { start: defaultStart, bars: true, pike: false };
+export const trainingSwitch = '2026-12-19';
+export function scheduledDays(
+  saved: TrainingSchedule | null | undefined,
+  date: string,
+  options: Options = {},
+) {
+  const schedule = saved ?? hybridTraining;
+  if (date < schedule.start && (date < trainingSwitch || schedule.start !== defaultStart))
+    return null;
+  return hybridDays(schedule, date < schedule.start ? schedule.start : date, options);
+}
+
+// Count only sessions prescribed for the selected calendar week. The preview
+// replaces the last PPL weekend with rest without moving week 1 into that week.
+export function plannedTrainingWeek<T extends { key: string }>(
+  saved: TrainingSchedule | null | undefined,
+  date: string,
+  legacy: T[],
+  options: Options = {},
+) {
+  const { weekStart, weekEnd } = getWeekRange(date);
+  const schedule = saved ?? hybridTraining;
+  if (schedule.start === defaultStart && weekStart < trainingSwitch && weekEnd >= trainingSwitch)
+    return legacy.filter((d) => d.key !== 'D6' && d.key !== 'D7');
+  return scheduledDays(schedule, weekStart, options) ?? legacy;
+}
+
 export function phase(block: Block | null | undefined, date: string) {
   if (!block || date < defaultStart) return 'bulk';
   if (date <= cutEnd) return 'cut';
@@ -159,11 +190,7 @@ function item(
   ].includes(exercise);
   return { exercise, sets, repMin, repMax, restSec, rir, perSide, skill: isSkill(exercise) };
 }
-export function hybridDays(
-  block: Pick<Block, 'start' | 'bars' | 'pike'>,
-  date: string,
-  o: Options = {},
-): IPlanDay[] {
+export function hybridDays(block: TrainingSchedule, date: string, o: Options = {}): IPlanDay[] {
   const week = trainingWeek(block.start, date);
   if (week < 1) return [];
   const day = (key: PlanDayKey, name: string, items: IPlanItem[] = []): IPlanDay => ({
@@ -208,7 +235,10 @@ export function hybridDays(
   const calf = (n: number, min: number, max: number) =>
     item('single-leg-calf-raise', n, min, max, 75);
   const minimum = (b = false) => [b && o.rdl ? rdl() : goblet(3), curl(2, 10, 15), calf(2, 12, 20)];
-  const pike = () => item('pike-push-up', 3, 6, 12, 120);
+  const verticalPress = () =>
+    block.pike
+      ? item('pike-push-up', 3, 6, 12, 120)
+      : item('seated-db-shoulder-press', 3, 8, 15, 120);
   const saturday = week <= 2 || (week <= 4 && !o.consistent) ? 'Rest' : (o.saturday ?? 'Rest');
   return [
     day('D1', 'Upper A', [
@@ -243,7 +273,7 @@ export function hybridDays(
       block.bars ? item('pull-up-bw', 3, 6, 12, 150) : item('lat-focused-db-row', 3, 12, 20, 150),
       item('low-incline-db-press', 4, 12, 20, 150),
       item('two-arm-bent-over-db-row', 3, 10, 20, 120),
-      block.pike ? pike() : item('seated-db-shoulder-press', 3, 8, 15, 120),
+      verticalPress(),
       item('lateral-raise', 4, 15, 25, 75, '0–2'),
       item('rear-delt-fly', 3, 15, 25, 75),
       item('hammer-curl', 3, 10, 15, 90),
@@ -270,7 +300,7 @@ export function hybridDays(
       saturday === 'Home'
         ? [
             hand(),
-            pike(),
+            verticalPress(),
             sit(),
             item('seated-compression-lifts', 3, 8, 15, 60),
             item('lateral-raise', 3, 15, 25, 75),

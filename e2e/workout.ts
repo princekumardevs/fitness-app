@@ -40,8 +40,8 @@ export async function logFromToday(page: Page) {
   await startWorkout(page);
   await offline(page);
   await page
+    .getByTestId('exercise-card-incline-db-press')
     .getByRole('button', { name: /Add Set/ })
-    .first()
     .click();
   const row = page.getByTestId(/^set-row-/);
   const load = row.locator('input[inputmode="decimal"]');

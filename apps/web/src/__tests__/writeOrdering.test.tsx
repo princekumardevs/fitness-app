@@ -12,6 +12,7 @@ import { DailyLogForm } from '../components/DailyLogForm.tsx';
 
 type Operations = Parameters<typeof api.sync>[0];
 const date = getTodayDateIST();
+const legacyDate = '2026-11-02';
 const parent = { _id: 'parent', date, planDayKey: 'D1' };
 const set = {
   _id: 'set-one',
@@ -54,7 +55,9 @@ vi.mock('../components/HistoryView.tsx', () => ({
 }));
 vi.mock('../components/AddPastSessionModal.tsx', () => ({
   AddPastSessionModal: ({ onSubmit }: { onSubmit: (data: object) => Promise<void> }) => (
-    <button onClick={() => void onSubmit({ date, planDayKey: 'D1', prefillFromPlan: true })}>
+    <button
+      onClick={() => void onSubmit({ date: legacyDate, planDayKey: 'D1', prefillFromPlan: true })}
+    >
       Prefill
     </button>
   ),
@@ -353,7 +356,7 @@ it('creates a historical session and two prefill children once and navigates usi
   expect(sent).toHaveLength(3);
   const first = sent[0]!;
   expect(first.payload).toMatchObject({
-    date,
+    date: legacyDate,
     planDayKey: 'D1',
     status: 'in_progress',
     startedAt: first.updatedAt,

@@ -40,9 +40,44 @@ for (const entry of ['Today', 'History']) {
     expect(await (await page.request.get('/api/v1/sessions')).json()).toHaveLength(1);
   });
 }
+test('Hybrid starts without importing diet or replacing stored targets', async ({ page }, info) => {
+  const before = await (await page.request.get('/api/v1/settings/block')).json();
+  for (const date of ['19', '20']) {
+    await page.clock.setFixedTime(new Date('2026-12-' + date + 'T05:00:00Z'));
+    await openToday(page);
+    await expect(page.getByRole('heading', { name: 'Rest & Recover' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Hybrid · .*Dec 21/ })).toBeVisible();
+  }
+  await page.screenshot({ path: info.outputPath('hybrid-rest.png'), scale: 'css' });
+  await page.clock.setFixedTime(new Date('2026-12-21T05:00:00Z'));
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Upper A' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Start Workout' })).toBeInViewport();
+  await page.getByText('View exercises').click();
+  await expect(page.getByText(/weighted pull-up/i).first()).toBeVisible();
+  await page.screenshot({ path: info.outputPath('hybrid-monday.png'), scale: 'css' });
+  await page.getByRole('button', { name: 'D4', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Upper B' })).toBeVisible();
+  const view = page.getByText('View exercises');
+  if (!(await view.locator('..').evaluate((e) => e.hasAttribute('open')))) await view.click();
+  await expect(page.getByText('Pull-Up (BW)', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(/Seated DB Shoulder Press/i).first()).toBeVisible();
+  await expect(page.getByText(/pike push-up/i)).toHaveCount(0);
+  expect(await (await page.request.get('/api/v1/sessions')).json()).toEqual([]);
+  // The API uses its own clock and correctly rejects future sessions.
+  await page.clock.setFixedTime(new Date('2026-12-19T05:00:00Z'));
+  await page.reload();
+  await startWorkout(page);
+  await expect(page.getByTestId('exercise-card-weighted-pull-up')).toBeVisible();
+  await drained(page);
+  const exported = await (await page.request.get('/api/v1/export')).json();
+  expect(exported.sessions[0].prescription).toMatchObject({ name: 'Upper A', program: 'hybrid' });
+  expect(await (await page.request.get('/api/v1/settings/block')).json()).toEqual(before);
+});
 test('private switch, timed practice, and exports', async ({ page }) => {
   await openToday(page);
-  await page.getByText('Preview new plan', { exact: true }).click();
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByText('Optional meal reference and targets', { exact: true }).click();
   await page.getByLabel('First Monday').fill(getWeekRange().weekStart);
   await page.getByLabel('Private meal reference').setInputFiles({
     name: 'synthetic.json',
@@ -60,6 +95,7 @@ test('private switch, timed practice, and exports', async ({ page }) => {
   });
   await page.getByRole('button', { name: 'Confirm plan and targets' }).click();
   await expect(page.getByText(/Hybrid · Week 1 of 12/)).toBeVisible();
+  await page.getByRole('button', { name: 'Today', exact: true }).click();
   await startWorkout(page);
   await page
     .getByRole('button', { name: /Add Set/ })
@@ -110,7 +146,7 @@ test('IST rollover updates a saved block without writing sessions or settings', 
     });
   });
   await openToday(page);
-  await expect(page.getByRole('button', { name: /PPL · Hybrid starts/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Hybrid · .*Dec 21/ })).toBeVisible();
   const before = reads;
   await page.clock.setFixedTime(new Date('2026-12-20T18:30:00Z'));
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));

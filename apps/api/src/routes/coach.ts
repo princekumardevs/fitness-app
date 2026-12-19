@@ -1,4 +1,4 @@
-import { phase, getTodayDateIST, trainingWeek } from '@fitness-app/shared';
+import { hybridTraining, phase, getTodayDateIST, trainingWeek } from '@fitness-app/shared';
 import { Settings } from '../models/Settings.js';
 import { Router, type Response } from 'express';
 import { explainNutrition, nutritionFacts } from '../services/nutritionCoach.js';
@@ -198,18 +198,19 @@ coachRouter.post('/coach/chat', requireAuth, coachChatLimiter, async (req, res) 
     const block = (await Settings.findOne().lean())?.block;
     const today = getTodayDateIST(),
       mode = phase(block, today);
+    const training = block ?? hybridTraining;
     const context =
       ' Active nutrition mode ' +
       mode +
       '. Use only that goal. Never advise bulking outside bulk mode. Respect 15 kg per hand, per-hand vs total loads and RIR. Exclude skill sets from volume. ' +
-      (block && block.start <= today
+      (training.start <= today
         ? 'Hybrid week ' +
-          trainingWeek(block.start, today) +
+          trainingWeek(training.start, today) +
           '. ' +
-          (block.bars
+          (training.bars
             ? 'Verified pull-up setup.'
             : 'Use DB pullover and lat-focused DB row instead of pull-ups.') +
-          (block.pike ? '' : ' Use seated DB shoulder press instead of Thursday pike.')
+          (training.pike ? '' : ' Use seated DB shoulder press instead of Thursday pike.')
         : '');
     const llm = getLlmService();
 

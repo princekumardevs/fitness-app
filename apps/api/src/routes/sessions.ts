@@ -1,5 +1,5 @@
 import { Settings } from '../models/Settings.js';
-import { hybridDays, shiftDateIST } from '@fitness-app/shared';
+import { scheduledDays, shiftDateIST } from '@fitness-app/shared';
 import { prescriptionSchema } from './plan.js';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -58,9 +58,7 @@ export async function shiftRestOfWeekByOneDay(
     const assignedKey = ALL_PLAN_KEYS[currentKeyIdx] ?? 'D7';
     currentKeyIdx = Math.min(currentKeyIdx + 1, ALL_PLAN_KEYS.length - 1);
 
-    const prescription = block
-      ? hybridDays(block, nextDateStr).find((d) => d.key === assignedKey)
-      : undefined;
+    const prescription = scheduledDays(block, nextDateStr)?.find((d) => d.key === assignedKey);
     const existing = await Session.findOne({ date: nextDateStr, deletedAt: { $exists: false } });
     if (!existing) {
       await Session.create({
@@ -129,9 +127,7 @@ async function skipAdditionalDays(
   const { skipReason, skipNote, bodyArea, severity, multiDayEnd } = data;
   for (let date = shiftDateIST(start, 1); date <= end; date = shiftDateIST(date, 1)) {
     const planDayKey = getDayKeyFromDate(date);
-    const prescription = block
-      ? hybridDays(block, date).find((d) => d.key === planDayKey)
-      : undefined;
+    const prescription = scheduledDays(block, date)?.find((d) => d.key === planDayKey);
     // Only insert missing days. Never replace a logged or interrupted workout.
     await Session.updateOne(
       { date, deletedAt: { $exists: false } },

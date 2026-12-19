@@ -1,5 +1,5 @@
 import { Settings } from '../models/Settings.js';
-import { hybridDays } from '@fitness-app/shared';
+import { scheduledDays } from '@fitness-app/shared';
 import { completedFilter, workingSetFilter } from '../services/workoutHistory.js';
 import { Router } from 'express';
 import { requireAuth } from '../middleware/auth.js';
@@ -43,10 +43,7 @@ todayRouter.get('/today', requireAuth, async (req, res) => {
 
     // Determine target day items to pre-compute progression suggestions
     const currentDayKey = ongoingSession?.planDayKey ?? planKey;
-    const planDays =
-      settings?.block && dateQuery >= settings.block.start
-        ? hybridDays(settings.block, dateQuery)
-        : original;
+    const planDays = scheduledDays(settings?.block, dateQuery) ?? original;
     const currentDay =
       ongoingSession?.prescription ??
       (ongoingSession ? original : planDays).find((d) => d.key === currentDayKey);

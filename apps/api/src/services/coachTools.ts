@@ -1,5 +1,11 @@
 import { weightsFor } from './workoutHistory.js';
-import { hybridDays, isSkill, extraMuscles, exerciseName, bodyweight } from '@fitness-app/shared';
+import {
+  scheduledDays,
+  isSkill,
+  extraMuscles,
+  exerciseName,
+  bodyweight,
+} from '@fitness-app/shared';
 import {
   analyticsStatus,
   completedFilter,
@@ -575,10 +581,7 @@ export async function get_meals(args: { days?: number } = {}) {
 export async function get_plan() {
   const block = (await Settings.findOne().lean())?.block;
   const today = getTodayDateIST();
-  const planDays =
-    block && today >= block.start
-      ? hybridDays(block, today)
-      : await PlanDay.find().sort({ key: 1 });
+  const planDays = scheduledDays(block, today) ?? (await PlanDay.find().sort({ key: 1 }));
   const exercises = await Exercise.find();
   const nameMap = new Map(exercises.map((e) => [e.slug, e.name]));
 
@@ -588,7 +591,7 @@ export async function get_plan() {
     kind: d.kind,
     items: d.items.map((item) => ({
       exerciseSlug: item.exercise,
-      exerciseName: nameMap.get(item.exercise) || item.exercise,
+      exerciseName: nameMap.get(item.exercise) || exerciseName(item.exercise),
       targetSets: item.sets,
       repMin: item.repMin,
       repMax: item.repMax,

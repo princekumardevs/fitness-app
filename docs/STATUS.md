@@ -1,5 +1,11 @@
 # FitTrack status
 
+## Hybrid training (2026-12-19)
+
+Based on mobile polish merge `98f863b`. Hybrid is visible from 19 December with an opening rest weekend. Week 1 starts Monday 21 December IST and week 12 ends 14 March 2027. The default uses weighted and bodyweight pull-ups and seated DB shoulder presses. Previously saved block settings take precedence. Original plan days remain available to legacy sessions and pending writes.
+
+Training no longer requires nutrition activation. More → Training plan shows the 12-week preview. The optional meal reference and targets still require a separate import and confirmation. No production data changes or migration.
+
 ## Mobile polish (2026-12-19)
 
 Based on deployed v2.2 merge `de29560`. History follows remaining cursors when filters open. Coach shortcuts create editable drafts. Only the newest 50 messages of the latest conversation are returned. Personal history was not inspected. No changes to storage, sync, plan activation, targets or dependencies.

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import { vi, describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { connectDb, disconnectDb } from '../db.js';
 import { DailyLog } from '../models/DailyLog.js';
@@ -255,11 +255,36 @@ describe('Coach Insight Tools (coachTools.ts)', () => {
     });
 
     it('executes get_plan and returns routine details', async () => {
-      const res = await executeCoachTool('get_plan', {});
-      expect(res.error).toBeUndefined();
-      const data = res.result as { days: Array<{ name: string; items: unknown[] }> };
-      expect(data.days).toHaveLength(1);
-      expect(data.days[0]?.name).toBe('Push A');
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        vi.setSystemTime(new Date('2026-12-18T05:00:00Z'));
+        const res = await executeCoachTool('get_plan', {});
+        expect(res.error).toBeUndefined();
+        const data = res.result as { days: Array<{ name: string; items: unknown[] }> };
+        expect(data.days).toHaveLength(1);
+        expect(data.days[0]?.name).toBe('Push A');
+        vi.setSystemTime(new Date('2026-12-21T05:00:00Z'));
+        const active = await executeCoachTool('get_plan', {});
+        expect(active.result).toMatchObject({
+          days: expect.arrayContaining([
+            expect.objectContaining({
+              name: 'Upper A',
+              items: expect.arrayContaining([
+                expect.objectContaining({ exerciseSlug: 'weighted-pull-up' }),
+              ]),
+            }),
+            expect.objectContaining({
+              name: 'Upper B',
+              items: expect.arrayContaining([
+                expect.objectContaining({ exerciseSlug: 'pull-up-bw' }),
+                expect.objectContaining({ exerciseSlug: 'seated-db-shoulder-press' }),
+              ]),
+            }),
+          ]),
+        });
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('executes get_recent_sessions without exposing internal database identifiers or tokens', async () => {

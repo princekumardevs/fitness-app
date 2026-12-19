@@ -129,8 +129,8 @@ test('offline session deletion and recycle bin restore keep only the cascaded se
 }) => {
   const { sessionId, item } = await logOffline(page);
   await page
+    .getByTestId('exercise-card-incline-db-press')
     .getByRole('button', { name: /Add Set/ })
-    .first()
     .click();
   await expect(page.getByTestId(/^set-row-/)).toHaveCount(2);
   await context.setOffline(false);

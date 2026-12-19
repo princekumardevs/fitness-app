@@ -29,6 +29,9 @@ import {
   type Options,
   type IPlanDay,
   hybridDays,
+  hybridTraining,
+  scheduledDays,
+  plannedTrainingWeek,
   exerciseName,
   trainingWeek,
   totalLoad,
@@ -259,7 +262,7 @@ function MainApp() {
     blockQuery.data?.start && Number.isFinite(Date.parse(blockQuery.data.start))
       ? blockQuery.data
       : null;
-  const schedule = useMemo(() => {
+  const savedSchedule = useMemo(() => {
     if (block) return { start: block.start, bars: block.bars, pike: block.pike };
     if (!isAuthenticated || blockQuery.isSuccess) return null;
     try {
@@ -274,27 +277,25 @@ function MainApp() {
   useEffect(() => {
     if (!blockQuery.isSuccess) return;
     try {
-      if (schedule) localStorage.setItem('training-schedule', JSON.stringify(schedule));
+      if (savedSchedule) localStorage.setItem('training-schedule', JSON.stringify(savedSchedule));
       else localStorage.removeItem('training-schedule');
     } catch {
       /* Optional offline preview. */
     }
-  }, [schedule, blockQuery.isSuccess]);
+  }, [savedSchedule, blockQuery.isSuccess]);
+  const schedule = savedSchedule ?? hybridTraining;
   const [options, setOptions] = useState<Options>({});
-  const week = schedule ? trainingWeek(schedule.start, todayDate) : 0;
-  const easyKey = 'easy-' + schedule?.start + '-' + week;
+  const week = trainingWeek(schedule.start, todayDate);
+  const easyKey = 'easy-' + schedule.start + '-' + week;
   const planDays = useMemo(
     () =>
-      schedule && week > 0
-        ? hybridDays(schedule, todayDate, {
-            ...options,
-            easy: localStorage.getItem(easyKey) === 'yes',
-          })
-        : originalDays,
-    [schedule, week, options, todayDate, originalDays, easyKey],
+      scheduledDays(schedule, todayDate, {
+        ...options,
+        easy: localStorage.getItem(easyKey) === 'yes',
+      }) ?? originalDays,
+    [schedule, options, todayDate, originalDays, easyKey],
   );
-  const planFor = (date: string) =>
-    schedule && date >= schedule.start ? hybridDays(schedule, date, options) : originalDays;
+  const planFor = (date: string) => scheduledDays(schedule, date, options) ?? originalDays;
   const selectedPlan = planDays.find((d) => d.key === selectedKey);
   // Handle 401 auth error
   useEffect(() => {
@@ -532,20 +533,18 @@ function MainApp() {
     map.set('pull-up-bw', 'Pull-Up (BW)');
     map.set('bulgarian-split-squat', 'Bulgarian Split Squat');
     map.set('lateral-raise', 'Lateral Raise');
-    map.set('seated-db-shoulder-press', 'Seated DB Press');
+    map.set('seated-db-shoulder-press', 'Seated DB Shoulder Press');
 
     for (const day of [
       ...planDays,
       ...originalDays,
-      ...(block
-        ? ['Home', 'Park'].flatMap((saturday) =>
-            hybridDays(
-              { ...block, bars: true, pike: true },
-              new Date(Date.parse(block.start) + 35 * 86400000).toISOString().slice(0, 10),
-              { saturday: saturday as 'Home' | 'Park' },
-            ),
-          )
-        : []),
+      ...['Home', 'Park'].flatMap((saturday) =>
+        hybridDays(
+          { ...schedule, bars: true, pike: true },
+          new Date(Date.parse(schedule.start) + 35 * 86400000).toISOString().slice(0, 10),
+          { saturday: saturday as 'Home' | 'Park' },
+        ),
+      ),
     ]) {
       for (const item of day.items ?? []) {
         if (!map.has(item.exercise)) {
@@ -558,7 +557,7 @@ function MainApp() {
     for (const e of prTimelineData?.events ?? [])
       if (!map.has(e.exerciseSlug)) map.set(e.exerciseSlug, e.exerciseName);
     return Array.from(map.entries()).map(([slug, label]) => ({ slug, label }));
-  }, [originalDays, block, planDays, prTimelineData]);
+  }, [originalDays, schedule, planDays, prTimelineData]);
 
   const handlePrevVolumeWeek = () => {
     const parts = selectedVolumeWeek.split('-').map(Number);
@@ -1248,6 +1247,7 @@ function MainApp() {
           <h2 className="font-semibold mt-2">Training plan</h2>
           {blockQuery.isSuccess && (
             <BlockPanel
+              schedule={schedule}
               preview
               key={block?.start ?? 'preview'}
               block={block}
@@ -1294,7 +1294,14 @@ function MainApp() {
           }
         >
           <VolumeView
-            plan={selectedVolumeWeek === todayDate ? planDays : planFor(selectedVolumeWeek)}
+            plan={plannedTrainingWeek(
+              schedule,
+              selectedVolumeWeek,
+              originalDays,
+              selectedVolumeWeek === todayDate
+                ? { ...options, easy: localStorage.getItem(easyKey) === 'yes' }
+                : {},
+            )}
             summary={volumeSummary}
             selectedWeek={selectedVolumeWeek}
             onPrevWeek={handlePrevVolumeWeek}
@@ -1583,7 +1590,9 @@ function MainApp() {
           }
         >
           <CoachChatView
-            program={week > 12 ? 'Post-block' : week > 0 ? 'Hybrid' : 'PPL'}
+            program={
+              week > 12 ? 'Post-block' : planDays[0]?.program === 'hybrid' ? 'Hybrid' : 'PPL'
+            }
             nutritionPhase={phase(block, todayDate)}
             initialPrompt={coachPrefill}
             onClearInitialPrompt={() => setCoachPrefill(undefined)}
@@ -1664,9 +1673,11 @@ function MainApp() {
                 ? 'Hybrid complete'
                 : week > 0
                   ? 'Hybrid · Week ' + week + '/12'
-                  : schedule
-                    ? 'PPL · Hybrid starts ' + formatDisplayDate(schedule.start)
-                    : 'PPL'
+                  : planDays[0]?.program === 'hybrid'
+                    ? 'Hybrid · ' + formatDisplayDate(schedule.start)
+                    : savedSchedule
+                      ? 'PPL · Hybrid starts ' + formatDisplayDate(schedule.start)
+                      : 'PPL'
             }
             dailyStatus={
               selectedDailyDate !== todayDate || dailyError || dailyLoading
@@ -1682,8 +1693,9 @@ function MainApp() {
             onPlan={() => setMainTab('more')}
             onCoach={() => handleAskCoach()}
           />
-          {blockQuery.isSuccess && (
+          {(blockQuery.isSuccess || !navigator.onLine) && (
             <BlockPanel
+              schedule={schedule}
               key={block?.start ?? 'preview'}
               block={block}
               today={todayDate}
