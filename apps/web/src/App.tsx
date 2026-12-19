@@ -24,6 +24,8 @@ import {
 import { api, ApiError } from './api/client.ts';
 import { BlockPanel, blockKey } from './components/BlockPanel.tsx';
 import {
+  phase,
+  formatDisplayDate,
   type Options,
   type IPlanDay,
   hybridDays,
@@ -32,6 +34,7 @@ import {
   timed,
   bodyweight,
 } from '@fitness-app/shared';
+import { ExportSection } from './components/ExportSection.tsx';
 import { TodayView } from './components/TodayView.tsx';
 import { RestTimer, readRestTimer, startRestTimer } from './components/RestTimer.tsx';
 import { SyncStatusBadge } from './components/SyncStatusBadge.tsx';
@@ -127,7 +130,7 @@ function MainApp() {
   }, []);
   const [selectedKey, setSelectedKey] = useState<PlanDayKey>(() => getDayKeyFromDate(todayDate));
   const [mainTab, setMainTab] = useState<
-    'training' | 'volume' | 'progress' | 'daily' | 'history' | 'coach'
+    'training' | 'volume' | 'progress' | 'daily' | 'history' | 'coach' | 'more'
   >('training');
   const [coachPrefill, setCoachPrefill] = useState<string | undefined>(undefined);
 
@@ -188,6 +191,16 @@ function MainApp() {
 
   // Weekly volume state
   const [selectedVolumeWeek, setSelectedVolumeWeek] = useState<string>(() => todayDate);
+  const priorDay = React.useRef(todayDate);
+  useEffect(() => {
+    if (priorDay.current === todayDate) return;
+    const prior = priorDay.current;
+    priorDay.current = todayDate;
+    setSelectedKey(getDayKeyFromDate(todayDate));
+    setSelectedVolumeWeek((d) => (d === prior ? todayDate : d));
+    if (mainTab !== 'daily') setSelectedDailyDate((d) => (d === prior ? todayDate : d));
+    void qc.invalidateQueries();
+  }, [todayDate, mainTab, qc]);
 
   // Progress lift state
   const [selectedProgressLift, setSelectedProgressLift] = useState<string>('incline-db-press');
@@ -368,7 +381,9 @@ function MainApp() {
       }
       return fetchDailyLog(selectedDailyDate);
     },
-    enabled: isAuthenticated && mainTab === 'daily',
+    enabled:
+      isAuthenticated &&
+      (mainTab === 'daily' || (mainTab === 'training' && selectedDailyDate === todayDate)),
   });
 
   const currentDailyLog = dailyLogs.find((l) => l.date === selectedDailyDate) ?? null;
@@ -433,7 +448,7 @@ function MainApp() {
   const { data: prTimelineData = null } = useQuery({
     queryKey: ['insights', 'pr-timeline'],
     queryFn: () => api.getPRTimeline(),
-    enabled: isAuthenticated && mainTab === 'progress',
+    enabled: isAuthenticated && (mainTab === 'history' || mainTab === 'progress'),
   });
 
   // Fetch paginated workout history
@@ -475,8 +490,17 @@ function MainApp() {
   });
 
   const historySessions = useMemo(() => {
-    return historyData?.pages.flatMap((page) => page.sessions) ?? [];
-  }, [historyData]);
+    const records = new Set(
+      prTimelineData?.events
+        ?.filter((e) => !e.baseline && e.type !== 'first_recorded')
+        .map((e) => e.sessionId),
+    );
+    return (
+      historyData?.pages.flatMap((page) =>
+        page.sessions.map((s) => ({ ...s, hasPR: !!s._id && records.has(s._id) })),
+      ) ?? []
+    );
+  }, [historyData, prTimelineData]);
 
   // Fetch individual session detail when inspected in history view
   const { data: historySessionDetail = null, isLoading: isHistoryDetailLoading } = useQuery({
@@ -503,8 +527,8 @@ function MainApp() {
     map.set('seated-db-shoulder-press', 'Seated DB Press');
 
     for (const day of [
-      ...originalDays,
       ...planDays,
+      ...originalDays,
       ...(block
         ? ['Home', 'Park'].flatMap((saturday) =>
             hybridDays(
@@ -530,8 +554,11 @@ function MainApp() {
       }
     }
 
+    for (const e of CATALOG_EXERCISES) if (!map.has(e.slug)) map.set(e.slug, e.name);
+    for (const e of prTimelineData?.events ?? [])
+      if (!map.has(e.exerciseSlug)) map.set(e.exerciseSlug, e.exerciseName);
     return Array.from(map.entries()).map(([slug, label]) => ({ slug, label }));
-  }, [originalDays, block, planDays]);
+  }, [originalDays, block, planDays, prTimelineData]);
 
   const handlePrevVolumeWeek = () => {
     const parts = selectedVolumeWeek.split('-').map(Number);
@@ -1116,7 +1143,7 @@ function MainApp() {
     originalDays.find((d) => d.key === (activeSessionData?.planDayKey ?? selectedKey));
 
   return (
-    <main className="min-h-screen bg-background text-primary px-3 sm:px-4 py-3 sm:py-5 pb-28 max-w-full overflow-x-hidden">
+    <main className="min-h-screen bg-background text-primary px-3 sm:px-4 py-3 sm:py-5 pb-28 max-w-full overflow-x-clip">
       {/* Top App Header & Branding */}
       <div className="max-w-xl mx-auto mb-4 flex items-center justify-between border-b border-border pb-3">
         <div className="flex items-center gap-2">
@@ -1191,7 +1218,57 @@ function MainApp() {
         </div>
       )}
 
-      {isPlanLoading ? (
+      {(mainTab === 'volume' || mainTab === 'progress') && (
+        <div className="switcher">
+          <button aria-pressed={mainTab === 'progress'} onClick={() => setMainTab('progress')}>
+            Progress
+          </button>
+          <button aria-pressed={mainTab === 'volume'} onClick={() => setMainTab('volume')}>
+            Volume
+          </button>
+        </div>
+      )}
+      {mainTab === 'more' ? (
+        <section className="max-w-xl mx-auto grid gap-4 pb-28">
+          <h1 className="text-2xl font-bold">More</h1>
+          <button className="p-4 rounded-lg bg-surface text-left" onClick={() => handleAskCoach()}>
+            AI Coach ›
+          </button>
+          <h2 className="font-semibold">Training plan</h2>
+          {blockQuery.isSuccess && (
+            <BlockPanel
+              preview
+              key={block?.start ?? 'preview'}
+              block={block}
+              today={todayDate}
+              day={selectedKey}
+              options={{ ...options, easy: localStorage.getItem(easyKey) === 'yes' }}
+              setOptions={(next) => {
+                localStorage.setItem(easyKey, next.easy ? 'yes' : 'no');
+                setOptions(next);
+              }}
+            />
+          )}
+          {!blockQuery.isSuccess && <p>Reconnect to view the saved plan.</p>}
+          <details>
+            <summary>Data &amp; backups</summary>
+            <ExportSection />
+          </details>
+          <button
+            className="text-left"
+            onClick={() => {
+              setIsViewingRecycleBin(true);
+              setMainTab('history');
+            }}
+          >
+            Recycle Bin ›
+          </button>
+          <details>
+            <summary>Sync status</summary>
+            <SyncStatusBadge />
+          </details>
+        </section>
+      ) : isPlanLoading ? (
         <div className="max-w-xl mx-auto space-y-4 pt-4">
           <CardSkeleton className="h-24" />
           <CardSkeleton className="h-72" />
@@ -1206,6 +1283,7 @@ function MainApp() {
           }
         >
           <VolumeView
+            plan={selectedVolumeWeek === todayDate ? planDays : planFor(selectedVolumeWeek)}
             summary={volumeSummary}
             selectedWeek={selectedVolumeWeek}
             onPrevWeek={handlePrevVolumeWeek}
@@ -1233,7 +1311,7 @@ function MainApp() {
             isLoading={isLiftLoading}
             exerciseDetail={exerciseDetail}
             isDetailLoading={isDetailLoading}
-            prTimelineEvents={prTimelineData?.events ?? []}
+            prTimelineEvents={prTimelineData?.events?.filter((e) => !e.baseline) ?? []}
             availableExercises={availableExercises}
             onAskCoach={handleAskCoach}
           />
@@ -1491,6 +1569,8 @@ function MainApp() {
           }
         >
           <CoachChatView
+            program={week > 12 ? 'Post-block' : week > 0 ? 'Hybrid' : 'PPL'}
+            nutritionPhase={phase(block, todayDate)}
             initialPrompt={coachPrefill}
             onClearInitialPrompt={() => setCoachPrefill(undefined)}
           />
@@ -1520,19 +1600,7 @@ function MainApp() {
                 {s.date}
               </button>
             ))}
-          {blockQuery.isSuccess && (
-            <BlockPanel
-              key={block?.start ?? 'preview'}
-              block={block}
-              today={todayDate}
-              day={selectedKey}
-              options={{ ...options, easy: localStorage.getItem(easyKey) === 'yes' }}
-              setOptions={(next) => {
-                localStorage.setItem(easyKey, next.easy ? 'yes' : 'no');
-                setOptions(next);
-              }}
-            />
-          )}
+
           <TodayView
             loading={loadingToday || isPlanLoading || (navigator.onLine && blockQuery.isPending)}
             unavailable={
@@ -1559,7 +1627,10 @@ function MainApp() {
                 (s) => active(s) && s.date === todayDate && s.planDayKey === selectedKey,
               )?._id
             }
-            onNavigateToDaily={() => setMainTab('daily')}
+            onNavigateToDaily={() => {
+              setSelectedDailyDate(todayDate);
+              setMainTab('daily');
+            }}
             readiness={readinessData?.readiness ?? null}
             isSkipped={isTodaySkipped}
             skipReason={todaySkipReason}
@@ -1574,7 +1645,42 @@ function MainApp() {
               undoSkipDayMutation.mutate(todaySessionForSelectedKey._id)
             }
             painWarnings={painWarnings}
+            blockTitle={
+              week > 12
+                ? 'Hybrid complete'
+                : week > 0
+                  ? 'Hybrid · Week ' + week + '/12'
+                  : schedule
+                    ? 'PPL · Hybrid starts ' + formatDisplayDate(schedule.start)
+                    : 'PPL'
+            }
+            dailyStatus={
+              selectedDailyDate !== todayDate || dailyError || dailyLoading
+                ? 'View'
+                : !currentDailyLog
+                  ? 'Not logged'
+                  : currentDailyLog.weightKg != null &&
+                      currentDailyLog.caloriesComplete &&
+                      currentDailyLog.proteinG != null
+                    ? 'Logged'
+                    : 'Partial'
+            }
+            onPlan={() => setMainTab('more')}
+            onCoach={() => handleAskCoach()}
           />
+          {blockQuery.isSuccess && (
+            <BlockPanel
+              key={block?.start ?? 'preview'}
+              block={block}
+              today={todayDate}
+              day={selectedKey}
+              options={{ ...options, easy: localStorage.getItem(easyKey) === 'yes' }}
+              setOptions={(next) => {
+                localStorage.setItem(easyKey, next.easy ? 'yes' : 'no');
+                setOptions(next);
+              }}
+            />
+          )}
         </div>
       ) : loadingSession ? (
         <div role="status" className="text-center">
@@ -1623,20 +1729,25 @@ function MainApp() {
                 const priorWorkingSet = activeSessionData.lastSetsByExercise?.[
                   exerciseSlug
                 ]?.sets?.find((s: ISetLog) => !s.isWarmup);
+                const unit =
+                  lastSet?.loadUnit ??
+                  (currentPlanDay.program ? undefined : priorWorkingSet?.loadUnit) ??
+                  (totalLoad(exerciseSlug) ? 'total' : 'perHand');
+                const priorLoad =
+                  priorWorkingSet?.loadUnit === unit ? priorWorkingSet.load : undefined;
+                const proposed =
+                  lastSet?.load ??
+                  (currentPlanDay.program
+                    ? priorLoad
+                    : (progression?.suggestedLoad ?? priorLoad ?? 10));
                 const defaultLoad =
-                  lastSet?.load ?? progression?.suggestedLoad ?? priorWorkingSet?.load ?? 10;
+                  proposed != null && unit === 'perHand' ? Math.min(proposed, 15) : proposed;
                 const defaultReps =
                   lastSet?.reps ?? progression?.suggestedRepsMin ?? priorWorkingSet?.reps ?? 12;
                 addSetMutation.mutate({
                   exerciseSlug,
-                  load: bodyweight(exerciseSlug)
-                    ? (lastSet?.load ?? 0)
-                    : currentPlanDay.program
-                      ? (lastSet?.load ?? priorWorkingSet?.load)
-                      : defaultLoad,
-                  loadUnit:
-                    lastSet?.loadUnit ??
-                    (currentPlanDay.program ? undefined : priorWorkingSet?.loadUnit),
+                  load: bodyweight(exerciseSlug) ? (lastSet?.load ?? 0) : defaultLoad,
+                  loadUnit: unit,
                   reps: currentPlanDay.program ? undefined : defaultReps,
                   setIndex: exerciseSets.length + 1,
                 });
@@ -1736,12 +1847,12 @@ function MainApp() {
           view === 'session'
             ? 'training'
             : mainTab === 'coach'
-              ? 'coach'
+              ? 'more'
               : mainTab === 'history'
                 ? 'history'
-                : mainTab === 'volume'
+                : mainTab === 'more'
                   ? 'more'
-                  : mainTab === 'progress'
+                  : mainTab === 'progress' || mainTab === 'volume'
                     ? 'progress'
                     : mainTab === 'daily'
                       ? 'daily'
@@ -1780,7 +1891,7 @@ function MainApp() {
             setMainTab('coach');
           } else if (tab === 'more') {
             setView('today');
-            setMainTab('volume');
+            setMainTab('more');
           }
         }}
         hasActiveSession={Boolean(

@@ -35,7 +35,6 @@ export const ReadinessCard: React.FC<ReadinessCardProps> = ({ readiness }) => {
   }
 
   const isOptimal = readiness.rating === 'optimal';
-  const isModerate = readiness.rating === 'moderate';
 
   return (
     <div
@@ -81,7 +80,7 @@ export const ReadinessCard: React.FC<ReadinessCardProps> = ({ readiness }) => {
             border: '1px solid var(--color-border)',
           }}
         >
-          {readiness.rating} {isOptimal ? '🎯' : isModerate ? '⚡' : '⚠️'}
+          {isOptimal ? 'Higher' : readiness.rating} estimate
         </span>
       </div>
 
@@ -116,7 +115,8 @@ export const ReadinessCard: React.FC<ReadinessCardProps> = ({ readiness }) => {
           className="text-right leading-snug max-w-[280px]"
           style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}
         >
-          {readiness.summary}
+          {readiness.summary} {readiness.components.length}/3 inputs ·{' '}
+          {readiness.components.length < 3 ? 'Limited confidence' : 'Rough estimate'}
         </p>
       </div>
 

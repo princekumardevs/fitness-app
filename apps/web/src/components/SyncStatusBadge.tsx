@@ -24,6 +24,7 @@ export const SyncStatusBadge: React.FC = () => {
     failedOps: [],
     isSyncing: false,
   });
+  const [checked, setChecked] = useState(false);
   const [showFailed, setShowFailed] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -37,6 +38,7 @@ export const SyncStatusBadge: React.FC = () => {
       failedOps,
       isSyncing: isSyncFlushing(),
     });
+    setChecked(true);
   }, []);
 
   useEffect(() => {
@@ -116,7 +118,9 @@ export const SyncStatusBadge: React.FC = () => {
     return (
       <div className="flex items-center gap-1.5 text-xs font-mono" aria-live="polite">
         <span className="inline-block h-2 w-2 rounded-full bg-muted" aria-hidden="true" />
-        <span className="text-muted font-medium">Online</span>
+        <span className="text-muted font-medium">
+          {!checked ? 'Checking…' : state.failedOps.length ? 'Needs retry' : 'Synced'}
+        </span>
       </div>
     );
   };

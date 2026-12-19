@@ -146,13 +146,11 @@ export const BalanceRatiosCard: React.FC<BalanceRatiosCardProps> = ({ balanceRat
           </div>
           <div className="leading-relaxed">
             • <span className="text-primary font-medium">Push/Pull Ratio</span> = (Chest + Side
-            Delts + Triceps) ÷ (Lats + Rear Delts + Biceps). Target range: 0.80–1.25 for balanced
-            glenohumeral mechanics.
+            Delts + Triceps) ÷ (Lats + Rear Delts + Biceps). Descriptive reference range 0.80–1.25.
           </div>
           <div className="leading-relaxed">
             • <span className="text-primary font-medium">Quad/Hamstring Ratio</span> = Quads ÷
-            Hamstrings. Target range: 1.00–1.50 for knee joint stability and cruciate ligament
-            protection.
+            Hamstrings. Descriptive reference range 1.00–1.50.
           </div>
         </div>
       )}

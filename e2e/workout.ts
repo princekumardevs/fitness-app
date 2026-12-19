@@ -28,7 +28,7 @@ export async function offline(page: Page) {
 
 export async function drained(page: Page) {
   await expect.poll(() => queue(page), { timeout: 10000 }).toEqual([]);
-  await expect(page.getByText('Online', { exact: true })).toBeVisible();
+  await expect(page.getByText('Synced', { exact: true })).toBeVisible();
 }
 
 export async function logOffline(page: Page) {

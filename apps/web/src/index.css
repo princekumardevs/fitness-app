@@ -340,3 +340,46 @@ select:-webkit-autofill {
     grid-template-columns: 1fr;
   }
 }
+
+.switcher {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  margin: 0 auto 12px;
+  width: 100%;
+  max-width: 36rem;
+  background: var(--color-surface);
+  border-radius: 12px;
+}
+.switcher button {
+  flex: 1;
+  padding: 4px 8px;
+  font-size: 14px;
+  border-radius: 9px;
+}
+.switcher button[aria-pressed='true'] {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+main :where(button, summary, select, input:not([type='checkbox'], [type='radio'])) {
+  min-height: 44px;
+}
+main summary {
+  cursor: pointer;
+  padding-block: 10px;
+  font-weight: 600;
+}
+main :where(input, select, textarea) {
+  max-width: 100%;
+  min-width: 0;
+  font-size: 16px;
+}
+main :focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+[aria-current='date'] {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

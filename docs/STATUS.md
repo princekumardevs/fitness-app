@@ -1,5 +1,11 @@
 # FitTrack status
 
+## FitTrack v2.2 candidate (2026-12-19)
+
+Built on the verified live Render baseline `bb0de2b`. Today, History, Progress, Health and More share the existing workout and daily queues. Use More for the saved plan, Coach and partial exports. Historical loads retain their units. The read-only analytics include comparable reps and timed holds. No activation, migration or target change is needed.
+
+Synthetic coverage includes IST rollover, offline replay and responsive layouts. Check the live transition on or after 21 Dec IST and verify lock/unlock on physical Android. The earlier hold notes concern the previous nutrition rollout.
+
 ## Offline workouts and scheduled training (2026-12-18)
 
 Local candidate based on `72ee0b9`. Workout completion uses the durable queue. New training sessions retain their prescription, while earlier sessions and queued PPL entries keep their original plan. Scheduling requires an authenticated import under Today → Preview new plan and explicit confirmation. Keep the private reference outside Git. Deployment alone leaves saved targets unchanged.

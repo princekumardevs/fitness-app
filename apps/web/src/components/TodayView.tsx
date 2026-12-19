@@ -1,4 +1,4 @@
-import { exerciseName, timed } from '@fitness-app/shared';
+import { getDayKeyFromDate, exerciseName, timed } from '@fitness-app/shared';
 import React, { useState } from 'react';
 import type {
   IPlanDay,
@@ -15,6 +15,10 @@ import { SkipBottomSheet, type SkipConfirmData, REASON_CONFIG } from './SkipBott
 const ALL_PLAN_KEYS: PlanDayKey[] = ['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7'];
 
 interface TodayViewProps {
+  dailyStatus?: string;
+  onCoach?: () => void;
+  onPlan?: () => void;
+  blockTitle?: string;
   loading?: boolean;
   unavailable?: boolean;
   onRetry?: () => void;
@@ -59,6 +63,10 @@ export const TodayView: React.FC<TodayViewProps> = ({
   activeSessionId,
   onNavigateToDaily,
   readiness = null,
+  dailyStatus,
+  onCoach,
+  onPlan,
+  blockTitle,
   isSkipped = false,
   skipReason,
   skipNote,
@@ -75,6 +83,31 @@ export const TodayView: React.FC<TodayViewProps> = ({
     items: [],
   };
 
+  const actions = (
+    <div className="flex flex-col gap-2 mt-1">
+      <Button
+        variant="primary"
+        size="lg"
+        isLoading={starting}
+        onClick={() => onStartSession(currentPlan.key)}
+        className="w-full"
+      >
+        <span>{activeSessionId ? 'Resume Workout' : 'Start Workout'}</span>
+        <span aria-hidden="true">→</span>
+      </Button>
+
+      {onSkipDay && (
+        <Button
+          variant="secondary"
+          size="md"
+          onClick={() => setShowSkipSheet(true)}
+          className="w-full"
+        >
+          <span>Skip Today</span>
+        </Button>
+      )}
+    </div>
+  );
   const isRest = currentPlan.kind === 'rest';
   const reasonConfig = skipReason ? REASON_CONFIG[skipReason] : null;
 
@@ -86,7 +119,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
   };
 
   return (
-    <div className="flex flex-col gap-6 w-full max-w-xl mx-auto pb-24 animate-in fade-in duration-150">
+    <div className="flex flex-col gap-3 w-full max-w-xl mx-auto pb-3 animate-in fade-in duration-150">
       {/* Date & Title Header */}
       <header className="flex flex-col gap-1">
         <div className="flex items-center justify-between">
@@ -172,7 +205,11 @@ export const TodayView: React.FC<TodayViewProps> = ({
       )}
 
       {/* Daily Readiness */}
-      <ReadinessCard readiness={readiness} />
+      {onPlan && (
+        <button className="text-left font-semibold" onClick={onPlan}>
+          {blockTitle} · View plan ›
+        </button>
+      )}
 
       {/* Day Selector (D1–D7) */}
       <nav
@@ -183,18 +220,21 @@ export const TodayView: React.FC<TodayViewProps> = ({
           border: '1px solid var(--color-border)',
         }}
       >
-        {ALL_PLAN_KEYS.map((key) => {
+        {ALL_PLAN_KEYS.map((key, index) => {
           const isSelected = key === selectedKey;
           return (
             <button
               key={key}
               type="button"
               onClick={() => onSelectKey(key)}
+              aria-label={key}
+              aria-current={getDayKeyFromDate(dateStr) === key ? 'date' : undefined}
+              title={planDays.find((p) => p.key === key)?.name}
               aria-pressed={isSelected}
               className="flex-1 min-w-0 font-semibold rounded-md transition-all duration-150 flex items-center justify-center select-none active:scale-95"
               style={{
                 minHeight: 'var(--tap-min)',
-                minWidth: 'var(--tap-min)',
+                minWidth: 0,
                 fontSize: 'clamp(0.75rem, 2.8vw, 0.875rem)',
                 fontFamily: 'var(--font-mono)',
                 background: isSelected ? 'var(--color-primary)' : 'transparent',
@@ -202,7 +242,18 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 transitionDuration: 'var(--duration-fast)',
               }}
             >
-              {key}
+              <span className="sr-only">{key}</span>
+              <span aria-hidden="true">
+                {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][index]}
+                <br />
+                {planDays
+                  .find((p) => p.key === key)
+                  ?.name.replace(
+                    /^(Upper|Lower|Push|Pull|Legs) ([AB]).*$/,
+                    (_, n: string, a: string) => n.slice(0, 2) + a,
+                  )
+                  .slice(0, 4) ?? '–'}
+              </span>
             </button>
           );
         })}
@@ -389,105 +440,102 @@ export const TodayView: React.FC<TodayViewProps> = ({
             </span>
           </div>
 
-          {/* Exercise items list preview */}
-          <div className="flex flex-col gap-2">
-            {currentPlan.items.map((item, idx) => (
-              <div
-                key={`${item.exercise}-${idx}`}
-                className="flex items-center justify-between py-2.5 px-3 rounded-md"
-                style={{
-                  background: 'var(--color-surface-raised)',
-                  border: '1px solid var(--color-border)',
-                }}
-              >
-                <div className="flex flex-col gap-0.5 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span
-                      className="w-5 h-5 rounded-sm flex items-center justify-center font-bold tabular-nums shrink-0"
-                      style={{
-                        background: 'var(--color-surface)',
-                        border: '1px solid var(--color-border)',
-                        fontSize: 'var(--text-overline)',
-                        color: 'var(--color-muted)',
-                        fontFamily: 'var(--font-mono)',
-                      }}
-                    >
-                      {idx + 1}
-                    </span>
-                    <span
-                      className="font-semibold capitalize truncate"
-                      style={{
-                        fontSize: 'var(--text-sm)',
-                        color: 'var(--color-text)',
-                      }}
-                    >
-                      {exerciseName(item.exercise)}
-                    </span>
-                  </div>
-                  {item.notes && (
-                    <span
-                      className="pl-7 truncate"
-                      style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}
-                    >
-                      {item.notes}
-                    </span>
-                  )}
-                </div>
-
+          {onPlan && !activeSessionId && selectedKey !== getDayKeyFromDate(dateStr) ? (
+            <details key={selectedKey}>
+              <summary>Preview · Use this routine today?</summary>
+              {actions}
+            </details>
+          ) : (
+            actions
+          )}
+          <details>
+            <summary>
+              View exercises · {currentPlan.items.reduce((sum, i) => sum + i.sets, 0)} sets
+            </summary>
+            <div className="flex flex-col gap-2">
+              {currentPlan.items.map((item, idx) => (
                 <div
-                  className="flex flex-col items-end gap-0.5 shrink-0"
-                  style={{ fontFamily: 'var(--font-mono)' }}
+                  key={`${item.exercise}-${idx}`}
+                  className="flex items-center justify-between py-2.5 px-3 rounded-md"
+                  style={{
+                    background: 'var(--color-surface-raised)',
+                    border: '1px solid var(--color-border)',
+                  }}
                 >
-                  <span
-                    className="font-semibold tabular-nums"
-                    style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
+                  <div className="flex flex-col gap-0.5 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="w-5 h-5 rounded-sm flex items-center justify-center font-bold tabular-nums shrink-0"
+                        style={{
+                          background: 'var(--color-surface)',
+                          border: '1px solid var(--color-border)',
+                          fontSize: 'var(--text-overline)',
+                          color: 'var(--color-muted)',
+                          fontFamily: 'var(--font-mono)',
+                        }}
+                      >
+                        {idx + 1}
+                      </span>
+                      <span
+                        className="font-semibold capitalize truncate"
+                        style={{
+                          fontSize: 'var(--text-sm)',
+                          color: 'var(--color-text)',
+                        }}
+                      >
+                        {exerciseName(item.exercise)}
+                      </span>
+                    </div>
+                    {item.notes && (
+                      <span
+                        className="pl-7 truncate"
+                        style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}
+                      >
+                        {item.notes}
+                      </span>
+                    )}
+                  </div>
+
+                  <div
+                    className="flex flex-col items-end gap-0.5 shrink-0"
+                    style={{ fontFamily: 'var(--font-mono)' }}
                   >
-                    {item.sets}{' '}
-                    <span style={{ color: 'var(--color-muted)', fontWeight: 400 }}>×</span>{' '}
-                    {item.repMin}–{item.repMax}
-                    {timed(item.exercise) ? 's' : ''}
-                  </span>
-                  {item.restSec && (
                     <span
-                      className="tabular-nums"
-                      style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)' }}
+                      className="font-semibold tabular-nums"
+                      style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
                     >
-                      {item.restSec}s rest
+                      {item.sets}{' '}
+                      <span style={{ color: 'var(--color-muted)', fontWeight: 400 }}>×</span>{' '}
+                      {item.repMin}–{item.repMax}
+                      {timed(item.exercise) ? 's' : ''}
                     </span>
-                  )}
+                    {item.restSec && (
+                      <span
+                        className="tabular-nums"
+                        style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)' }}
+                      >
+                        {item.rir && <>RIR {item.rir} · </>}
+                        {item.restSec}s rest
+                      </span>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
-
-          {/* Action Buttons: Start/Resume Workout & Skip Today */}
-          <div className="flex flex-col gap-2 mt-1">
-            <Button
-              variant="primary"
-              size="lg"
-              isLoading={starting}
-              onClick={() => onStartSession(currentPlan.key)}
-              className="w-full"
-            >
-              <span>{activeSessionId ? 'Resume Workout' : 'Start Workout'}</span>
-              <span aria-hidden="true">→</span>
-            </Button>
-
-            {onSkipDay && (
-              <Button
-                variant="secondary"
-                size="md"
-                onClick={() => setShowSkipSheet(true)}
-                className="w-full"
-              >
-                <span>Skip Today</span>
-              </Button>
-            )}
-          </div>
+              ))}
+            </div>
+          </details>
         </Card>
       )}
 
-      {/* Skip Bottom Sheet */}
+      {dailyStatus && (
+        <button className="text-left rounded-lg p-3 bg-surface" onClick={onNavigateToDaily}>
+          Daily metrics · {dailyStatus} ›
+        </button>
+      )}
+      <details>
+        <summary>Recovery estimate · {readiness?.score ?? 'View details'}</summary>
+        <ReadinessCard readiness={readiness} />
+      </details>
+      {onCoach && <button onClick={onCoach}>Ask Coach</button>}
       <SkipBottomSheet
         isOpen={showSkipSheet}
         onClose={() => setShowSkipSheet(false)}

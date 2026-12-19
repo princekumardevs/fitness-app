@@ -64,8 +64,9 @@ export const ExportSection: React.FC = () => {
       </div>
 
       <p className="text-xs text-muted text-center">
-        <span role="status">{status}</span> JSON includes plan and goal details. These exports are
-        partial.
+        <span role="status">{status}</span> CSV includes workout sets, daily logs and measurements.
+        JSON also includes sessions, nutrition settings and the scheduled plan. Both are partial
+        exports and cannot restore the entire app.
       </p>
     </Card>
   );

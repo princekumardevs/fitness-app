@@ -346,6 +346,7 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
   }, [exercises]);
 
   // Group current sets by exercise slug (excluding soft-deleted)
+  const [expanded, setExpanded] = useState(false);
   const groupedSets = useMemo(() => {
     if (!session?.sets) return [];
     const map = new Map<string, ISetLog[]>();
@@ -358,11 +359,14 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
       }
       list.push(s);
     }
-    return Array.from(map.entries()).map(([exerciseSlug, sets]) => ({
-      exerciseSlug,
-      sets: sets.sort((a, b) => (a.order ?? a.setIndex) - (b.order ?? b.setIndex)),
-    }));
-  }, [session?.sets]);
+    const order = new Map(session.prescription?.items.map((i, n) => [i.exercise, n]));
+    return Array.from(map.entries())
+      .sort(([a], [b]) => (order.get(a) ?? Infinity) - (order.get(b) ?? Infinity))
+      .map(([exerciseSlug, sets]) => ({
+        exerciseSlug,
+        sets: sets.sort((a, b) => (a.order ?? a.setIndex) - (b.order ?? b.setIndex)),
+      }));
+  }, [session?.sets, session?.prescription]);
 
   // Comparison metrics vs previous session of same plan day
   const comparison = useMemo(() => {
@@ -382,17 +386,16 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
     const prevHardSets = (prev.sets ?? []).filter(isHardSet);
     const hardSetsDiff = currentHardSets.length - prevHardSets.length;
 
-    const currentVolume = currentHardSets.reduce((sum, s) => {
-      const multiplier = s.loadUnit === 'perHand' ? 2 : 1;
-      return sum + (s.load ?? 0) * (s.reps ?? 0) * multiplier;
-    }, 0);
-
-    const prevVolume = prevHardSets.reduce((sum, s) => {
-      const multiplier = s.loadUnit === 'perHand' ? 2 : 1;
-      return sum + (s.load ?? 0) * (s.reps ?? 0) * multiplier;
-    }, 0);
-
-    const volumeDiff = Math.round(currentVolume - prevVolume);
+    const units = new Set(
+      [...currentHardSets, ...prevHardSets].filter((s) => s.load).map((s) => s.loadUnit),
+    );
+    const volume = (sets: ISetLog[]) =>
+      sets.reduce((sum, s) => sum + (s.load ?? 0) * (s.reps ?? 0), 0);
+    const volumeDiff =
+      units.size > 1 || Array.from(units).some((u) => !u)
+        ? null
+        : Math.round(volume(currentHardSets) - volume(prevHardSets));
+    const volumeUnit = units.has('perHand') ? 'kg / hand' : 'kg total';
 
     let currentDuration: number | null = null;
     if (session.startedAt && session.finishedAt) {
@@ -459,6 +462,7 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
       prevHardSetsCount: prevHardSets.length,
       hardSetsDiff,
       volumeDiff,
+      volumeUnit,
       durationDiff,
       fatigueDiff,
       exerciseDeltas,
@@ -760,7 +764,7 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
               className="font-semibold uppercase tracking-[0.08em] px-1"
               style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)' }}
             >
-              Comparison with Previous {session.planDayKey}
+              Comparison with Previous {session.prescription?.name ?? session.planDayKey}
             </h2>
 
             {comparison ? (
@@ -830,9 +834,11 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
                       className="text-sm font-semibold font-mono tabular-nums"
                       style={{ color: 'var(--color-text)' }}
                     >
-                      {comparison.volumeDiff >= 0
-                        ? `+${comparison.volumeDiff}kg`
-                        : `${comparison.volumeDiff}kg`}
+                      {comparison.volumeDiff == null
+                        ? 'Mixed units'
+                        : (comparison.volumeDiff >= 0 ? '+' : '') +
+                          comparison.volumeDiff +
+                          comparison.volumeUnit}
                     </span>
                   </div>
 
@@ -974,6 +980,11 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
           </Card>
         )}
 
+        {!isEditingHeader && (
+          <button onClick={() => setExpanded(!expanded)}>
+            {expanded ? 'Collapse all' : 'Expand all'}
+          </button>
+        )}
         {groupedSets.map(({ exerciseSlug, sets }) => {
           const name = exerciseNameMap.get(exerciseSlug) ?? exerciseSlug;
           const exerciseEntry = session.exercises?.find((e) => e.exercise === exerciseSlug);
@@ -1170,7 +1181,7 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
                   )}
                 </div>
               ) : (
-                <details>
+                <details open={expanded}>
                   <summary className="min-h-11 cursor-pointer">View sets</summary>
                   <div className="flex flex-col gap-1.5 pt-1">
                     {sets.map((s, idx) => {
@@ -1180,11 +1191,9 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
                         : s.load != null
                           ? s.load === 0
                             ? 'BW'
-                            : s.load +
-                              'kg' +
-                              (s.loadUnit === 'perHand'
-                                ? ' / hand'
-                                : ' · ' + loadLabel(s.exercise, s.loadUnit))
+                            : s.exercise === 'weighted-pull-up'
+                              ? '+' + s.load + ' kg'
+                              : s.load + loadLabel(s.exercise, s.loadUnit)
                           : '—';
                       const repsStr = timed(s.exercise)
                         ? (s.seconds ?? '—') + ' s'

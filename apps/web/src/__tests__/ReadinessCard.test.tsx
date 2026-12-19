@@ -40,7 +40,7 @@ describe('ReadinessCard Component', () => {
     render(<ReadinessCard readiness={mockReadiness} />);
 
     expect(screen.getByText('88')).toBeDefined();
-    expect(screen.getByText(/optimal/i)).toBeDefined();
+    expect(screen.getByText(/Higher estimate/i)).toBeDefined();
     expect(screen.getByText(/prime recovery status/i)).toBeDefined();
 
     // Components

@@ -63,7 +63,7 @@ export const EffortShareCard: React.FC<EffortShareCardProps> = ({ effortShare })
             🔥
           </span>
           <h4 className="text-xs font-semibold uppercase tracking-wider text-muted font-mono">
-            Effort Quality (RIR 0–2)
+            Hard sets (RIR 0–2)
           </h4>
         </div>
         <div className="flex items-center gap-2">
@@ -96,7 +96,7 @@ export const EffortShareCard: React.FC<EffortShareCardProps> = ({ effortShare })
             : effortShare.rated + ' rated'}
           )
           <br />
-          Failure · {breakdown.rir0} at RIR 0 ·{' '}
+          Failure (RIR 0) · {breakdown.rir0} / {effortShare.rated ?? totalWorkingSets} rated ·{' '}
           {effortShare.failurePercentage == null ? '—' : effortShare.failurePercentage + '%'}
           <br />
           Coverage · {effortShare.rated ?? totalWorkingSets}/{totalWorkingSets} working sets rated
@@ -159,7 +159,8 @@ export const EffortShareCard: React.FC<EffortShareCardProps> = ({ effortShare })
             Rated Working Sets) × 100%
           </div>
           <p className="text-[10px] text-muted leading-relaxed mt-0.5">
-            Failure share uses RIR 0 only. Warm-ups, skills and unrated sets are excluded.
+            Frequent failure may increase recovery demands. Failure share uses RIR 0 only. Warm-ups,
+            skills and unrated sets are excluded.
           </p>
         </div>
       )}

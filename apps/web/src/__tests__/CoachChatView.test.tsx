@@ -174,7 +174,12 @@ describe('CoachChatView Component', () => {
     });
 
     const clearBtn = screen.getByText(/Clear History/i);
+    const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+    vi.stubGlobal('confirm', confirm);
     fireEvent.click(clearBtn);
+    expect(api.clearCoachHistory).not.toHaveBeenCalled();
+    fireEvent.click(clearBtn);
+    vi.unstubAllGlobals();
 
     expect(api.clearCoachHistory).toHaveBeenCalledTimes(1);
     await waitFor(() => {

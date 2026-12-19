@@ -80,3 +80,47 @@ test('private switch, timed practice, and exports', async ({ page }) => {
     'seconds,assistance,loadUnit',
   );
 });
+
+test('IST rollover updates a saved block without writing sessions or settings', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date('2026-12-20T18:29:59Z'));
+  let reads = 0;
+  const writes: string[] = [];
+  page.on('request', (req) => {
+    if (req.method() !== 'GET' && /sessions|settings|decisions|sync/.test(req.url()))
+      writes.push(req.method());
+  });
+  await page.route('**/api/v1/settings/block', async (route) => {
+    reads++;
+    await route.fulfill({
+      json: {
+        start: '2026-12-21',
+        bars: false,
+        pike: false,
+        diet: {
+          kcal: 2000,
+          protein: 100,
+          fat: 50,
+          meals: ['a', 'b', 'c', 'd', 'e', 'f'],
+          notes: '',
+          estimates: ['a', 'b', 'c'],
+        },
+      },
+    });
+  });
+  await openToday(page);
+  await expect(page.getByRole('button', { name: /PPL · Hybrid starts/ })).toBeVisible();
+  const before = reads;
+  await page.clock.setFixedTime(new Date('2026-12-20T18:30:00Z'));
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.getByRole('heading', { name: 'Upper A' })).toBeVisible();
+  await expect.poll(() => reads).toBeGreaterThan(before);
+  await expect(page.getByRole('button', { name: 'Start Workout' })).toBeInViewport();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Upper A' })).toBeVisible();
+  await page.getByText('Health', { exact: true }).click();
+  await page.getByText('Nutrition', { exact: true }).click();
+  await expect(page.getByText(/Mini-cut · Actual/)).toBeVisible();
+  expect(writes).toEqual([]);
+});

@@ -17,6 +17,8 @@ export interface ChatMessage {
 }
 
 interface CoachChatViewProps {
+  program?: string;
+  nutritionPhase?: string;
   initialPrompt?: string;
   onClearInitialPrompt?: () => void;
 }
@@ -28,6 +30,8 @@ export const SUGGESTION_CHIPS = [
 ];
 
 export const CoachChatView: React.FC<CoachChatViewProps> = ({
+  program,
+  nutritionPhase,
   initialPrompt,
   onClearInitialPrompt,
 }) => {
@@ -64,6 +68,8 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, streamingContent, currentToolCalls]);
 
+  const [failed, setFailed] = useState('');
+  const [copied, setCopied] = useState('');
   const [ready, setReady] = useState(false);
   // Load existing conversation on mount
   useEffect(() => {
@@ -86,7 +92,7 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
         }
       })
       .catch(() => {
-        // Conversation will be initialized on first message
+        if (isMounted) setError('Saved conversation unavailable. Reopen Coach to retry.');
       })
       .finally(() => {
         if (isMounted) setReady(true);
@@ -129,6 +135,7 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
     }
 
     setError(null);
+    setFailed('');
     setInput('');
     setIsStreaming(true);
     setStreamingContent('');
@@ -190,6 +197,7 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
         abortControllerRef.current = null;
       },
       onError: (err) => {
+        setFailed(textToSend);
         setError(err);
         setIsStreaming(false);
         abortControllerRef.current = null;
@@ -219,9 +227,10 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
   };
 
   const handleClearHistory = async () => {
-    if (isStreaming) return;
+    if (isStreaming || !window.confirm('Clear all Coach messages? This cannot be undone.')) return;
     try {
       await api.clearCoachHistory();
+      setFailed('');
       setMessages([]);
       setError(null);
     } catch {
@@ -293,7 +302,8 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
 
       {/* Messages Scroll Area */}
       <div className="flex-1 overflow-y-auto space-y-3.5 pr-1 py-1">
-        {messages.length === 0 && !isStreaming && (
+        {!ready && <p role="status">Loading conversation…</p>}
+        {ready && !error && messages.length === 0 && !isStreaming && (
           <div className="h-full flex flex-col items-center justify-center text-center p-6 text-muted gap-2">
             <span className="text-4xl">💡</span>
             <h3 className="font-semibold text-primary text-sm">Ask your strength coach anything</h3>
@@ -310,13 +320,27 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
             className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'}`}
           >
             <div
-              className={`max-w-[88%] rounded-lg p-3.5 text-xs leading-relaxed ${
+              className={`max-w-[88%] rounded-lg p-3.5 text-sm break-words leading-relaxed ${
                 m.role === 'user'
                   ? 'bg-primary text-on-primary font-medium'
                   : 'bg-surface border border-border text-primary'
               }`}
             >
               <div className="whitespace-pre-wrap">{m.content.replace(/\*\*|^#{1,6}\s/gm, '')}</div>
+              {m.role === 'assistant' && (
+                <button
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(m.content);
+                      setCopied(m.id);
+                    } catch {
+                      setError('Could not copy. Select the text instead.');
+                    }
+                  }}
+                >
+                  {copied === m.id ? 'Copied' : 'Copy'}
+                </button>
+              )}
               {m.role === 'assistant' && !!m.toolCalls?.length && (
                 <details className="mt-2 text-muted">
                   <summary>
@@ -357,15 +381,25 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Suggestion Chips */}
+      <p className="text-sm text-muted">
+        AI interpretation uses synchronized logs. Pending changes may be missing.
+      </p>
       {!isStreaming && (
         <div className="flex items-center gap-1.5 overflow-x-auto py-2 no-scrollbar">
-          {SUGGESTION_CHIPS.map((chip) => (
+          {(program
+            ? [
+                'Review my last workout',
+                program + ' progress',
+                'Weekly ' + nutritionPhase + ' nutrition review',
+                'Recovery and volume',
+              ]
+            : SUGGESTION_CHIPS
+          ).map((chip) => (
             <button
               key={chip}
               type="button"
               onClick={() => handleSend(chip)}
-              disabled={!isOnline || isStreaming}
+              disabled={!ready || !isOnline || isStreaming}
               className="shrink-0 px-2.5 py-1 rounded-full text-xs font-mono bg-surface-raised hover:bg-surface border border-border text-muted hover:text-primary transition-colors disabled:opacity-50"
             >
               {chip}
@@ -374,7 +408,11 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
         </div>
       )}
 
-      {/* Input & Action Bar */}
+      {failed && (
+        <button disabled={!isOnline || isStreaming} onClick={() => handleSend(failed)}>
+          Reply failed · Retry
+        </button>
+      )}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -383,8 +421,9 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
         className="flex flex-col gap-1.5 pt-1"
       >
         <div className="flex items-center gap-2">
-          <input
-            type="text"
+          <textarea
+            rows={2}
+            aria-label="Ask Coach"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder={isOnline ? 'Ask coach a question...' : 'Offline — connect to chat'}
@@ -405,7 +444,7 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
           ) : (
             <button
               type="submit"
-              disabled={!input.trim() || !isOnline}
+              disabled={!ready || !input.trim() || !isOnline}
               className="px-4 py-2.5 rounded-lg font-semibold text-xs bg-primary text-on-primary hover:opacity-90 disabled:opacity-40 transition-opacity"
             >
               Send

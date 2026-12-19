@@ -328,6 +328,7 @@ insightsRouter.get('/insights/lifts', requireAuth, async (req, res) => {
       }
       setsBySession[sid]!.push({
         seconds: s.seconds,
+        rir: s.rir,
         loadUnit: s.loadUnit,
         load: bodyweight(exerciseSlug) ? (s.load ?? 0) : s.load,
         reps: s.reps,
@@ -609,13 +610,19 @@ insightsRouter.get('/insights/readiness', requireAuth, async (_req, res) => {
 });
 
 async function loadPRTimeline(exerciseMap: Record<string, string>) {
-  const sessions = await Session.find(completedFilter).sort({ date: 1, startedAt: 1 });
+  const sessions = await Session.find(completedFilter).sort({ date: 1, startedAt: 1, _id: 1 });
   const sessionIds = sessions.map((s) => s._id);
 
   const sets =
     sessionIds.length > 0
-      ? await SetLog.find({ sessionId: { $in: sessionIds }, ...workingSetFilter }).sort({
+      ? await SetLog.find({
+          sessionId: { $in: sessionIds },
+          deletedAt: workingSetFilter.deletedAt,
+          status: workingSetFilter.status,
+          isWarmup: workingSetFilter.isWarmup,
+        }).sort({
           setIndex: 1,
+          _id: 1,
         })
       : [];
 
@@ -627,6 +634,8 @@ async function loadPRTimeline(exerciseMap: Record<string, string>) {
     }
     setsBySession.get(sId)!.push({
       exercise: set.exercise,
+      seconds: set.seconds,
+      assistance: set.assistance,
       loadUnit: set.loadUnit,
       load: set.load,
       reps: set.reps,
@@ -720,7 +729,10 @@ insightsRouter.get('/insights/weekly-review', requireAuth, async (req, res) => {
     // Determine PRs hit this week
     const allEvents = await loadPRTimeline(exerciseNameMap);
     const prsThisWeek = allEvents
-      .filter((e) => e.date >= weekStart && e.date <= weekEnd && e.type !== 'first_recorded')
+      .filter(
+        (e) =>
+          e.date >= weekStart && e.date <= weekEnd && !e.baseline && e.type !== 'first_recorded',
+      )
       .map((e) => ({
         exerciseName: e.exerciseName,
         load: e.load,

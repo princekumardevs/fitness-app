@@ -65,7 +65,7 @@ it('keeps a pending daily edit visible and durable when an earlier GET returns',
   const read = holdRead<IDailyLog[]>();
   vi.spyOn(api, 'getDailyLogs').mockImplementation(read.read);
   render(<App />);
-  fireEvent.click(await screen.findByRole('button', { name: /Weight/i }));
+  fireEvent.click(await screen.findByRole('button', { name: /Health/i }));
   await waitFor(() => read.started);
   await act(async () => {
     await enqueueOperation(

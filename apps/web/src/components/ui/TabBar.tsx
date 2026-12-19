@@ -112,7 +112,7 @@ export const TabBar: React.FC<TabBarProps> = ({
     },
     {
       key: 'daily',
-      label: 'Weight',
+      label: 'Health',
       icon: (
         <svg
           width="24"
@@ -188,7 +188,13 @@ export const TabBar: React.FC<TabBarProps> = ({
         style={{ height: 'var(--tab-bar-height)' }}
       >
         {tabs
-          .filter((t) => t.key !== 'training' || hasActiveSession)
+          .filter(
+            (t) =>
+              t.key !== 'coach' &&
+              (hasActiveSession && activeTab === 'training'
+                ? t.key !== 'today'
+                : t.key !== 'training'),
+          )
           .map((tab) => {
             const isActive = activeTab === tab.key;
             return (

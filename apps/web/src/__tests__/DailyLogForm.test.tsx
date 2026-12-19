@@ -125,7 +125,7 @@ describe('DailyLogForm', () => {
     expect(save).not.toHaveBeenCalled();
     expect(screen.getByRole('alert').textContent).toMatch(/earlier/);
     view.rerender(<DailyLogForm key="past" date={initialLog.date} onSave={save} />);
-    fireEvent.change(screen.getByPlaceholderText('2,400'), { target: { value: '2050' } });
+    fireEvent.change(screen.getByLabelText('Calories (kcal)'), { target: { value: '2050' } });
     fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.submit(screen.getByText('Save Daily Log').closest('form')!);
     expect(save).toHaveBeenCalledWith(

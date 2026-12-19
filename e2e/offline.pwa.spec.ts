@@ -61,7 +61,7 @@ test('production precache boots offline after reload and a new page preserves th
   await expect(reopened.getByText('Offline', { exact: true })).toBeVisible();
   expect(await queue(reopened)).toEqual([item]);
   // This lazy chunk was never requested by the online page.
-  await reopened.getByRole('button', { name: 'Weight', exact: true }).click();
+  await reopened.getByRole('button', { name: 'Health', exact: true }).click();
   await expect(reopened.getByText('Daily Metrics', { exact: true })).toBeVisible();
   await context.setOffline(false);
   await drained(reopened);
@@ -104,10 +104,12 @@ test('durable finish survives offline restart before ordered replay', async ({ p
 test('built app downloads both dated exports at 360 px', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await controlledPage(page);
-  await page.getByRole('button', { name: 'Weight', exact: true }).click();
+  await page.getByRole('button', { name: 'Health', exact: true }).click();
   await expect(page.getByText('Daily Metrics', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Next Day' })).toBeDisabled();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByText('Data & backups').click();
   for (const format of ['JSON', 'CSV']) {
     const wait = page.waitForEvent('download');
     await page.getByRole('link', { name: 'Export ' + format }).click();
