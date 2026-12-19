@@ -2,6 +2,7 @@ import { bodyweight, timed } from './hybrid.js';
 import { isValidWorkingSet, type SetStatus } from './types.js';
 
 export interface LiftSet {
+  rir?: number;
   seconds?: number;
   loadUnit?: 'total' | 'perHand';
   load?: number;
@@ -20,6 +21,8 @@ export interface LiftSessionInput {
 }
 
 export interface LiftSessionPoint {
+  sets?: LiftSet[];
+  repPR?: boolean;
   seconds?: number;
   totalReps?: number;
   totalSeconds?: number;
@@ -80,7 +83,7 @@ export function matchingLoads<T extends LiftSessionInput>(rows: T[], slug: strin
     .find((s) => isValidWorkingSet(s) && (s.load ?? 0) > 0)?.loadUnit;
   return {
     loadUnit: unit,
-    sessions: unit
+    sessions: rows.some((row) => row.sets.some((s) => s.loadUnit !== unit))
       ? rows
           .map((row) => ({ ...row, sets: row.sets.filter((s) => s.loadUnit === unit) }))
           .filter((row) => row.sets.length > 0)
@@ -100,6 +103,7 @@ export function calculateLiftProgress(
   const hold = timed(exerciseSlug);
   const weighted = exerciseSlug === 'weighted-pull-up';
   let record = 0;
+  const bestReps = new Map<number, number>();
   let runningMaxLoad = 0;
   let runningBest1RM = 0;
   const history: LiftSessionPoint[] = [];
@@ -118,6 +122,7 @@ export function calculateLiftProgress(
       const best = Math.max(...values),
         total = values.reduce((a, b) => a + b, 0);
       history.push({
+        sets: workingSets,
         sessionId: session.sessionId,
         date: session.date,
         topLoad: 0,
@@ -157,7 +162,10 @@ export function calculateLiftProgress(
     const isFirst = history.length === 0;
     const isWeightPR = sessionTopLoad > runningMaxLoad;
     const is1RMPR = runningBest1RM > 0 && sessionBest1RM > runningBest1RM;
+    const previous = bestReps.get(sessionTopLoad);
     const isPR = !isFirst && (isWeightPR || is1RMPR);
+    const repPR = previous !== undefined && sessionTopReps > previous;
+    bestReps.set(sessionTopLoad, Math.max(previous ?? 0, sessionTopReps));
 
     if (sessionTopLoad > runningMaxLoad) runningMaxLoad = sessionTopLoad;
     if (sessionBest1RM > runningBest1RM) runningBest1RM = sessionBest1RM;
@@ -165,6 +173,7 @@ export function calculateLiftProgress(
     const estimated1RM = sessionBest1RM > 0 ? sessionBest1RM : undefined;
 
     history.push({
+      sets: workingSets,
       sessionId: session.sessionId,
       date: session.date,
       loadUnit: workingSets[0]?.loadUnit,
@@ -174,6 +183,7 @@ export function calculateLiftProgress(
             weightDate: session.weightDate,
           }
         : {}),
+      repPR,
       topLoad: sessionTopLoad,
       topReps: sessionTopReps,
       estimated1RM,

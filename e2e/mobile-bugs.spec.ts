@@ -200,3 +200,47 @@ test('another rating resets a paused rest and offline clears survive sync', asyn
   expect(saved).toBeDefined();
   for (const key of ['load', 'reps', 'rir']) expect(saved).not.toHaveProperty(key);
 });
+
+test('Today and History fit narrow and desktop widths without starting a workout', async ({
+  page,
+}) => {
+  await openToday(page);
+  for (const width of [320, 360, 390, 430, 1024]) {
+    await page.setViewportSize({ width, height: 800 });
+    const nav = page.getByRole('navigation', { name: 'Main navigation' });
+    await nav.getByText('Today', { exact: true }).click();
+    await page.getByRole('button', { name: 'D1', exact: true }).click();
+    const preview = page.getByText(/Use this routine today/);
+    if (
+      (await preview.isVisible()) &&
+      !(await preview.evaluate((e) => e.parentElement?.hasAttribute('open')))
+    )
+      await preview.click();
+    await expect(page.getByRole('button', { name: /Start Workout/ })).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+    await nav.getByText('History', { exact: true }).click();
+    await page
+      .locator('summary')
+      .filter({ hasText: /^Filter/ })
+      .click();
+    const from = page.getByLabel('From date'),
+      to = page.getByLabel('To date');
+    await from.fill('2026-12-02');
+    await to.fill('2026-12-01');
+    await expect(from).toHaveValue('2026-12-02');
+    await expect(to).toHaveValue('2026-12-01');
+    expect(
+      await to.evaluate(
+        (e) =>
+          e.getBoundingClientRect().right <= e.parentElement!.getBoundingClientRect().right + 1,
+      ),
+    ).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+    await page.getByRole('button', { name: 'All time' }).click();
+  }
+  expect(await (await page.request.get('/api/v1/sessions')).json()).toHaveLength(0);
+});

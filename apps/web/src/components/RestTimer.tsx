@@ -228,7 +228,7 @@ export const RestTimer: React.FC<RestTimerProps> = ({ seconds, onDismiss }) => {
         height="44"
         viewBox="0 0 44 44"
         aria-hidden="true"
-        className="shrink-0 -rotate-90"
+        className="hidden min-[370px]:block shrink-0 -rotate-90"
       >
         {/* Track */}
         <circle cx="22" cy="22" r={r} fill="none" strokeWidth="2" stroke="var(--color-border)" />
@@ -320,7 +320,9 @@ export const RestTimer: React.FC<RestTimerProps> = ({ seconds, onDismiss }) => {
         +15s
       </button>
 
-      {/* Dismiss / Skip */}
+      <button type="button" className="min-w-11 text-sm font-semibold" onClick={() => addTime(30)}>
+        +30s
+      </button>
       <button
         type="button"
         aria-label="Skip"

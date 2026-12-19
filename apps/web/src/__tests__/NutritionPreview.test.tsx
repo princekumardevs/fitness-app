@@ -102,7 +102,7 @@ async function confirm(client: QueryClient, days = history()) {
     days.map((d) => ({ ...d, caloriesComplete: true, confirmedCalories: d.calories })),
   );
   await client.invalidateQueries({ queryKey: ['insights'] });
-  await screen.findByText('Weekly coverage · IST');
+  await screen.findByText('Days logged · IST');
 }
 
 describe('saved Daily preview', () => {
@@ -184,7 +184,7 @@ describe('saved Daily preview', () => {
     await open();
     edit('Minimum %', '0');
     calculate();
-    await screen.findByText('Weekly coverage · IST');
+    await screen.findByText('Days logged · IST');
     expect(screen.getByText('Maintain target')).toBeTruthy();
   });
   it('distinguishes conflicting trends from insufficient data', async () => {
@@ -197,7 +197,7 @@ describe('saved Daily preview', () => {
     );
     await open();
     calculate();
-    await screen.findByText('Weekly coverage · IST');
+    await screen.findByText('Days logged · IST');
     expect(screen.getByText(/Conflicting trends/)).toBeTruthy();
     expect(screen.getByText('No recommendation')).toBeTruthy();
   });
@@ -211,13 +211,13 @@ describe('saved Daily preview', () => {
   it('disables the saved goal without leaving an old recommendation visible', async () => {
     await open();
     calculate();
-    await screen.findByText('Weekly coverage · IST');
+    await screen.findByText('Days logged · IST');
     fireEvent.click(screen.getByText('Disable'));
     await screen.findByText('Adaptive nutrition off');
     expect(saveGoal).toHaveBeenLastCalledWith(
       expect.objectContaining({ revision: 1, enabled: false }),
     );
-    expect(screen.queryByText('Weekly coverage · IST')).toBeNull();
+    expect(screen.queryByText('Days logged · IST')).toBeNull();
     expect(await db.syncQueue.count()).toBe(0);
   });
   it('requires explicit online confirmation and retries the identical server revision', async () => {

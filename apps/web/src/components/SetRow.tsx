@@ -467,7 +467,7 @@ const SetRowComponent: React.FC<SetRowProps> = ({
           className="font-semibold tracking-[0.08em] uppercase"
           style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)' }}
         >
-          RIR
+          RIR · Tap to confirm set
         </label>
         <div className="flex items-center gap-1.5 sm:gap-2">
           {RIR_OPTIONS.filter((rir) => set.exercise !== 'assisted-pistol-squat' || rir >= 3).map(

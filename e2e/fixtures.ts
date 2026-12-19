@@ -152,8 +152,10 @@ export async function openToday(page: Page) {
 export async function startWorkout(page: Page, day = 'D1') {
   await page
     .getByRole('navigation', { name: 'Plan day selector' })
-    .getByText(day, { exact: true })
+    .getByRole('button', { name: day, exact: true })
     .click();
+  const preview = page.getByText(/Use this routine today/);
+  if (await preview.isVisible()) await preview.click();
   await page.getByRole('button', { name: /Start Workout|Train Anyway/ }).click();
   await expect(page.getByText(/Quick Log with AI/)).toBeVisible();
 }

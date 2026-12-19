@@ -2,6 +2,9 @@ import { liveQuery } from 'dexie';
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  exerciseName,
+  timed,
+  formatDisplayDate,
   phase,
   shiftDateIST,
   defaultStart,
@@ -31,13 +34,14 @@ export function useBlockSave() {
   });
 }
 type Props = {
+  preview?: boolean;
   block: Block | null;
   today: string;
   day: string;
   options: Options;
   setOptions: (o: Options) => void;
 };
-export function BlockPanel({ block, today, day, options: o, setOptions }: Props) {
+export function BlockPanel({ preview, block, today, day, options: o, setOptions }: Props) {
   const [start, setStart] = useState(block?.start ?? defaultStart);
   const [bars, setBars] = useState(block?.bars ?? false);
   const [pike, setPike] = useState(block?.pike ?? false);
@@ -45,6 +49,7 @@ export function BlockPanel({ block, today, day, options: o, setOptions }: Props)
   const [error, setError] = useState(false);
   const save = useBlockSave();
   const week = trainingWeek(block?.start ?? start, today);
+  const [selectedWeek, setWeek] = useState(Math.min(12, Math.max(1, week)));
   const monday = start && new Date(start).getUTCDay() === 1;
   const option = (key: keyof Options, title: string) => (
     <label className="flex gap-2 items-center min-h-11">
@@ -58,7 +63,7 @@ export function BlockPanel({ block, today, day, options: o, setOptions }: Props)
   );
   return (
     <section className="mx-auto mb-3 max-w-xl text-sm">
-      <details className="rounded-lg bg-surface p-3">
+      <details open={preview} className="rounded-lg bg-surface p-3">
         <summary className="cursor-pointer font-semibold py-2">
           {block
             ? week > 12
@@ -69,6 +74,49 @@ export function BlockPanel({ block, today, day, options: o, setOptions }: Props)
             : 'Preview new plan'}
         </summary>
         <div className="grid gap-2 pt-2">
+          {monday && (
+            <>
+              <label>
+                Program week{' '}
+                <select value={selectedWeek} onChange={(e) => setWeek(Number(e.target.value))}>
+                  {Array.from({ length: 12 }, (_, i) => (
+                    <option key={i} value={i + 1}>
+                      {i + 1} · {formatDisplayDate(shiftDateIST(start, i * 7))}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {hybridDays(
+                block ?? { start, bars, pike },
+                shiftDateIST(start, (selectedWeek - 1) * 7),
+                selectedWeek === week ? o : {},
+              ).map((d, i) => (
+                <details key={d.key}>
+                  <summary>
+                    {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][i]} · {d.name}
+                  </summary>
+                  {d.items.map((x) => (
+                    <p className="py-2" key={x.exercise}>
+                      {exerciseName(x.exercise)} · {x.sets} × {x.repMin}–{x.repMax}
+                      {timed(x.exercise) ? 's' : ''} {x.perSide ? 'per side' : ''} · RIR {x.rir} ·{' '}
+                      {x.restSec}s rest
+                      <br />
+                      {x.notes}
+                    </p>
+                  ))}
+                </details>
+              ))}
+              {block && (
+                <details>
+                  <summary>Saved meal reference</summary>
+                  {block.diet.meals.map((meal, i) => (
+                    <p key={i}>{meal}</p>
+                  ))}
+                  <p>{block.diet.notes}</p>
+                </details>
+              )}
+            </>
+          )}
           {!block && (
             <>
               <label>
@@ -84,20 +132,6 @@ export function BlockPanel({ block, today, day, options: o, setOptions }: Props)
                 {monday ? 'Through ' + shiftDateIST(start, 83) : 'Choose a Monday'} · Four required
                 sessions per week
               </p>
-              {monday &&
-                hybridDays({ start, bars, pike }, shiftDateIST(start, 28)).map((d) => (
-                  <details key={d.key}>
-                    <summary>
-                      {d.key} · {d.name}
-                    </summary>
-                    {d.items.map((i) => (
-                      <div key={i.exercise}>
-                        {i.exercise.replaceAll('-', ' ')} · {i.sets} × {i.repMin}–{i.repMax} ·{' '}
-                        {i.notes}
-                      </div>
-                    ))}
-                  </details>
-                ))}
               <p>
                 Import your private meal reference. Cut runs {defaultStart} through {cutEnd}. Saved
                 bulk settings stay separate. Maintenance requires a new decision.
@@ -137,37 +171,40 @@ export function BlockPanel({ block, today, day, options: o, setOptions }: Props)
               )}
             </>
           )}
-          <label className="py-2">
-            <input type="checkbox" checked={bars} onChange={(e) => setBars(e.target.checked)} />{' '}
-            Verified load-rated pull-up setup
-          </label>
-          <label className="py-2">
-            <input type="checkbox" checked={pike} onChange={(e) => setPike(e.target.checked)} />{' '}
-            Clean pike push-ups possible
-          </label>
-          {block ? (
-            <Button
-              disabled={save.isPending}
-              onClick={() => save.mutate({ action: 'equipment', bars, pike })}
-            >
-              Save substitutions
-            </Button>
-          ) : (
-            <Button
-              disabled={!diet || !monday || save.isPending}
-              onClick={() =>
-                diet && save.mutate({ action: 'activate', block: { start, bars, pike, diet } })
-              }
-            >
-              Confirm plan and targets
-            </Button>
-          )}
+          <details open={!block}>
+            <summary>Equipment substitutions</summary>
+            <label className="py-2">
+              <input type="checkbox" checked={bars} onChange={(e) => setBars(e.target.checked)} />{' '}
+              Verified load-rated pull-up setup
+            </label>
+            <label className="py-2">
+              <input type="checkbox" checked={pike} onChange={(e) => setPike(e.target.checked)} />{' '}
+              Clean pike push-ups possible
+            </label>
+            {block ? (
+              <Button
+                disabled={save.isPending}
+                onClick={() => save.mutate({ action: 'equipment', bars, pike })}
+              >
+                Save substitutions
+              </Button>
+            ) : (
+              <Button
+                disabled={!diet || !monday || save.isPending}
+                onClick={() =>
+                  diet && save.mutate({ action: 'activate', block: { start, bars, pike, diet } })
+                }
+              >
+                Confirm plan and targets
+              </Button>
+            )}
+          </details>
           {save.isError && (
             <p role="alert">Plan unconfirmed. Check the file and reconnect to retry.</p>
           )}
         </div>
       </details>
-      {block && week >= 1 && week <= 12 && (
+      {!preview && block && week >= 1 && week <= 12 && (
         <div className="px-2 py-2">
           <p>
             Warm up 5–10 min with movement, wrist prep and lighter loads. Skills first. Stop before

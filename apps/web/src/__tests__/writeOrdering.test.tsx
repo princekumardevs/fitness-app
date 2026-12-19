@@ -267,7 +267,7 @@ it.each(['set', 'session', 'daily'] as const)(
     if (entity === 'daily') {
       render(<App />);
       await screen.findByText('Start');
-      await click('Weight');
+      await click('Health');
       await screen.findByText('Steps 5');
     } else await history();
     try {
@@ -567,7 +567,7 @@ it('does not show Saved while a daily change is pending or rejected', async () =
   });
   render(<App />);
   await screen.findByText('Start');
-  await click('Weight');
+  await click('Health');
   await screen.findByText('Steps 5');
   try {
     await click('Save 300');

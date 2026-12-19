@@ -1,5 +1,6 @@
 import { WeightChart } from './WeightChart.tsx';
 import { HistoricalReview } from './HistoricalReview.tsx';
+import { defaultStart } from '@fitness-app/shared';
 import React from 'react';
 import type {
   IDailyLog,
@@ -16,7 +17,7 @@ import { phase, type Block } from '@fitness-app/shared';
 import { CutPanel } from './BlockPanel.tsx';
 import { DailyLogForm } from './DailyLogForm.tsx';
 import { MeasurementsSection } from './MeasurementsSection.tsx';
-import { ExportSection } from './ExportSection.tsx';
+
 import { WeeklyStatsTable } from './WeeklyStatsTable.tsx';
 import { NutritionPreview } from './NutritionPreview.tsx';
 
@@ -86,28 +87,35 @@ export const DailyView: React.FC<DailyViewProps> = ({
   weeklyRows = [],
   onAskCoach,
 }) => {
-  const [showBulk, setShowBulk] = React.useState(false);
+  const [nutritionOpened, setOpened] = React.useState(false);
+  const [tab, setTab] = React.useState('Daily');
+  const [range, setRange] = React.useState(90);
+  const points = weightPoints.filter((p) => !range || p.date >= shiftDateString(today, 1 - range));
+  const logged = points.filter((p) => p.weightKg != null);
   return (
     <div className="flex flex-col gap-6 w-full max-w-xl mx-auto pb-24 animate-in fade-in duration-150">
       {/* Page header */}
-      <header className="flex flex-col gap-1">
-        <span
-          className="font-semibold uppercase tracking-[0.08em]"
-          style={{
-            fontSize: 'var(--text-overline)',
-            color: 'var(--color-muted)',
-            fontFamily: 'var(--font-mono)',
-          }}
-        >
-          Weight &amp; Habits
-        </span>
-        <h1
-          className="font-bold tracking-tight"
-          style={{ fontSize: 'var(--text-h1)', color: 'var(--color-text)' }}
-        >
-          Daily Log
-        </h1>
-      </header>
+      <h1 className="text-2xl font-bold">Health</h1>
+      <div className="switcher">
+        {['Daily', 'Nutrition', 'Trends'].map((t) => (
+          <button
+            key={t}
+            aria-pressed={tab === t}
+            onClick={() => {
+              if (t === 'Nutrition') setOpened(true);
+              setTab(t);
+            }}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+      <div className="flex justify-around">
+        <button onClick={() => onSelectDate(shiftDateString(today, -1))}>Yesterday</button>
+        <button aria-label="Log today" onClick={() => onSelectDate(today)}>
+          Today
+        </button>
+      </div>
 
       {/* Date Navigator */}
       <div
@@ -143,16 +151,15 @@ export const DailyView: React.FC<DailyViewProps> = ({
           >
             {formatDisplayDate(selectedDate)}
           </span>
-          <span
-            className="font-semibold tabular-nums"
-            style={{
-              fontFamily: 'var(--font-mono)',
-              fontSize: 'var(--text-sm)',
-              color: 'var(--color-text)',
+          <input
+            aria-label="Log date"
+            type="date"
+            value={selectedDate}
+            max={today}
+            onChange={(e) => {
+              if (e.target.value && e.target.value <= today) onSelectDate(e.target.value);
             }}
-          >
-            {selectedDate}
-          </span>
+          />
         </div>
 
         <button
@@ -172,74 +179,105 @@ export const DailyView: React.FC<DailyViewProps> = ({
         </button>
       </div>
 
-      {loading ? (
-        <p role="status">Loading daily metrics…</p>
-      ) : error ? (
-        <button onClick={retry}>Couldn’t load metrics. Retry</button>
-      ) : (
-        <>
-          {!navigator.onLine && (
-            <p>Offline · {dailyLog ? 'Cached values' : 'No saved copy on this device'}</p>
+      <div hidden={tab !== 'Daily'}>
+        {loading ? (
+          <p role="status">Loading daily metrics…</p>
+        ) : error ? (
+          <button onClick={retry}>Couldn’t load metrics. Retry</button>
+        ) : (
+          <>
+            {!navigator.onLine && (
+              <p>Offline · {dailyLog ? 'Cached values' : 'No saved copy on this device'}</p>
+            )}
+            <DailyLogForm
+              key={selectedDate}
+              date={selectedDate}
+              initialData={dailyLog}
+              syncState={dailySyncState}
+              onSave={onSaveDailyLog}
+              isSaving={isSaving}
+            />
+          </>
+        )}
+      </div>
+      {nutritionOpened && (
+        <div
+          className="grid gap-4"
+          hidden={tab !== 'Nutrition'}
+          style={{ display: tab === 'Nutrition' ? 'grid' : 'none' }}
+        >
+          {block && phase(block, today) === 'bulk' && (
+            <p>Lean bulk · Cut begins {formatDisplayDate(defaultStart)}</p>
           )}
-          <DailyLogForm
-            key={selectedDate}
-            date={selectedDate}
-            initialData={dailyLog}
-            syncState={dailySyncState}
-            onSave={onSaveDailyLog}
-            isSaving={isSaving}
+          {checkingBlock ? (
+            <p>Waiting for current goal. Reconnect to review.</p>
+          ) : block && phase(block, today) !== 'bulk' ? (
+            <CutPanel
+              block={block}
+              date={selectedDate}
+              today={today}
+              log={dailyLog}
+              onAsk={onAskCoach}
+            />
+          ) : (
+            <NutritionPreview
+              onSelectDate={(date) => {
+                setTab('Daily');
+                onSelectDate(date);
+                window.scrollTo(0, 0);
+              }}
+              onAskCoach={onAskCoach}
+            />
+          )}
+          <HistoricalReview
+            today={today}
+            onSelectDate={(d) => {
+              setTab('Daily');
+              onSelectDate(d);
+            }}
           />
+        </div>
+      )}
+      {tab === 'Trends' && (
+        <>
+          <div className="switcher">
+            {[30, 90, 0].map((n) => (
+              <button key={n} aria-pressed={range === n} onClick={() => setRange(n)}>
+                {n ? n + 'd' : 'All'}
+              </button>
+            ))}
+          </div>
+          <p>
+            {logged.length} days logged{' '}
+            {logged.length > 1 && (
+              <> · Change {(logged.at(-1)!.weightKg! - logged[0]!.weightKg!).toFixed(2)} kg</>
+            )}
+          </p>
+          <WeightChart points={points} />
+          {weeklyRows.length > 0 && (
+            <details>
+              <summary className="min-h-11">Weekly logged averages</summary>
+              <WeeklyStatsTable rows={weeklyRows} />
+            </details>
+          )}
+
+          {/* Body Measurements */}
+          {measurementsLoading ? (
+            <p>Loading measurements…</p>
+          ) : measurementsError ? (
+            <p>Measurements unavailable. Reconnect to refresh.</p>
+          ) : (
+            <MeasurementsSection
+              key={selectedDate}
+              date={selectedDate}
+              currentMeasurement={currentMeasurement}
+              history={measurementHistory}
+              onSave={(data) => onSaveMeasurement?.(data)}
+              isSaving={isSavingMeasurement}
+            />
+          )}
         </>
       )}
-      {(!showBulk || (block && phase(block, today) !== 'bulk')) && weightPoints.length > 0 && (
-        <WeightChart points={weightPoints} />
-      )}
-      {checkingBlock ? (
-        <p>Waiting for current goal. Reconnect to review.</p>
-      ) : block && phase(block, today) !== 'bulk' ? (
-        <CutPanel
-          block={block}
-          date={selectedDate}
-          today={today}
-          log={dailyLog}
-          onAsk={onAskCoach}
-        />
-      ) : (
-        <NutritionPreview
-          onToggle={setShowBulk}
-          onSelectDate={(date) => {
-            onSelectDate(date);
-            window.scrollTo(0, 0);
-          }}
-          onAskCoach={onAskCoach}
-        />
-      )}
-      {weeklyRows.length > 0 && (
-        <details>
-          <summary className="min-h-11">Weekly logged averages</summary>
-          <WeeklyStatsTable rows={weeklyRows} />
-        </details>
-      )}
-
-      <HistoricalReview today={today} onSelectDate={onSelectDate} />
-      {/* Body Measurements */}
-      {measurementsLoading ? (
-        <p>Loading measurements…</p>
-      ) : measurementsError ? (
-        <p>Measurements unavailable. Reconnect to refresh.</p>
-      ) : (
-        <MeasurementsSection
-          key={selectedDate}
-          date={selectedDate}
-          currentMeasurement={currentMeasurement}
-          history={measurementHistory}
-          onSave={(data) => onSaveMeasurement?.(data)}
-          isSaving={isSavingMeasurement}
-        />
-      )}
-
-      {/* Data Export */}
-      <ExportSection />
     </div>
   );
 };

@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
+  getTodayDateIST,
+  calculatePRTimeline,
   calculateEffortShare,
   calculateLiftProgress,
   cutReview,
@@ -155,4 +157,35 @@ describe('scheduled switch', () => {
       ]),
     ).toMatchObject({ rated: 222, failurePercentage: 82.4 });
   });
+});
+
+it('uses midnight IST for the same saved plan and independent nutrition schedule', () => {
+  const before = getTodayDateIST(new Date('2026-12-20T18:29:59Z')),
+    after = getTodayDateIST(new Date('2026-12-20T18:30:00Z'));
+  expect([before, after].map((d) => [trainingWeek(block.start, d), phase(block, d)])).toEqual([
+    [0, 'bulk'],
+    [1, 'cut'],
+  ]);
+  expect(phase({ ...block, start: '2026-12-28' }, after)).toBe('cut');
+});
+it('records only comparable rep and hold improvements once per workout', () => {
+  const rows = [12, 15, 16].map((reps, i) => ({
+    sessionId: String(i),
+    date: shiftDateIST(defaultStart, i),
+    sets: [
+      {
+        exercise: 'incline-db-press',
+        load: 15,
+        loadUnit: i === 2 ? ('total' as const) : ('perHand' as const),
+        reps,
+      },
+      { exercise: 'wall-handstand', seconds: reps },
+      { exercise: 'wall-handstand', seconds: reps - 2 },
+      { exercise: 'wall-handstand', seconds: 44, isWarmup: true },
+    ],
+  }));
+  const events = calculatePRTimeline([...rows, rows[2]!], {});
+  expect(events.filter((e) => e.type === 'rep_pr').map((e) => e.reps)).toEqual([15]);
+  expect(events.filter((e) => e.type === 'duration_pr').map((e) => e.seconds)).toEqual([16, 15]);
+  expect(events.every((e) => e.estimated1RM === undefined)).toBe(true);
 });

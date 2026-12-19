@@ -6,6 +6,7 @@ interface PRTimelineCardProps {
 }
 
 export const PRTimelineCard: React.FC<PRTimelineCardProps> = ({ events }) => {
+  const [limit, setLimit] = useState(12);
   const [showFormula, setShowFormula] = useState(false);
 
   return (
@@ -37,15 +38,24 @@ export const PRTimelineCard: React.FC<PRTimelineCardProps> = ({ events }) => {
           </span>
           <p className="text-xs text-muted font-semibold">No personal records logged yet.</p>
           <p className="text-xs text-muted">
-            Log working sets to track all-time weight and 1RM milestones automatically.
+            Log working sets to track load, rep, hold and estimated 1RM milestones automatically.
           </p>
         </div>
       ) : (
         <div className="flex flex-col gap-2 max-h-[380px] overflow-y-auto pr-1">
-          {events.map((ev) => {
+          {events.slice(0, limit).map((ev) => {
             const isWeight = ev.type === 'weight_pr';
             const isFirst = ev.type === 'first_recorded';
-            const badgeText = isWeight ? 'Weight PR' : isFirst ? 'First Record' : '1RM PR';
+            const badgeText =
+              ev.type === 'rep_pr'
+                ? 'Rep PR'
+                : ev.type === 'duration_pr'
+                  ? 'Duration PR'
+                  : isWeight
+                    ? 'Weight PR'
+                    : isFirst
+                      ? 'First Record'
+                      : '1RM PR';
 
             return (
               <div
@@ -60,8 +70,22 @@ export const PRTimelineCard: React.FC<PRTimelineCardProps> = ({ events }) => {
                     </span>
                   </div>
                   <span className="text-xs text-muted font-mono">
-                    {ev.load} {ev.loadUnit ? loadLabel(ev.exerciseSlug, ev.loadUnit) : 'kg'} ×{' '}
-                    {ev.reps} reps
+                    {ev.seconds
+                      ? ev.seconds + ' s'
+                      : (ev.load
+                          ? (ev.exerciseSlug === 'weighted-pull-up'
+                              ? '+' + ev.load + ' kg'
+                              : ev.load +
+                                ' ' +
+                                (ev.loadUnit ? loadLabel(ev.exerciseSlug, ev.loadUnit) : 'kg')) +
+                            ' × '
+                          : '') +
+                        ev.reps +
+                        ' reps'}{' '}
+                    {ev.assistance}
+                    {ev.load > 0 && !ev.loadUnit && ev.exerciseSlug !== 'weighted-pull-up'
+                      ? ' · unit unknown'
+                      : ''}
                     {ev.estimated1RM !== undefined && (
                       <>
                         {' '}
@@ -76,7 +100,9 @@ export const PRTimelineCard: React.FC<PRTimelineCardProps> = ({ events }) => {
                   <span className="text-xs text-muted font-mono">{ev.date}</span>
                   {ev.improvement > 0 ? (
                     <span className="text-xs font-bold font-mono text-primary">
-                      +{ev.improvement} kg ({ev.improvementPercent}%)
+                      +{ev.improvement}{' '}
+                      {ev.type === 'duration_pr' ? 's' : ev.type === 'rep_pr' ? 'reps' : 'kg'} (
+                      {ev.improvementPercent}%)
                     </span>
                   ) : (
                     <span className="text-xs text-muted font-mono">Baseline</span>
@@ -88,7 +114,9 @@ export const PRTimelineCard: React.FC<PRTimelineCardProps> = ({ events }) => {
         </div>
       )}
 
-      {/* Formula toggle */}
+      {limit < events.length && (
+        <button onClick={() => setLimit(limit + 12)}>Show more records</button>
+      )}
       <div className="pt-1">
         <button
           type="button"

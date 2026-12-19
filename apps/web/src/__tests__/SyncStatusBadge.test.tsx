@@ -20,7 +20,7 @@ describe('SyncStatusBadge', () => {
     vi.restoreAllMocks();
   });
 
-  it('shows Online when online with no pending ops', async () => {
+  it('shows Synced when online with no pending ops', async () => {
     vi.mocked(syncManager.getPendingSyncCount).mockResolvedValue(0);
     vi.mocked(syncManager.getFailedSyncOperations).mockResolvedValue([]);
     vi.mocked(syncManager.isSyncFlushing).mockReturnValue(false);
@@ -30,7 +30,7 @@ describe('SyncStatusBadge', () => {
       render(<SyncStatusBadge />);
     });
 
-    expect(screen.getByText('Online')).toBeTruthy();
+    expect(screen.getByText('Synced')).toBeTruthy();
   });
 
   it('shows Offline when navigator.onLine is false', async () => {

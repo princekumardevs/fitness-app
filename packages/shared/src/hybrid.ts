@@ -116,6 +116,9 @@ export function loadLabel(slug: string, unit: string) {
   if (timed(slug)) return 'Seconds';
   if (slug === 'weighted-pull-up') return 'Added kg';
   if (bodyweight(slug)) return 'BW + kg';
+  if (!unit) return 'kg (unit unknown)';
+  if (unit === 'perHand' && (totalLoad(slug) || slug.includes('bulgarian')))
+    return 'kg / hand (legacy entry)';
   return unit === 'perHand' ? 'kg / hand' : 'kg total';
 }
 export const extraMuscles: Record<string, string> = {

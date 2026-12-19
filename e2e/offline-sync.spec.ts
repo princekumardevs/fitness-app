@@ -7,7 +7,7 @@ test.describe('Offline Logging and Sync', () => {
     await openToday(page);
 
     // Navigate to Weight & Habits tab
-    await page.click('button:has-text("Weight")');
+    await page.click('button:has-text("Health")');
     await page.waitForSelector('text=Daily Metrics', { timeout: 10000 });
 
     await context.setOffline(true);
@@ -15,12 +15,10 @@ test.describe('Offline Logging and Sync', () => {
     // Verify the badge now shows Offline
     await expect(page.getByText('Offline', { exact: true })).toBeVisible({ timeout: 5000 });
 
-    const weightInput = page.getByPlaceholder('60.0');
+    const weightInput = page.getByLabel('Morning weight (kg)');
     await weightInput.fill('61.5');
 
-    const stepsInput = page
-      .locator('input[placeholder="8,000"]')
-      .or(page.locator('input[placeholder="8000"]'));
+    const stepsInput = page.getByLabel('Steps', { exact: true });
     await stepsInput.fill('7500');
 
     // Submit the form
@@ -35,7 +33,7 @@ test.describe('Offline Logging and Sync', () => {
     await context.setOffline(false);
 
     // Badge should return to Online
-    const onlineBadge = page.getByText('Online', { exact: true });
+    const onlineBadge = page.getByText('Synced', { exact: true });
     await expect(onlineBadge).toBeVisible({ timeout: 10000 });
   });
 
@@ -67,14 +65,14 @@ test.describe('Offline Logging and Sync', () => {
   }) => {
     await openToday(page);
 
-    await page.click('button:has-text("Weight")');
+    await page.click('button:has-text("Health")');
     await page.waitForSelector('text=Daily Metrics', { timeout: 10000 });
 
     // Go offline and submit a daily log twice (same date -> collapses to 1 pending op)
     await context.setOffline(true);
     await expect(page.getByText('Offline', { exact: true })).toBeVisible({ timeout: 5000 });
 
-    const weightInput = page.getByPlaceholder('60.0');
+    const weightInput = page.getByLabel('Morning weight (kg)');
     await weightInput.fill('62.0');
     await page.locator('button[type="submit"]:has-text("Save Daily Log")').click();
 
@@ -92,7 +90,7 @@ test.describe('Offline Logging and Sync', () => {
 
     // Restore network -> sync drains cleanly without duplicates
     await context.setOffline(false);
-    await expect(page.getByText('Online', { exact: true })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText('Synced', { exact: true })).toBeVisible({ timeout: 10000 });
 
     // Mock a /sync response where one op conflicts and one applies, and verify failed indicator is visible
     await page.route('**/api/v1/sync', async (route) => {

@@ -157,8 +157,10 @@ function Report({ result }: { result: Result }) {
       </h4>
       <p>{reasons[result.reason]}</p>
       <p className="text-muted">
-        Confidence · {result.confidence} · Aim {strategy.targetPct}%/week ({strategy.minPct}–
-        {strategy.maxPct}%)
+        {result.confidence === 'insufficient'
+          ? 'Not enough reliable evidence to adjust'
+          : 'Confidence · ' + result.confidence}{' '}
+        · Aim {strategy.targetPct}%/week ({strategy.minPct}–{strategy.maxPct}%)
       </p>
       <dl className="grid grid-cols-2 gap-3 rounded-md border border-border p-3">
         {[
@@ -172,7 +174,7 @@ function Report({ result }: { result: Result }) {
               ? '≈ ' + result.approximateMaintenanceKcal + ' kcal'
               : '—',
           ],
-          ['Accepted', acceptedKcal + ' kcal'],
+          ['Current target', acceptedKcal + ' kcal'],
           ['Weekly mean gain', rates.length ? rates.at(-1)!.meanPct.toFixed(2) + '%' : '—'],
           [
             'Est. target surplus',
@@ -180,7 +182,7 @@ function Report({ result }: { result: Result }) {
               ? acceptedKcal - result.approximateMaintenanceKcal + ' kcal/day'
               : '—',
           ],
-          ['Proposed', result.proposedKcal ? result.proposedKcal + ' kcal' : '—'],
+          ['Suggested target', result.proposedKcal ? result.proposedKcal + ' kcal' : '—'],
         ].map(([label, value]) => (
           <div key={label}>
             <dt className="text-muted">{label}</dt>
@@ -225,7 +227,7 @@ function Evidence({ review, onSelectDate }: { review: NutritionReview } & CoachP
 
       {result.evidence.weeks.length > 0 && (
         <div>
-          <h4 className="font-semibold">Weekly coverage · IST</h4>
+          <h4 className="font-semibold">Days logged · IST</h4>
           <p>
             Five complete days per week ·{' '}
             {result.evidence.weeks.filter((w) => w.calorieDays >= 5 && w.weightDays >= 4).length}/

@@ -303,7 +303,7 @@ export function calculateBalanceRatios(muscleCounts: Record<string, number>): Ba
         pullSets,
         ratio,
         status: 'balanced',
-        suggestion: 'Optimal ~1:1 push to pull balance for shoulder stability and posture.',
+        suggestion: 'Similar push and pull volume.',
       };
     } else if (ratio > 1.25) {
       pushPull = {
@@ -336,7 +336,7 @@ export function calculateBalanceRatios(muscleCounts: Record<string, number>): Ba
       status: 'insufficient_data',
       suggestion:
         quads >= 3 && hamstrings === 0
-          ? 'Missing hamstring work. No rated hard sets recorded.'
+          ? 'No rated hard hamstring sets. Check logs and RIR coverage.'
           : 'Log at least 3 leg hard sets to evaluate quad/hamstring balance.',
     };
   } else {
@@ -347,7 +347,7 @@ export function calculateBalanceRatios(muscleCounts: Record<string, number>): Ba
         hamstringSets: hamstrings,
         ratio,
         status: 'balanced',
-        suggestion: 'Optimal quad-to-hamstring balance for knee joint stability.',
+        suggestion: 'Similar quad and hamstring volume.',
       };
     } else if (ratio > 1.5) {
       quadHamstring = {
@@ -355,8 +355,7 @@ export function calculateBalanceRatios(muscleCounts: Record<string, number>): Ba
         hamstringSets: hamstrings,
         ratio,
         status: 'quad_dominant',
-        suggestion:
-          'Quad volume dominates. Add hamstring volume (RDLs, curls) to protect ACL and knee health.',
+        suggestion: 'Rated quad volume exceeds rated hamstring volume.',
       };
     } else {
       quadHamstring = {

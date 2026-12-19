@@ -143,7 +143,7 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
     note !== (initialData?.note ?? '');
   const handleWeightStep = (delta: number) => {
     const current = weightKg ?? 60.0;
-    const next = Math.max(0, Math.round((current + delta) * 10) / 10);
+    const next = Math.max(0, Math.round((current + delta) * 100) / 100);
     editing.current = true;
     setWeightKg(next);
   };
@@ -216,7 +216,7 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
         >
           Daily Metrics
         </h3>
-        {(initialData || syncState || isSaving) && (
+        {(initialData || syncState || isSaving || dirty) && (
           <span
             className="px-2 py-0.5 rounded-sm font-semibold uppercase tracking-[0.08em]"
             style={{
@@ -272,10 +272,11 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
           </button>
           <input
             type="number"
+            aria-label="Morning weight (kg)"
             step="any"
             min="30"
             max="300"
-            placeholder="60.0"
+            placeholder="Not logged"
             inputMode="decimal"
             value={weightKg ?? ''}
             onChange={(e) => {
@@ -315,7 +316,7 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
           icon="👟"
           value={steps}
           onChange={setSteps}
-          placeholder="8,000"
+          placeholder="Not logged"
           inputMode="numeric"
         />
         <MetricField
@@ -323,7 +324,7 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
           icon="🛌"
           value={sleepHours}
           onChange={setSleepHours}
-          placeholder="7.5"
+          placeholder="Not logged"
           step="0.5"
           inputMode="decimal"
         />
@@ -339,7 +340,7 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
             setConfirm(undefined);
             setCalories(v);
           }}
-          placeholder="2,400"
+          placeholder="Not logged"
           inputMode="numeric"
         />
         <MetricField
@@ -347,7 +348,7 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
           icon="🥩"
           value={proteinG}
           onChange={setProteinG}
-          placeholder="140"
+          placeholder="Not logged"
           inputMode="numeric"
         />
       </div>
@@ -375,33 +376,34 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
         </label>
       )}
 
-      {/* Daily note */}
-      <div className="flex flex-col gap-1">
-        <label
-          htmlFor="daily-log-note"
-          className="font-semibold"
-          style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
-        >
-          Daily Note
-        </label>
-        <textarea
-          id="daily-log-note"
-          rows={2}
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          placeholder="How did you feel today? Any disruptions or highlights?"
-          className="rounded-md p-3 focus:outline-none resize-none"
-          style={{
-            background: 'var(--color-surface-raised)',
-            border: '1px solid var(--color-border)',
-            color: 'var(--color-text)',
-            fontFamily: 'var(--font-text)',
-            fontSize: '16px',
-            lineHeight: 1.5,
-          }}
-        />
-      </div>
-
+      <details>
+        <summary>Optional note</summary>
+        <div className="flex flex-col gap-1">
+          <label
+            htmlFor="daily-log-note"
+            className="font-semibold"
+            style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
+          >
+            Daily Note
+          </label>
+          <textarea
+            id="daily-log-note"
+            rows={2}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="How did you feel today? Any disruptions or highlights?"
+            className="rounded-md p-3 focus:outline-none resize-none"
+            style={{
+              background: 'var(--color-surface-raised)',
+              border: '1px solid var(--color-border)',
+              color: 'var(--color-text)',
+              fontFamily: 'var(--font-text)',
+              fontSize: '16px',
+              lineHeight: 1.5,
+            }}
+          />
+        </div>
+      </details>
       {error && (
         <p className="text-xs font-medium text-danger" role="alert">
           {error}
@@ -414,7 +416,7 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
         variant="primary"
         size="md"
         isLoading={isSaving}
-        disabled={isSaving}
+        disabled={isSaving || (!dirty && confirm === undefined)}
         className="w-full mt-1"
       >
         <span>Save Daily Log</span>

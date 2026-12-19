@@ -1,3 +1,4 @@
+import { bodyweight, timed, exerciseName } from './hybrid.js';
 import { calculate1RM, MAX_REPS_FOR_1RM_ESTIMATE } from './prs.js';
 import { isHardSet, isValidWorkingSet, type SetStatus } from './types.js';
 
@@ -59,7 +60,9 @@ export function calculateReadinessScore(input: ReadinessInput): ReadinessScoreRe
       score: Math.max(0, rawScore),
       weight: 0.45,
       rawValue: `${effectiveSleep} hrs`,
-      formula: 'min(100, round((sleep / 8.0h target) * 100))',
+      formula:
+        (sleepHours == null ? 'Recent average · ' : 'Logged sleep · ') +
+        'min(100, round((sleep / 8.0h target) * 100))',
     });
   }
 
@@ -82,17 +85,14 @@ export function calculateReadinessScore(input: ReadinessInput): ReadinessScoreRe
     if (daysSinceLastSession === 0)
       score = 60; // back-to-back
     else if (daysSinceLastSession === 1) score = 85;
-    else if (daysSinceLastSession === 2)
-      score = 100; // sweet spot
-    else if (daysSinceLastSession === 3) score = 90;
-    else score = 80; // 4+ days
+    else score = 100;
 
     components.push({
       name: 'Spacing',
       score,
       weight: 0.2,
       rawValue: `${daysSinceLastSession}d rest`,
-      formula: '0d=60%, 1d=85%, 2d=100%, 3d=90%, 4d+=80%',
+      formula: '0d=60%, 1d=85%, 2d+=100%',
     });
   }
 
@@ -110,13 +110,13 @@ export function calculateReadinessScore(input: ReadinessInput): ReadinessScoreRe
       : undefined;
 
   let rating: 'optimal' | 'moderate' | 'low' = 'low';
-  let summary = 'Body needs recovery. Keep intensity conservative (RIR 2–3).';
+  let summary = 'Lower recovery estimate. Check how you feel today.';
   if (finalScore >= 80) {
     rating = 'optimal';
-    summary = 'Prime recovery status. Primed to attack progressive overload.';
+    summary = 'Higher recovery estimate. Check how you feel during warm-up.';
   } else if (finalScore >= 60) {
     rating = 'moderate';
-    summary = 'Moderate recovery. Train as scheduled with steady effort.';
+    summary = 'Moderate recovery estimate.';
   }
 
   return {
@@ -127,7 +127,7 @@ export function calculateReadinessScore(input: ReadinessInput): ReadinessScoreRe
     ...(note ? { note } : {}),
     summary,
     formula:
-      'Readiness = Σ(component score × normalized weight). 80+ Optimal, 60–79 Moderate, <60 Low.',
+      'Readiness = Σ(component score × normalized weight). 80+ Higher, 60–79 Moderate, <60 Low.',
   };
 }
 
@@ -268,6 +268,8 @@ export function evaluateStructuredDeload(
 // --- PR Timeline Across All Exercises ---
 
 export interface PRTimelineSet {
+  seconds?: number;
+  assistance?: string;
   loadUnit?: 'total' | 'perHand';
   exercise: string;
   load?: number;
@@ -290,7 +292,11 @@ export interface PRTimelineEvent {
   date: string;
   exerciseSlug: string;
   exerciseName: string;
-  type: 'weight_pr' | '1rm_pr' | 'first_recorded';
+  baseline?: boolean;
+  sessionId?: string;
+  seconds?: number;
+  assistance?: string;
+  type: 'rep_pr' | 'duration_pr' | 'weight_pr' | '1rm_pr' | 'first_recorded';
   load: number;
   reps: number;
   estimated1RM?: number;
@@ -304,105 +310,98 @@ export function calculatePRTimeline(
   sessions: PRTimelineSession[],
   exerciseMap: Record<string, string>,
 ): PRTimelineEvent[] {
-  // Chronological ascending sort
-  const sortedSessions = [...sessions].sort((a, b) => a.date.localeCompare(b.date));
-
-  const runningMaxLoad: Record<string, number> = {};
-  const runningBest1RM: Record<string, number> = {};
+  const records = new Map<string, number>();
   const events: PRTimelineEvent[] = [];
-
-  for (const session of sortedSessions) {
+  const seen = new Set<string>();
+  for (const session of [...sessions].sort((a, b) => a.date.localeCompare(b.date))) {
+    if (seen.has(session.sessionId)) continue;
+    seen.add(session.sessionId);
+    const initial = new Set<string>();
+    const best = new Map<string, { value: number; event: PRTimelineEvent }>();
     for (const set of session.sets) {
-      if (!isValidWorkingSet(set)) continue;
-      const load = set.load ?? 0;
-      const reps = set.reps ?? 0;
-      if (load <= 0 || reps <= 0) continue;
-
-      const slug = set.exercise;
-      const key = slug + '-' + (set.loadUnit ?? '');
-      const name = exerciseMap[slug] || slug;
-      const est1RM =
-        reps <= MAX_REPS_FOR_1RM_ESTIMATE
-          ? slug === 'weighted-pull-up'
-            ? session.bodyweightKg
-              ? calculate1RM(load + session.bodyweightKg, reps)
-              : undefined
-            : calculate1RM(load, reps)
+      const slug = set.exercise,
+        hold = timed(slug),
+        load = set.load ?? 0,
+        reps = set.reps ?? 0;
+      const value = hold ? set.seconds : reps;
+      if (
+        !Number.isFinite(value) ||
+        !Number.isFinite(load) ||
+        load < 0 ||
+        (!load && !bodyweight(slug)) ||
+        !isValidWorkingSet({ ...set, exercise: undefined, reps: value })
+      )
+        continue;
+      const key = [slug, set.loadUnit ?? '', set.assistance ?? ''].join(':');
+      const weighted = slug === 'weighted-pull-up';
+      const estimate =
+        !bodyweight(slug) &&
+        reps <= MAX_REPS_FOR_1RM_ESTIMATE &&
+        (!weighted || session.bodyweightKg)
+          ? calculate1RM(load + (weighted ? session.bodyweightKg! : 0), reps)
           : undefined;
-
-      const hasHistory = runningMaxLoad[key] !== undefined;
-      const prevLoad = runningMaxLoad[key] || 0;
-      const prev1RM = runningBest1RM[key] || 0;
-
-      if (!hasHistory) {
-        runningMaxLoad[key] = load;
-        if (est1RM !== undefined) runningBest1RM[key] = est1RM;
-        events.push({
-          id: `${session.sessionId}-${key}-${session.date}-first`,
-          date: session.date,
-          exerciseSlug: slug,
-          exerciseName: name,
-          loadUnit: set.loadUnit,
-          type: 'first_recorded',
-          load,
-          reps,
-          estimated1RM: est1RM,
-          previousRecord: load,
-          improvement: 0,
-          improvementPercent: 0,
-          formula:
-            est1RM === undefined ? 'First recorded load' : 'Epley: load \u00d7 (1 + reps/30)',
-        });
-      } else if (load > prevLoad) {
-        const improvement = Math.round((load - prevLoad) * 10) / 10;
-        const improvementPercent = Math.round((improvement / (prevLoad || 1)) * 100);
-        runningMaxLoad[key] = load;
-        if (est1RM !== undefined && est1RM > prev1RM) runningBest1RM[key] = est1RM;
-
-        events.push({
-          id: `${session.sessionId}-${key}-${session.date}-weight`,
-          date: session.date,
-          exerciseSlug: slug,
-          exerciseName: name,
-          loadUnit: set.loadUnit,
-          type: 'weight_pr',
-          load,
-          reps,
-          estimated1RM: est1RM,
-          previousRecord: prevLoad,
-          improvement,
-          improvementPercent,
-          formula: 'Max Load Record: load > previous max load',
-        });
-      } else if (est1RM !== undefined && est1RM > prev1RM) {
-        if (prev1RM === 0) {
-          runningBest1RM[key] = est1RM;
-          continue;
+      const consider = (type: PRTimelineEvent['type'], n: number, formula: string) => {
+        const id = key + ':' + type + (type === 'rep_pr' ? ':' + load : '');
+        if ((best.get(id)?.value ?? 0) >= n) return;
+        if (type === 'weight_pr' && !records.has(id) && best.has(id)) {
+          const first = best.get(id)!;
+          initial.add(id);
+          records.set(id, first.value);
+          events.push({ ...first.event, type: 'first_recorded', id: first.event.id + '-first' });
         }
-        const improvement = Math.round((est1RM - prev1RM) * 10) / 10;
-        const improvementPercent = Math.round((improvement / prev1RM) * 100);
-        runningBest1RM[key] = est1RM;
-
-        events.push({
-          id: `${session.sessionId}-${key}-${session.date}-1rm`,
-          date: session.date,
-          exerciseSlug: slug,
-          exerciseName: name,
-          loadUnit: set.loadUnit,
-          type: '1rm_pr',
-          load,
-          reps,
-          estimated1RM: est1RM,
-          previousRecord: prev1RM,
-          improvement,
-          improvementPercent,
-          formula: 'Estimated 1RM Record: Epley 1RM > previous best 1RM',
+        const previous = records.get(id) ?? n;
+        best.set(id, {
+          value: n,
+          event: {
+            sessionId: session.sessionId,
+            baseline: initial.has(id) || undefined,
+            id: session.sessionId + '-' + id,
+            date: session.date,
+            exerciseSlug: slug,
+            exerciseName: exerciseMap[slug] || exerciseName(slug),
+            type,
+            load,
+            reps,
+            seconds: set.seconds,
+            assistance: set.assistance,
+            loadUnit: set.loadUnit,
+            estimated1RM: estimate,
+            previousRecord: previous,
+            improvement: Math.round((n - previous) * 10) / 10,
+            improvementPercent: Math.round(((n - previous) * 100) / previous),
+            formula,
+          },
         });
+      };
+      if (!bodyweight(slug)) {
+        consider('weight_pr', load, 'Highest recorded load');
+        if (estimate) consider('1rm_pr', estimate, 'Epley estimate');
       }
+      if (hold) consider('duration_pr', value!, 'Longest hold');
+      else if (set.loadUnit || bodyweight(slug))
+        consider('rep_pr', reps, 'Most reps at the same recorded load');
+    }
+    const emitted = new Set<string>();
+    for (const [id, { value, event }] of best) {
+      const previous = records.get(id);
+      if (previous !== undefined && value <= previous) continue;
+      records.set(id, value);
+      if (previous === undefined) {
+        if (event.type === 'weight_pr') event.type = 'first_recorded';
+        else continue;
+      }
+      const source = [
+        event.exerciseSlug,
+        event.loadUnit,
+        event.load,
+        event.reps,
+        event.assistance,
+      ].join(':');
+      if (event.type === '1rm_pr' && emitted.has(source)) continue;
+      events.push(event);
+      emitted.add(source);
     }
   }
-
-  // Return newest first (descending order)
   return events.reverse();
 }
 

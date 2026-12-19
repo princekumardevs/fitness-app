@@ -16,7 +16,45 @@ import type {
   ExerciseDetailResult,
   PRTimelineEvent,
 } from '@fitness-app/shared';
-import { bodyweight, timed, loadLabel, totalLoad, isSkill } from '@fitness-app/shared';
+import {
+  bodyweight,
+  timed,
+  loadLabel,
+  shiftDateIST,
+  getTodayDateIST,
+  skills,
+  exerciseName,
+  isSkill,
+} from '@fitness-app/shared';
+import { useQuery } from '@tanstack/react-query';
+import { api } from '../api/client.ts';
+function Skill({ slug, select }: { slug: string; select: () => void }) {
+  const { data, isLoading } = useQuery({
+    queryKey: ['insights', 'lifts', slug],
+    queryFn: () => api.getLiftInsights(slug),
+  });
+  const rows = data?.history ?? [];
+  const last = rows.at(-1);
+  const unit = timed(slug) ? 's' : slug.includes('pistol') ? ' reps per side' : ' reps';
+  return (
+    <button className="bg-surface p-4 rounded-lg text-left" onClick={select}>
+      <strong>{exerciseName(slug)}</strong>
+      <br />
+      {isLoading
+        ? 'Loading…'
+        : !data
+          ? 'Unavailable'
+          : last
+            ? 'Latest ' +
+              (last.seconds ?? last.topReps) +
+              unit +
+              ' · Best ' +
+              Math.max(...rows.map((r) => r.seconds ?? r.topReps)) +
+              unit
+            : 'Not recorded yet'}
+    </button>
+  );
+}
 import { Card } from './ui/index.ts';
 import { ExerciseDetailView } from './ExerciseDetailView.tsx';
 import { PRTimelineCard } from './PRTimelineCard.tsx';
@@ -77,6 +115,9 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
   availableExercises,
   onAskCoach,
 }) => {
+  const [section, setSection] = React.useState('Strength');
+  const [metric, setMetric] = React.useState('Reps');
+  const [range, setRange] = React.useState(0);
   const [searchFilter, setSearchFilter] = React.useState('');
 
   const exercises =
@@ -111,24 +152,38 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
     ? 'seconds'
     : bw
       ? 'reps'
-      : loadLabel(
-          selectedExercise,
-          history.at(-1)?.loadUnit ?? (totalLoad(selectedExercise) ? 'total' : 'perHand'),
-        );
+      : loadLabel(selectedExercise, history.at(-1)?.loadUnit ?? '');
   const best = Math.max(0, ...history.map((h) => h.seconds ?? h.topReps));
   const total = history.reduce((n, h) => n + (h.totalSeconds ?? h.totalReps ?? 0), 0);
-  const matching = filteredExercises.find((e) => e.slug === selectedExercise);
+  const matching = exercises.find((e) => e.slug === selectedExercise);
   const maxLoad = liftProgress?.maxLoad ?? 0;
   const best1RM = liftProgress?.best1RM ?? 0;
 
-  const chartData = history.map((point) => ({
-    date: point.date.slice(5),
-    fullDate: point.date,
-    load: bw ? (point.seconds ?? point.topReps) : point.topLoad,
-    est1RM: point.estimated1RM,
-    reps: point.topReps,
-    isPR: point.isPR,
-  }));
+  const atLoad = history.at(-1)?.topLoad;
+  const repsMode = !bw && metric === 'Reps';
+  const axis =
+    repsMode && atLoad != null
+      ? 'reps at ' + (weighted ? '+' : '') + atLoad + ' ' + (weighted ? 'kg' : label)
+      : label;
+  const chartData = history
+    .filter((p) => !range || p.date >= shiftDateIST(getTodayDateIST(), 1 - range))
+    .map((point) => ({
+      date: point.date.slice(5),
+      fullDate: point.date,
+      load: bw
+        ? (point.seconds ?? point.topReps)
+        : repsMode
+          ? point.topLoad === atLoad
+            ? point.topReps
+            : Math.max(
+                0,
+                ...(point.sets ?? []).filter((s) => s.load === atLoad).map((s) => s.reps ?? 0),
+              ) || null
+          : point.topLoad,
+      est1RM: point.estimated1RM,
+      reps: point.topReps,
+      isPR: point.isPR || point.repPR,
+    }));
 
   return (
     <div className="flex flex-col gap-6 w-full max-w-xl mx-auto pb-24 animate-in fade-in duration-150">
@@ -152,475 +207,539 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
         </h1>
       </header>
 
-      {/* Deload Warning */}
-      {deload?.suggestDeload && (
-        <aside
-          role="alert"
-          className="flex flex-col gap-3 p-4 rounded-lg"
-          style={{
-            background: 'var(--color-surface)',
-            border: '1px solid var(--color-danger)',
-            color: 'var(--color-danger)',
-          }}
-        >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="text-base" aria-hidden="true">
-                ⚠️
-              </span>
-              <h3
-                className="font-semibold uppercase tracking-[0.08em]"
-                style={{ fontSize: 'var(--text-sm)', color: 'var(--color-danger)' }}
-              >
-                Deload Suggested
-              </h3>
-            </div>
-            {deload.overallSeverity && deload.overallSeverity !== 'none' && (
-              <span
-                className="font-semibold uppercase tracking-[0.08em] px-2 py-0.5 rounded-sm"
-                style={{
-                  fontSize: 'var(--text-overline)',
-                  background: 'var(--color-surface-raised)',
-                  border: '1px solid var(--color-border)',
-                  color: 'var(--color-danger)',
-                }}
-              >
-                {deload.overallSeverity}
-              </span>
-            )}
-          </div>
-          <p
-            className="leading-relaxed"
-            style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
-          >
-            {deload.reason}
-          </p>
-
-          {/* Structured Triggers */}
-          {deload.structuredReasons && deload.structuredReasons.length > 0 && (
-            <div
-              className="flex flex-col gap-1.5 pt-2"
-              style={{ borderTop: '1px solid var(--color-border)' }}
-            >
-              <span
-                className="font-semibold uppercase tracking-[0.08em]"
-                style={{
-                  fontSize: 'var(--text-overline)',
-                  color: 'var(--color-muted)',
-                  fontFamily: 'var(--font-mono)',
-                }}
-              >
-                Triggered Deload Factors:
-              </span>
-              <div className="flex flex-col gap-1">
-                {deload.structuredReasons.map((r) => (
-                  <div
-                    key={r.id}
-                    className="flex items-center justify-between p-2 rounded-md"
-                    style={{
-                      background: 'var(--color-surface-raised)',
-                      border: '1px solid var(--color-border)',
-                      fontSize: 'var(--text-sm)',
-                    }}
-                  >
-                    <span className="font-semibold" style={{ color: 'var(--color-text)' }}>
-                      {r.title}
-                    </span>
-                    <span
-                      className="tabular-nums font-semibold"
-                      style={{
-                        fontFamily: 'var(--font-mono)',
-                        color: 'var(--color-muted)',
-                      }}
-                    >
-                      {r.metric}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Prescribed Actions */}
-          {deload.actions && deload.actions.length > 0 && (
-            <div
-              className="flex flex-col gap-1 pt-2"
-              style={{ borderTop: '1px solid var(--color-border)' }}
-            >
-              <span
-                className="font-semibold uppercase tracking-[0.08em]"
-                style={{
-                  fontSize: 'var(--text-overline)',
-                  color: 'var(--color-muted)',
-                  fontFamily: 'var(--font-mono)',
-                }}
-              >
-                Deload Protocol:
-              </span>
-              <ul
-                className="list-disc list-inside space-y-0.5"
-                style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
-              >
-                {deload.actions.map((act, i) => (
-                  <li key={i}>{act}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </aside>
-      )}
-
-      {/* Exercise picker */}
-      <div className="flex flex-col gap-2">
-        <div className="flex items-center justify-between px-1">
-          <span
-            className="font-semibold uppercase tracking-[0.08em]"
-            style={{
-              fontSize: 'var(--text-overline)',
-              color: 'var(--color-muted)',
-              fontFamily: 'var(--font-mono)',
-            }}
-          >
-            Select Exercise ({exercises.length})
-          </span>
-          {exercises.length > 6 && (
-            <input
-              type="text"
-              placeholder="Search..."
-              value={searchFilter}
-              onChange={(e) => setSearchFilter(e.target.value)}
-              className="rounded-md px-2 py-1 text-xs focus:outline-none w-32"
-              style={{
-                background: 'var(--color-surface-raised)',
-                border: '1px solid var(--color-border)',
-                color: 'var(--color-text)',
+      <div className="switcher">
+        {['Strength', 'Skills', 'PRs'].map((t) => (
+          <button key={t} aria-pressed={section === t} onClick={() => setSection(t)}>
+            {t}
+          </button>
+        ))}
+      </div>
+      {section === 'PRs' ? (
+        <PRTimelineCard events={prTimelineEvents} />
+      ) : section === 'Skills' ? (
+        <div className="grid gap-3">
+          {[...skills, 'straight-bar-dip'].map((slug) => (
+            <Skill
+              key={slug}
+              slug={slug}
+              select={() => {
+                setSection('Strength');
+                setSearchFilter('');
+                onSelectExercise(slug);
               }}
             />
-          )}
+          ))}
         </div>
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-          {filteredExercises.map((ex) => (
-            <button
-              key={ex.slug}
-              type="button"
-              aria-pressed={selectedExercise === ex.slug}
-              onClick={() => onSelectExercise(ex.slug)}
-              className="px-3.5 py-2 rounded-full text-xs font-semibold shrink-0 transition-opacity border flex items-center justify-center active:scale-98"
+      ) : (
+        <>
+          {deload?.suggestDeload && (
+            <aside
+              role="alert"
+              className="flex flex-col gap-3 p-4 rounded-lg"
               style={{
-                minHeight: 'var(--tap-min)',
-                background:
-                  selectedExercise === ex.slug ? 'var(--color-primary)' : 'var(--color-surface)',
-                color:
-                  selectedExercise === ex.slug ? 'var(--color-on-primary)' : 'var(--color-muted)',
-                borderColor:
-                  selectedExercise === ex.slug ? 'var(--color-primary)' : 'var(--color-border)',
-                transitionDuration: 'var(--duration-fast)',
+                background: 'var(--color-surface)',
+                border: '1px solid var(--color-danger)',
+                color: 'var(--color-danger)',
               }}
             >
-              {ex.label}
-            </button>
-          ))}
-          {filteredExercises.length === 0 && (
-            <span
-              className="py-2 px-1"
-              style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}
-            >
-              No matching exercise
-            </span>
-          )}
-        </div>
-      </div>
-
-      <details>
-        <summary className="min-h-11">Optional skill milestones</summary>Chest-height pulls,
-        assisted symmetrical transitions and controlled dips for a clean muscle-up. Wall hold 30–45
-        seconds with safe exit before unsupported balance. L-sit 3 × 30 seconds. Five controlled
-        pistols per leg.
-      </details>
-      {matching && (
-        <>
-          <h3 className="font-semibold">
-            Selected ·{' '}
-            {matching.label.split(' ').map((word, i) => (
-              <span key={i}>{word} </span>
-            ))}{' '}
-            · {label}
-          </h3>
-          {_isLoading ? (
-            <p>Loading exercise history…</p>
-          ) : !liftProgress ? (
-            <p>Exercise history unavailable</p>
-          ) : (
-            <>
-              {history.length < 3 && <p>Collecting data · {history.length}/3 completed sessions</p>}
-              {/* PR Milestone tiles */}
-              <div className="grid grid-cols-2 gap-3">
-                <Card className="p-4 flex flex-col gap-1">
-                  <span
-                    className="font-semibold uppercase tracking-[0.08em]"
-                    style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)' }}
-                  >
-                    {bw ? 'Best set' : 'Max Load'}
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="text-base" aria-hidden="true">
+                    ⚠️
                   </span>
-                  <div className="flex items-baseline gap-1 font-mono">
-                    <span
-                      className="font-bold tabular-nums"
-                      style={{ fontSize: 'var(--text-h2)', color: 'var(--color-text)' }}
-                    >
-                      {(bw ? best : maxLoad) || '—'}
-                    </span>
-                    <span style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}>
-                      {label}
-                    </span>
-                  </div>
-                </Card>
-
-                <Card className="p-4 flex flex-col gap-1">
-                  <span
+                  <h3
                     className="font-semibold uppercase tracking-[0.08em]"
-                    style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)' }}
+                    style={{ fontSize: 'var(--text-sm)', color: 'var(--color-danger)' }}
                   >
-                    {bw ? 'Total ' + label : weighted ? 'Best Est. 1RM · total' : 'Best Est. 1RM'}
-                  </span>
-                  <div className="flex items-baseline gap-1 font-mono">
-                    <span
-                      className="font-bold tabular-nums"
-                      style={{ fontSize: 'var(--text-h2)', color: 'var(--color-text)' }}
-                    >
-                      {(bw ? total : best1RM) || '—'}
-                    </span>
-                    <span style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}>
-                      {bw
-                        ? label
-                        : best1RM
-                          ? 'kg Epley'
-                          : weighted
-                            ? 'Need bodyweight and ≤10 reps'
-                            : 'Need load and ≤10 reps'}
-                    </span>
-                  </div>
-                </Card>
-              </div>
-
-              {/* Lift progression chart */}
-              <Card className="p-5 flex flex-col gap-3">
-                <div className="flex items-center justify-between">
-                  <h4
-                    className="font-semibold uppercase tracking-[0.08em]"
-                    style={{
-                      fontSize: 'var(--text-overline)',
-                      color: 'var(--color-muted)',
-                      fontFamily: 'var(--font-mono)',
-                    }}
-                  >
-                    {isSkill(selectedExercise)
-                      ? 'Skill practice'
-                      : history.length < 3
-                        ? 'Session history'
-                        : 'Strength Progression'}
-                  </h4>
-                  <span
-                    className="font-semibold tabular-nums"
-                    style={{
-                      fontFamily: 'var(--font-mono)',
-                      fontSize: 'var(--text-overline)',
-                      color: 'var(--color-muted)',
-                    }}
-                  >
-                    {history.length} {history.length === 1 ? 'session' : 'sessions'}
-                  </span>
+                    Deload Suggested
+                  </h3>
                 </div>
+                {deload.overallSeverity && deload.overallSeverity !== 'none' && (
+                  <span
+                    className="font-semibold uppercase tracking-[0.08em] px-2 py-0.5 rounded-sm"
+                    style={{
+                      fontSize: 'var(--text-overline)',
+                      background: 'var(--color-surface-raised)',
+                      border: '1px solid var(--color-border)',
+                      color: 'var(--color-danger)',
+                    }}
+                  >
+                    {deload.overallSeverity}
+                  </span>
+                )}
+              </div>
+              <p
+                className="leading-relaxed"
+                style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
+              >
+                {deload.reason}
+              </p>
 
-                {/* Legend */}
+              {/* Structured Triggers */}
+              {deload.structuredReasons && deload.structuredReasons.length > 0 && (
                 <div
-                  className="flex items-center gap-4"
+                  className="flex flex-col gap-1.5 pt-2"
+                  style={{ borderTop: '1px solid var(--color-border)' }}
+                >
+                  <span
+                    className="font-semibold uppercase tracking-[0.08em]"
+                    style={{
+                      fontSize: 'var(--text-overline)',
+                      color: 'var(--color-muted)',
+                      fontFamily: 'var(--font-mono)',
+                    }}
+                  >
+                    Triggered Deload Factors:
+                  </span>
+                  <div className="flex flex-col gap-1">
+                    {deload.structuredReasons.map((r) => (
+                      <div
+                        key={r.id}
+                        className="flex items-center justify-between p-2 rounded-md"
+                        style={{
+                          background: 'var(--color-surface-raised)',
+                          border: '1px solid var(--color-border)',
+                          fontSize: 'var(--text-sm)',
+                        }}
+                      >
+                        <span className="font-semibold" style={{ color: 'var(--color-text)' }}>
+                          {r.title}
+                        </span>
+                        <span
+                          className="tabular-nums font-semibold"
+                          style={{
+                            fontFamily: 'var(--font-mono)',
+                            color: 'var(--color-muted)',
+                          }}
+                        >
+                          {r.metric}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Prescribed Actions */}
+              {deload.actions && deload.actions.length > 0 && (
+                <div
+                  className="flex flex-col gap-1 pt-2"
+                  style={{ borderTop: '1px solid var(--color-border)' }}
+                >
+                  <span
+                    className="font-semibold uppercase tracking-[0.08em]"
+                    style={{
+                      fontSize: 'var(--text-overline)',
+                      color: 'var(--color-muted)',
+                      fontFamily: 'var(--font-mono)',
+                    }}
+                  >
+                    Deload Protocol:
+                  </span>
+                  <ul
+                    className="list-disc list-inside space-y-0.5"
+                    style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
+                  >
+                    {deload.actions.map((act, i) => (
+                      <li key={i}>{act}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </aside>
+          )}
+
+          {/* Exercise picker */}
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between px-1">
+              <span
+                className="font-semibold uppercase tracking-[0.08em]"
+                style={{
+                  fontSize: 'var(--text-overline)',
+                  color: 'var(--color-muted)',
+                  fontFamily: 'var(--font-mono)',
+                }}
+              >
+                Select Exercise ({exercises.length})
+              </span>
+              {exercises.length > 6 && (
+                <input
+                  type="text"
+                  aria-label="Search exercises"
+                  placeholder="Search..."
+                  value={searchFilter}
+                  onChange={(e) => setSearchFilter(e.target.value)}
+                  className="rounded-md px-2 py-1 text-base focus:outline-none w-full"
+                  style={{
+                    background: 'var(--color-surface-raised)',
+                    border: '1px solid var(--color-border)',
+                    color: 'var(--color-text)',
+                  }}
+                />
+              )}
+            </div>
+            <div className="grid gap-1 max-h-36 overflow-y-auto">
+              {filteredExercises.map((ex) => (
+                <button
+                  key={ex.slug}
+                  type="button"
+                  aria-pressed={selectedExercise === ex.slug}
+                  onClick={() => {
+                    onSelectExercise(ex.slug);
+                    setSearchFilter('');
+                  }}
+                  className="px-3.5 py-2 rounded-full text-xs font-semibold shrink-0 transition-opacity border flex items-center justify-center active:scale-98"
+                  style={{
+                    minHeight: 'var(--tap-min)',
+                    background:
+                      selectedExercise === ex.slug
+                        ? 'var(--color-primary)'
+                        : 'var(--color-surface)',
+                    color:
+                      selectedExercise === ex.slug
+                        ? 'var(--color-on-primary)'
+                        : 'var(--color-muted)',
+                    borderColor:
+                      selectedExercise === ex.slug ? 'var(--color-primary)' : 'var(--color-border)',
+                    transitionDuration: 'var(--duration-fast)',
+                  }}
+                >
+                  {ex.label}
+                </button>
+              ))}
+              {filteredExercises.length === 0 && (
+                <span
+                  className="py-2 px-1"
                   style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}
                 >
-                  <span className="flex items-center gap-1.5">
-                    <span
-                      className="w-3 h-0.5 inline-block"
-                      style={{ background: 'var(--color-primary)' }}
-                    />
-                    {label}
-                  </span>
-                  <span className="flex items-center gap-1.5">
-                    <span
-                      className="w-3 inline-block"
-                      style={{ height: 0, borderTop: '2px dashed var(--color-accent)' }}
-                    />
-                    {bw ? '' : weighted ? 'Total Est. 1RM' : 'Est. 1RM'}
-                  </span>
-                  <span className="flex items-center gap-1.5">
-                    <span
-                      className="w-2 h-2 rounded-full inline-block"
-                      style={{ background: 'var(--color-primary)' }}
-                    />
-                    PR set
-                  </span>
-                </div>
+                  No matching exercise
+                </span>
+              )}
+            </div>
+          </div>
 
-                {chartData.length > 0 ? (
-                  <div className="w-full h-52">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <LineChart
-                        data={chartData}
-                        margin={{ top: 8, right: 8, left: -24, bottom: 0 }}
+          {matching && (
+            <>
+              <h3 className="font-semibold">
+                Selected ·{' '}
+                {matching.label.split(' ').map((word, i) => (
+                  <span key={i}>{word} </span>
+                ))}{' '}
+                · {label}
+              </h3>
+              {_isLoading ? (
+                <p>Loading exercise history…</p>
+              ) : !liftProgress ? (
+                <p>Exercise history unavailable</p>
+              ) : (
+                <>
+                  {history.length > 0 && (
+                    <>
+                      <div className="switcher">
+                        {(bw ? [hold ? 'Duration' : 'Reps'] : ['Reps', 'Load']).map((t) => (
+                          <button
+                            key={t}
+                            aria-pressed={bw || metric === t}
+                            onClick={() => setMetric(t)}
+                          >
+                            {t}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="switcher">
+                        {[30, 90, 0].map((n) => (
+                          <button key={n} aria-pressed={range === n} onClick={() => setRange(n)}>
+                            {n ? n + 'd' : 'All'}
+                          </button>
+                        ))}
+                      </div>
+                      {atLoad === 15 && history.at(-1)?.loadUnit === 'perHand' && (
+                        <p>Equipment cap · 15 kg / hand</p>
+                      )}
+                      {chartData.length > 0 && (
+                        <p className="text-lg font-semibold">
+                          Best {Math.max(...chartData.map((p) => p.load ?? 0))} · Latest{' '}
+                          {chartData.at(-1)?.load} {axis}
+                        </p>
+                      )}
+                    </>
+                  )}
+                  {history.length < 3 && (
+                    <p>Collecting data · {history.length}/3 completed sessions</p>
+                  )}
+                  {/* PR Milestone tiles */}
+                  <div className="grid grid-cols-2 gap-3">
+                    <Card className="p-4 flex flex-col gap-1">
+                      <span
+                        className="font-semibold uppercase tracking-[0.08em]"
+                        style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)' }}
                       >
-                        <CartesianGrid
-                          strokeDasharray="3 3"
-                          stroke="var(--color-border)"
-                          vertical={false}
-                        />
-                        <XAxis
-                          dataKey="date"
-                          stroke="var(--color-border)"
-                          fontSize={10}
-                          tickLine={false}
-                          axisLine={false}
-                          tick={{ fill: 'var(--color-muted)', fontFamily: 'var(--font-mono)' }}
-                        />
-                        <YAxis
-                          stroke="var(--color-border)"
-                          fontSize={10}
-                          tickLine={false}
-                          axisLine={false}
-                          tick={{ fill: 'var(--color-muted)', fontFamily: 'var(--font-mono)' }}
-                        />
-                        <Tooltip
-                          content={({ active, payload }) => {
-                            if (active && payload && payload.length) {
-                              const data = payload[0]?.payload as (typeof chartData)[number];
-                              return (
-                                <div
-                                  className="p-3 rounded-md flex flex-col gap-1 text-xs"
-                                  style={{
-                                    background: 'var(--color-surface-raised)',
-                                    border: '1px solid var(--color-border)',
-                                    color: 'var(--color-text)',
-                                    fontFamily: 'var(--font-mono)',
-                                  }}
-                                >
-                                  <span
-                                    className="font-semibold"
-                                    style={{ color: 'var(--color-muted)' }}
-                                  >
-                                    {data?.fullDate}
-                                  </span>
-                                  <span className="font-semibold">
-                                    <strong className="tabular-nums">
-                                      {data?.load} {label}
-                                    </strong>
-                                  </span>
-                                  <span className="font-semibold">
-                                    {!bw && (
-                                      <strong className="tabular-nums">{data?.reps} reps</strong>
-                                    )}
-                                  </span>
-                                  {data?.est1RM && (
-                                    <span style={{ color: 'var(--color-muted)' }}>
-                                      Est. 1RM:{' '}
-                                      <strong className="tabular-nums">{data.est1RM} kg</strong>
-                                    </span>
-                                  )}
-                                  {data?.isPR && (
-                                    <span
-                                      className="font-semibold uppercase tracking-[0.08em] px-1.5 py-0.5 rounded-sm self-start mt-0.5"
+                        {bw ? 'Best set' : 'Max Load'}
+                      </span>
+                      <div className="flex items-baseline gap-1 font-mono">
+                        <span
+                          className="font-bold tabular-nums"
+                          style={{ fontSize: 'var(--text-h2)', color: 'var(--color-text)' }}
+                        >
+                          {(bw ? best : maxLoad) || '—'}
+                        </span>
+                        <span style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}>
+                          {label}
+                        </span>
+                      </div>
+                    </Card>
+
+                    <Card className="p-4 flex flex-col gap-1">
+                      <span
+                        className="font-semibold uppercase tracking-[0.08em]"
+                        style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)' }}
+                      >
+                        {bw
+                          ? 'Total ' + label
+                          : weighted
+                            ? 'Best Est. 1RM · total'
+                            : 'Best Est. 1RM'}
+                      </span>
+                      <div className="flex items-baseline gap-1 font-mono">
+                        <span
+                          className="font-bold tabular-nums"
+                          style={{ fontSize: 'var(--text-h2)', color: 'var(--color-text)' }}
+                        >
+                          {(bw ? total : best1RM) || '—'}
+                        </span>
+                        <span style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}>
+                          {bw
+                            ? label
+                            : best1RM
+                              ? 'kg Epley'
+                              : weighted
+                                ? 'Need bodyweight and ≤10 reps'
+                                : 'Need load and ≤10 reps'}
+                        </span>
+                      </div>
+                    </Card>
+                  </div>
+
+                  {/* Lift progression chart */}
+                  <Card className="p-5 flex flex-col gap-3">
+                    <div className="flex items-center justify-between">
+                      <h4
+                        className="font-semibold uppercase tracking-[0.08em]"
+                        style={{
+                          fontSize: 'var(--text-overline)',
+                          color: 'var(--color-muted)',
+                          fontFamily: 'var(--font-mono)',
+                        }}
+                      >
+                        {isSkill(selectedExercise)
+                          ? 'Skill practice'
+                          : history.length < 3
+                            ? 'Session history'
+                            : 'Strength Progression'}
+                      </h4>
+                      <span
+                        className="font-semibold tabular-nums"
+                        style={{
+                          fontFamily: 'var(--font-mono)',
+                          fontSize: 'var(--text-overline)',
+                          color: 'var(--color-muted)',
+                        }}
+                      >
+                        {history.length} {history.length === 1 ? 'session' : 'sessions'}
+                      </span>
+                    </div>
+
+                    <p>{axis}</p>
+                    {chartData.length > 0 ? (
+                      <div className="w-full h-52">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <LineChart
+                            data={chartData}
+                            margin={{ top: 8, right: 8, left: -24, bottom: 0 }}
+                          >
+                            <CartesianGrid
+                              strokeDasharray="3 3"
+                              stroke="var(--color-border)"
+                              vertical={false}
+                            />
+                            <XAxis
+                              dataKey="date"
+                              stroke="var(--color-border)"
+                              fontSize={10}
+                              tickLine={false}
+                              axisLine={false}
+                              tick={{ fill: 'var(--color-muted)', fontFamily: 'var(--font-mono)' }}
+                            />
+                            <YAxis
+                              stroke="var(--color-border)"
+                              fontSize={10}
+                              tickLine={false}
+                              axisLine={false}
+                              tick={{ fill: 'var(--color-muted)', fontFamily: 'var(--font-mono)' }}
+                            />
+                            <Tooltip
+                              content={({ active, payload }) => {
+                                if (active && payload && payload.length) {
+                                  const data = payload[0]?.payload as (typeof chartData)[number];
+                                  return (
+                                    <div
+                                      className="p-3 rounded-md flex flex-col gap-1 text-xs"
                                       style={{
-                                        fontSize: 'var(--text-overline)',
-                                        background: 'var(--color-primary)',
-                                        color: 'var(--color-on-primary)',
+                                        background: 'var(--color-surface-raised)',
+                                        border: '1px solid var(--color-border)',
+                                        color: 'var(--color-text)',
+                                        fontFamily: 'var(--font-mono)',
                                       }}
                                     >
-                                      🏆 PR Set
-                                    </span>
-                                  )}
-                                </div>
-                              );
-                            }
-                            return null;
-                          }}
-                        />
-                        {/* Primary: Top Load at 2px */}
-                        <Line
-                          type="monotone"
-                          dataKey="load"
-                          name="Load (kg)"
-                          stroke="var(--color-primary)"
-                          strokeWidth={2}
-                          dot={(props) => {
-                            const { cx, cy, payload } = props as {
-                              cx: number;
-                              cy: number;
-                              payload: (typeof chartData)[number];
-                            };
-                            if (payload?.isPR) {
-                              return (
-                                <circle
-                                  key={`pr-${payload.date}`}
-                                  cx={cx}
-                                  cy={cy}
-                                  r={5}
-                                  fill="var(--color-primary)"
-                                  stroke="var(--color-background)"
-                                  strokeWidth={2}
-                                />
-                              );
-                            }
-                            return (
-                              <circle
-                                key={`dot-${payload.date}`}
-                                cx={cx}
-                                cy={cy}
-                                r={3}
-                                fill="var(--color-muted)"
+                                      <span
+                                        className="font-semibold"
+                                        style={{ color: 'var(--color-muted)' }}
+                                      >
+                                        {data?.fullDate}
+                                      </span>
+                                      <span className="font-semibold">
+                                        <strong className="tabular-nums">
+                                          {data?.load} {axis}
+                                        </strong>
+                                      </span>
+                                      <span className="font-semibold">
+                                        {!bw && (
+                                          <strong className="tabular-nums">
+                                            {data?.reps} reps
+                                          </strong>
+                                        )}
+                                      </span>
+                                      {data?.est1RM && (
+                                        <span style={{ color: 'var(--color-muted)' }}>
+                                          Est. 1RM:{' '}
+                                          <strong className="tabular-nums">{data.est1RM} kg</strong>
+                                        </span>
+                                      )}
+                                      {data?.isPR && (
+                                        <span
+                                          className="font-semibold uppercase tracking-[0.08em] px-1.5 py-0.5 rounded-sm self-start mt-0.5"
+                                          style={{
+                                            fontSize: 'var(--text-overline)',
+                                            background: 'var(--color-primary)',
+                                            color: 'var(--color-on-primary)',
+                                          }}
+                                        >
+                                          🏆 PR Set
+                                        </span>
+                                      )}
+                                    </div>
+                                  );
+                                }
+                                return null;
+                              }}
+                            />
+                            {/* Primary: Top Load at 2px */}
+                            <Line
+                              type="monotone"
+                              dataKey="load"
+                              name="Load (kg)"
+                              stroke="var(--color-primary)"
+                              strokeWidth={2}
+                              dot={(props) => {
+                                const { cx, cy, payload } = props as {
+                                  cx: number;
+                                  cy: number;
+                                  payload: (typeof chartData)[number];
+                                };
+                                if (payload?.isPR) {
+                                  return (
+                                    <circle
+                                      key={`pr-${payload.date}`}
+                                      cx={cx}
+                                      cy={cy}
+                                      r={5}
+                                      fill="var(--color-primary)"
+                                      stroke="var(--color-background)"
+                                      strokeWidth={2}
+                                    />
+                                  );
+                                }
+                                return (
+                                  <circle
+                                    key={`dot-${payload.date}`}
+                                    cx={cx}
+                                    cy={cy}
+                                    r={3}
+                                    fill="var(--color-muted)"
+                                  />
+                                );
+                              }}
+                              activeDot={{ r: 5, fill: 'var(--color-primary)' }}
+                            />
+                            {/* Secondary: Est. 1RM in dashed accent */}
+                            {!bw && !repsMode && (
+                              <Line
+                                type="monotone"
+                                dataKey="est1RM"
+                                name="Est. 1RM"
+                                stroke="var(--color-accent)"
+                                strokeWidth={1.5}
+                                strokeDasharray="4 4"
+                                dot={false}
                               />
-                            );
-                          }}
-                          activeDot={{ r: 5, fill: 'var(--color-primary)' }}
-                        />
-                        {/* Secondary: Est. 1RM in dashed accent */}
-                        <Line
-                          type="monotone"
-                          dataKey="est1RM"
-                          name="Est. 1RM"
-                          stroke="var(--color-accent)"
-                          strokeWidth={1.5}
-                          strokeDasharray="4 4"
-                          dot={false}
-                        />
-                      </LineChart>
-                    </ResponsiveContainer>
-                  </div>
-                ) : (
-                  <div
-                    className="flex items-center justify-center h-32 rounded-md"
-                    style={{
-                      background: 'var(--color-surface-raised)',
-                      border: '1px dashed var(--color-border)',
-                      fontSize: 'var(--text-sm)',
-                      color: 'var(--color-muted)',
-                    }}
-                  >
-                    No logged sessions for this exercise yet.
-                  </div>
-                )}
-              </Card>
+                            )}
+                          </LineChart>
+                        </ResponsiveContainer>
+                      </div>
+                    ) : (
+                      <div
+                        className="flex items-center justify-center h-32 rounded-md"
+                        style={{
+                          background: 'var(--color-surface-raised)',
+                          border: '1px dashed var(--color-border)',
+                          fontSize: 'var(--text-sm)',
+                          color: 'var(--color-muted)',
+                        }}
+                      >
+                        No logged sessions for this exercise yet.
+                      </div>
+                    )}
+                  </Card>
 
-              {/* Exercise Detail View */}
-              {!isSkill(selectedExercise) && exerciseDetail && (
-                <ExerciseDetailView
-                  detail={exerciseDetail}
-                  isLoading={isDetailLoading}
-                  onAskCoach={onAskCoach}
-                />
+                  <details>
+                    <summary>Set history</summary>
+                    {[...history].reverse().map((h) => (
+                      <p className="py-2" key={h.sessionId}>
+                        {h.date} ·{' '}
+                        {h.sets
+                          ?.map(
+                            (s) =>
+                              (s.seconds != null
+                                ? s.seconds + 's'
+                                : (s.load
+                                    ? (weighted ? '+' + s.load + ' kg' : s.load + ' ' + label) +
+                                      ' × '
+                                    : '') + s.reps) + (s.rir != null ? ' RIR ' + s.rir : ''),
+                          )
+                          .join(', ') ?? h.topReps}
+                      </p>
+                    ))}
+                  </details>
+                  <button
+                    onClick={() => onAskCoach?.('Review my ' + matching.label + ' progression')}
+                  >
+                    Ask Coach about this exercise
+                  </button>
+                  {!isSkill(selectedExercise) && exerciseDetail && (
+                    <details>
+                      <summary>Advanced analytics</summary>
+                      <ExerciseDetailView
+                        detail={exerciseDetail}
+                        isLoading={isDetailLoading}
+                        onAskCoach={onAskCoach}
+                      />
+                    </details>
+                  )}
+                </>
               )}
             </>
           )}
         </>
-      )}
-      {/* PR Timeline */}
-      {matching && prTimelineEvents && prTimelineEvents.length > 0 && (
-        <PRTimelineCard events={prTimelineEvents} />
       )}
     </div>
   );

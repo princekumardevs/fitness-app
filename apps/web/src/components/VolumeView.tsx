@@ -1,3 +1,5 @@
+import { type IPlanDay, getTodayDateIST, extraMuscles, isSkill } from '@fitness-app/shared';
+import { CATALOG_EXERCISES } from '../constants/exercises.ts';
 import React, { useState } from 'react';
 import type { VolumeSummary, EffortAndBalanceSummary } from '@fitness-app/shared';
 import { CardSkeleton } from './ui/index.ts';
@@ -5,6 +7,7 @@ import { EffortShareCard } from './EffortShareCard.tsx';
 import { BalanceRatiosCard } from './BalanceRatiosCard.tsx';
 
 interface VolumeViewProps {
+  plan?: IPlanDay[];
   summary: VolumeSummary | null;
   selectedWeek: string;
   onPrevWeek: () => void;
@@ -16,6 +19,7 @@ interface VolumeViewProps {
 }
 
 export const VolumeView: React.FC<VolumeViewProps> = ({
+  plan,
   summary,
   selectedWeek,
   onPrevWeek,
@@ -32,6 +36,18 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
   const totalHardSets = summary?.totalHardSets ?? 0;
   const weeklyMuscles = summary?.muscles ?? [];
 
+  const partial = weekEnd >= getTodayDateIST();
+  const scheduled = new Map<string, number>();
+  for (const day of plan ?? []) {
+    if (day.kind === 'rest' || (day.program && day.key === 'D6')) continue;
+    for (const item of day.items) {
+      if (item.skill || isSkill(item.exercise)) continue;
+      const muscle =
+        CATALOG_EXERCISES.find((e) => e.slug === item.exercise)?.primaryMuscle ??
+        extraMuscles[item.exercise];
+      if (muscle) scheduled.set(muscle, (scheduled.get(muscle) ?? 0) + item.sets);
+    }
+  }
   const fourWeekSummary = effortAndBalance?.fourWeekVolume;
   const fourWeekMuscles = fourWeekSummary?.muscles ?? [];
   const fourWeekTotalSets = fourWeekSummary?.totalHardSets ?? 0;
@@ -94,6 +110,7 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
 
         <button
           type="button"
+          disabled={partial}
           onClick={onNextWeek}
           aria-label="Next Week"
           className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded-md text-muted hover:text-primary hover:bg-surface-raised active:scale-95 transition text-base font-bold"
@@ -102,6 +119,30 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
         </button>
       </div>
 
+      {volumeWindow === 'weekly' && (
+        <>
+          <p>
+            {partial ? 'Week in progress' : 'Completed week'} · Generic ranges are references only.
+          </p>
+          {scheduled.size > 0 && (
+            <details open>
+              <summary>Hard sets logged / scheduled sets</summary>
+              <p className="text-sm">
+                Plan preview excludes optional practice. Not every scheduled set requires low RIR.
+              </p>
+              {Array.from(scheduled, ([m, n]) => (
+                <div key={m} className="flex justify-between capitalize py-1">
+                  <span>{m}</span>
+                  <span>
+                    {weeklyMuscles.find((x) => x.muscle === m)?.hardSets ?? (summary ? 0 : '–')} /{' '}
+                    {n}
+                  </span>
+                </div>
+              ))}
+            </details>
+          )}
+        </>
+      )}
       {fourWeekSummary && (
         <h3 className="text-sm font-semibold">
           Effort and balance · {fourWeekSummary.windowStart} – {fourWeekSummary.windowEnd} ·{' '}
@@ -125,7 +166,7 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
               : 'text-muted hover:text-primary'
           }`}
         >
-          This Week ({weekStart.slice(5)})
+          Week ({weekStart.slice(5)})
         </button>
         <button
           type="button"
@@ -213,7 +254,7 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
                           Above
                         </span>
                       )}
-                      {item.status === 'below' && (
+                      {!partial && !plan?.some((d) => d.program) && item.status === 'below' && (
                         <span className="text-[10px] font-mono font-medium px-2 py-0.5 rounded-full bg-surface-raised border border-border text-muted">
                           Below
                         </span>
@@ -281,7 +322,7 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
                         Above
                       </span>
                     )}
-                    {item.status === 'below' && (
+                    {!partial && !plan?.some((d) => d.program) && item.status === 'below' && (
                       <span className="text-[10px] font-mono font-medium px-2 py-0.5 rounded-full bg-surface-raised border border-border text-muted">
                         Below
                       </span>

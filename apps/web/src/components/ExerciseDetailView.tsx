@@ -301,7 +301,8 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
                   : '—'}
               </span>
               <span className="text-xs text-muted font-mono">
-                avg actual / {restAdherence.prescribedRestSec}s target
+                avg logged interval / {restAdherence.prescribedRestSec}s target. Missing intervals
+                are excluded.
               </span>
             </div>
             {restAdherence.adherencePercentage !== null && (

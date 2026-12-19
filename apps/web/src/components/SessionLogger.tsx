@@ -108,7 +108,15 @@ const ExerciseCardItemComponent: React.FC<ExerciseCardItemProps> = ({
       targetRepMin={target.repMin}
       targetRepMax={target.repMax}
       restSec={item.restSec}
-      notes={item.rir ? item.notes + ' · ' + hybridCue(target, lastInfo?.sets ?? []) : item.notes}
+      notes={
+        item.rir
+          ? [item.notes, item.perSide ? 'Per side' : '', 'RIR ' + item.rir]
+              .filter(Boolean)
+              .join(' · ') +
+            ' · ' +
+            hybridCue(target, lastInfo?.sets ?? [])
+          : item.notes
+      }
       sets={exerciseSets}
       lastSetsInfo={lastInfo}
       progression={progression}
@@ -169,7 +177,7 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
   onUnskipSet,
   allExercises = noExercises,
 }) => {
-  const [elapsedMinutes, setElapsedMinutes] = useState(0);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [showFinishModal, setShowFinishModal] = useState(false);
   const [showSkipSessionSheet, setShowSkipSessionSheet] = useState(false);
   const [showQuickLog, setShowQuickLog] = useState(false);
@@ -201,14 +209,52 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
     })),
   });
 
+  const targets = React.useMemo(() => planDay.items.map((i) => i.sets), [planDay.items]);
+  const total = targets.reduce((a, b) => a + b, 0);
+  const done = planDay.items.reduce(
+    (n, i, index) =>
+      n +
+      Math.min(
+        targets[index]!,
+        (setsByExercise.get(i.exercise) ?? []).filter(
+          (s) =>
+            !s.deletedAt &&
+            !s.isWarmup &&
+            s.status !== 'skipped' &&
+            s.status !== 'planned' &&
+            (i.skill || s.rir != null) &&
+            (s.seconds ?? s.reps ?? 0) > 0,
+        ).length,
+      ),
+    0,
+  );
+  const positionKey = 'workout-position-' + session._id;
+  const [position, setPosition] = React.useState(() =>
+    Math.max(
+      0,
+      Math.min(planDay.items.length - 1, Number(sessionStorage.getItem(positionKey)) || 0),
+    ),
+  );
+  const jump = (n: number) => {
+    setPosition(n);
+    sessionStorage.setItem(positionKey, String(n));
+    document.getElementById('exercise-' + n)?.scrollIntoView?.({ block: 'start' });
+  };
+  useEffect(() => {
+    if (
+      position &&
+      !document.getElementById('exercise-' + position)?.contains(document.activeElement)
+    )
+      document.getElementById('exercise-' + position)?.scrollIntoView?.({ block: 'start' });
+  }, [position]);
   // Live elapsed timer
   useEffect(() => {
     const start = session.startedAt ? new Date(session.startedAt).getTime() : Date.now();
     const updateElapsed = () => {
-      setElapsedMinutes(Math.max(0, Math.floor((Date.now() - start) / 60000)));
+      setElapsedSeconds(Math.max(0, Math.floor((Date.now() - start) / 1000)));
     };
     updateElapsed();
-    const interval = setInterval(updateElapsed, 30000);
+    const interval = setInterval(updateElapsed, 1000);
     return () => clearInterval(interval);
   }, [session.startedAt]);
 
@@ -259,7 +305,7 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
     <div className="flex flex-col gap-6 w-full max-w-md md:max-w-4xl mx-auto pb-28">
       {/* ── Session top bar (sticky) ───────────────────────────────── */}
       <header
-        className="sticky top-0 z-20 flex items-center justify-between pt-safe py-2.5 sm:py-3 px-1 gap-1 sm:gap-2"
+        className="sticky top-0 z-20 flex flex-wrap items-center justify-between pt-safe py-2.5 sm:py-3 px-1 gap-1 sm:gap-2"
         style={{
           background: 'var(--color-background)',
           borderBottom: '1px solid var(--color-border)',
@@ -292,7 +338,8 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
               fontVariantNumeric: 'tabular-nums',
             }}
           >
-            {planDay.key} · {elapsedMinutes}m
+            {Math.floor(elapsedSeconds / 60)}:{String(elapsedSeconds % 60).padStart(2, '0')} ·{' '}
+            {done}/{total} sets
           </span>
           <h2
             className="font-semibold tracking-tight truncate max-w-full"
@@ -324,6 +371,21 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
           >
             Finish
           </Button>
+        </div>
+        <div className="flex w-full items-center justify-between text-sm">
+          <button className="px-2" disabled={!position} onClick={() => jump(position - 1)}>
+            ‹ Previous
+          </button>
+          <span>
+            Exercise {position + 1} of {planDay.items.length}
+          </span>
+          <button
+            className="px-2"
+            disabled={position + 1 >= planDay.items.length}
+            onClick={() => jump(position + 1)}
+          >
+            Next ›
+          </button>
         </div>
       </header>
 
@@ -358,23 +420,32 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
           const exerciseEntry = session.exercises?.find((e) => e.exercise === item.exercise);
 
           return (
-            <ExerciseCardItem
+            <div
               key={item.exercise}
-              item={item}
-              exerciseSets={exerciseSets}
-              lastInfo={lastInfo}
-              progression={progression}
-              exerciseEntry={exerciseEntry}
-              allExercises={allExercises}
-              onAddSet={add}
-              onUpdateSet={update}
-              onDeleteSet={remove}
-              onTriggerTimer={trigger}
-              onSkipExercise={onSkipExercise && skipExercise}
-              onUnskipExercise={onUnskipExercise && unskipExercise}
-              onSkipSet={onSkipSet && skipSet}
-              onUnskipSet={onUnskipSet && unskipSet}
-            />
+              id={'exercise-' + idx}
+              className="scroll-mt-32 min-w-0"
+              onFocusCapture={() => {
+                sessionStorage.setItem(positionKey, String(idx));
+                setPosition(idx);
+              }}
+            >
+              <ExerciseCardItem
+                item={item}
+                exerciseSets={exerciseSets}
+                lastInfo={lastInfo}
+                progression={progression}
+                exerciseEntry={exerciseEntry}
+                allExercises={allExercises}
+                onAddSet={add}
+                onUpdateSet={update}
+                onDeleteSet={remove}
+                onTriggerTimer={trigger}
+                onSkipExercise={onSkipExercise && skipExercise}
+                onUnskipExercise={onUnskipExercise && unskipExercise}
+                onSkipSet={onSkipSet && skipSet}
+                onUnskipSet={onUnskipSet && unskipSet}
+              />
+            </div>
           );
         })}
       </div>
@@ -409,7 +480,11 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
                 Complete Workout
               </h3>
 
-              {/* Fatigue rating */}
+              {done < total && (
+                <p role="status">
+                  {done} of {total} planned sets logged. Finish with remaining sets incomplete?
+                </p>
+              )}
               <div className="flex flex-col gap-2">
                 <label
                   className="font-semibold"

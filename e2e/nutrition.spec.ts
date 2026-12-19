@@ -13,7 +13,8 @@ const previousSunday = shiftDateIST(getWeekRange().weekStart, -1);
 
 async function openDaily(page: Page) {
   await openToday(page);
-  await page.locator('button:has-text("Weight")').click();
+  await page.locator('button:has-text("Health")').click();
+  await page.getByRole('button', { name: 'Nutrition', exact: true }).click();
   await page.getByRole('button', { name: 'Lean bulk' }).click();
 }
 
@@ -29,7 +30,9 @@ async function enable(page: Page, missingDay = false) {
   );
   await openDaily(page);
   await expect(page.getByText('Adaptive nutrition off')).toBeVisible();
+  await page.getByRole('button', { name: 'Trends', exact: true }).click();
   await expect(page.getByText('Weight & 7-Day Trend')).toBeVisible();
+  await page.getByRole('button', { name: 'Nutrition', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Review change' })).toHaveCount(0);
   expect(await (await page.request.get(decisions)).json()).toEqual([]);
   await page.getByLabel('Current kcal/day').fill('2500');
@@ -49,12 +52,15 @@ test('offline historical intake unlocks an online adjustment that survives reloa
   for (let date = getTodayDateIST(); date > previousSunday; date = shiftDateIST(date, -1)) {
     await page.getByRole('button', { name: 'Previous Day' }).click();
   }
-  const intake = page.getByPlaceholder('2,400');
+  await page.getByRole('button', { name: 'Daily', exact: true }).click();
+  const intake = page.getByLabel('Calories (kcal)');
   const fullDay = page.getByRole('checkbox', { name: 'Full day of calories logged' });
   await expect(intake).toHaveValue('2400');
   await expect(fullDay).not.toBeChecked();
   await offline(page);
+  await page.getByRole('button', { name: 'Nutrition', exact: true }).click();
   await expect(page.getByText(/Stale settings/)).toBeVisible();
+  await page.getByRole('button', { name: 'Daily', exact: true }).click();
   await intake.fill('2500');
   await page.getByRole('button', { name: 'Save Daily Log' }).click();
   await fullDay.click();
@@ -65,6 +71,7 @@ test('offline historical intake unlocks an online adjustment that survives reloa
       { status: 'pending', payload: { date: previousSunday, calories: 2500 } },
       { status: 'pending', payload: { date: previousSunday, caloriesComplete: true } },
     ]);
+  await page.getByRole('button', { name: 'Nutrition', exact: true }).click();
   const [edit, confirmation] = await queue(page);
   expect(edit!.payload.calorieRevision).toEqual(expect.any(String));
   expect(confirmation!.payload.calorieRevision).toBe(edit!.payload.calorieRevision);

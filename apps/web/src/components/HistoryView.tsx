@@ -1,3 +1,4 @@
+import { getTodayDateIST, getWeekRange, shiftDateIST } from '@fitness-app/shared';
 import React, { useMemo, useRef, useEffect } from 'react';
 import type { HistorySessionItem } from '../api/client.ts';
 import type { IPlanDay } from '@fitness-app/shared';
@@ -97,12 +98,21 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     return map;
   }, [planDays]);
 
+  const [search, setSearch] = React.useState('');
+  const [workout, setWorkout] = React.useState('');
+  const title = (s: HistorySessionItem) =>
+    s.prescription
+      ? [s.prescription.program, s.prescription.name].filter(Boolean).join(' · ')
+      : 'Legacy · ' + s.planDayKey;
+  const start = getWeekRange().weekStart;
+  const today = getTodayDateIST();
   // Group sessions by Month Year (newest first)
   const groupedSessions = useMemo(() => {
     const groups: Array<{ month: string; sessions: HistorySessionItem[] }> = [];
     const map = new Map<string, HistorySessionItem[]>();
 
     for (const session of sessions) {
+      if (workout && title(session) !== workout) continue;
       const monthHeader = getMonthYearHeader(session.date);
       let list = map.get(monthHeader);
       if (!list) {
@@ -114,7 +124,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     }
 
     return groups;
-  }, [sessions]);
+  }, [sessions, workout]);
 
   const inverted = !!(dateRange.from && dateRange.to && dateRange.from > dateRange.to);
   const hasActiveFilters = Boolean(
@@ -122,6 +132,8 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   );
 
   const handleClearFilters = () => {
+    setSearch('');
+    setWorkout('');
     onSelectPlanDay?.('');
     onSelectExercise?.('');
     onChangeDateRange?.({ from: '', to: '' });
@@ -198,150 +210,192 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         </div>
       </header>
 
-      {/* Filter Card */}
-      <Card className="flex flex-col gap-4 p-4">
-        {/* Plan Day Chips */}
-        <div className="flex flex-col gap-1.5">
-          <div className="flex items-center justify-between">
-            <span
-              className="font-semibold uppercase tracking-[0.08em]"
-              style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)' }}
-            >
-              Filter by Day
-            </span>
-            {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={handleClearFilters}
-                className="font-semibold hover:opacity-70 transition-opacity"
-                style={{
-                  fontSize: 'var(--text-sm)',
-                  color: 'var(--color-muted)',
-                  minHeight: '32px',
-                  transitionDuration: 'var(--duration-fast)',
-                }}
-              >
-                Clear all
-              </button>
-            )}
-          </div>
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
-            <Chip
-              active={!selectedPlanDay}
-              onClick={() => onSelectPlanDay?.('')}
-              data-testid="filter-chip-all"
-            >
-              All
-            </Chip>
-            {planDays.map((pd) => (
-              <Chip
-                key={pd.key}
-                active={selectedPlanDay === pd.key}
-                onClick={() => onSelectPlanDay?.(pd.key)}
-                data-testid={`filter-chip-${pd.key}`}
-              >
-                {pd.key}
-              </Chip>
-            ))}
-          </div>
-        </div>
-
-        {/* Exercise Dropdown + Date Range */}
-        <div
-          className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3"
-          style={{ borderTop: '1px solid var(--color-border)' }}
+      <div className="switcher">
+        {[
+          ['This week', start, today],
+          ['Last week', shiftDateIST(start, -7), shiftDateIST(start, -1)],
+          ['This month', today.slice(0, 8) + '01', today],
+        ].map(([name, from, to]) => (
+          <button key={name} onClick={() => onChangeDateRange?.({ from, to })}>
+            {name}
+          </button>
+        ))}
+        <button onClick={handleClearFilters}>All time</button>
+      </div>
+      <details open={hasActiveFilters || !!workout}>
+        <summary>Filter {workout}</summary>
+        <select
+          className="w-full"
+          aria-label="Saved program and workout"
+          value={workout}
+          onChange={(e) => setWorkout(e.target.value)}
         >
-          {/* Exercise Dropdown */}
-          <div className="flex flex-col gap-1">
-            <label
-              htmlFor="history-exercise-select"
-              className="font-semibold"
-              style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
-            >
-              Filter by Exercise
-            </label>
-            <select
-              id="history-exercise-select"
-              aria-label="Filter by Exercise"
-              value={selectedExercise}
-              onChange={(e) => onSelectExercise?.(e.target.value)}
-              className="w-full rounded-md px-3 font-medium focus:outline-none"
-              style={{
-                height: 'var(--control-height)',
-                background: 'var(--color-surface-raised)',
-                border: '1px solid var(--color-border)',
-                color: 'var(--color-text)',
-                fontSize: '16px',
-              }}
-            >
-              <option value="">All Exercises</option>
-              {exercises.map((ex) => (
-                <option key={ex.slug} value={ex.slug}>
-                  {ex.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Date Range Inputs */}
-          <div className="flex flex-col gap-1">
-            <span
-              className="font-semibold"
-              style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
-            >
-              Date Range
-            </span>
-            <div className="flex items-center gap-2">
-              <input
-                type="date"
-                aria-label="From date"
-                value={dateRange.from ?? ''}
-                onChange={(e) =>
-                  onChangeDateRange?.({
-                    from: e.target.value,
-                    to: dateRange.to ?? '',
-                  })
-                }
-                className="flex-1 rounded-md px-2.5 font-medium focus:outline-none"
-                style={{
-                  height: 'var(--control-height)',
-                  background: 'var(--color-surface-raised)',
-                  border: '1px solid var(--color-border)',
-                  color: 'var(--color-text)',
-                  fontSize: '14px',
-                  colorScheme: 'dark',
-                }}
-              />
+          <option value="">All loaded workouts</option>
+          {Array.from(new Set(sessions.map(title))).map((t) => (
+            <option key={t}>{t}</option>
+          ))}
+        </select>
+        <Card className="flex flex-col gap-4 p-4">
+          {/* Plan Day Chips */}
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center justify-between">
               <span
-                className="text-xs uppercase tracking-wider font-semibold"
-                style={{ color: 'var(--color-muted)' }}
+                className="font-semibold uppercase tracking-[0.08em]"
+                style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)' }}
               >
-                to
+                Filter by Day
               </span>
-              <input
-                type="date"
-                aria-label="To date"
-                value={dateRange.to ?? ''}
-                onChange={(e) =>
-                  onChangeDateRange?.({
-                    from: dateRange.from ?? '',
-                    to: e.target.value,
-                  })
-                }
-                className="flex-1 rounded-md px-2.5 font-medium focus:outline-none"
-                style={{
-                  height: 'var(--control-height)',
-                  background: 'var(--color-surface-raised)',
-                  border: '1px solid var(--color-border)',
-                  color: 'var(--color-text)',
-                  fontSize: '14px',
-                  colorScheme: 'dark',
-                }}
-              />
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={handleClearFilters}
+                  className="font-semibold hover:opacity-70 transition-opacity"
+                  style={{
+                    fontSize: 'var(--text-sm)',
+                    color: 'var(--color-muted)',
+                    minHeight: '32px',
+                    transitionDuration: 'var(--duration-fast)',
+                  }}
+                >
+                  Clear all
+                </button>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+              <Chip
+                active={!selectedPlanDay}
+                onClick={() => onSelectPlanDay?.('')}
+                data-testid="filter-chip-all"
+              >
+                All
+              </Chip>
+              {planDays.map((pd) => (
+                <Chip
+                  key={pd.key}
+                  active={selectedPlanDay === pd.key}
+                  onClick={() => onSelectPlanDay?.(pd.key)}
+                  data-testid={`filter-chip-${pd.key}`}
+                >
+                  {pd.key}
+                </Chip>
+              ))}
             </div>
           </div>
-        </div>
-      </Card>
+
+          {/* Exercise Dropdown + Date Range */}
+          <div
+            className="grid min-w-0 grid-cols-1 gap-3 pt-3"
+            style={{ borderTop: '1px solid var(--color-border)' }}
+          >
+            {/* Exercise Dropdown */}
+            <div className="flex flex-col gap-1">
+              <label
+                htmlFor="history-exercise-select"
+                className="font-semibold"
+                style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
+              >
+                Filter by Exercise
+              </label>
+              <input
+                type="search"
+                aria-label="Search exercises"
+                placeholder="Search exercises"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              <select
+                id="history-exercise-select"
+                aria-label="Filter by Exercise"
+                value={selectedExercise}
+                onChange={(e) => onSelectExercise?.(e.target.value)}
+                className="w-full rounded-md px-3 font-medium focus:outline-none"
+                style={{
+                  height: 'var(--control-height)',
+                  background: 'var(--color-surface-raised)',
+                  border: '1px solid var(--color-border)',
+                  color: 'var(--color-text)',
+                  fontSize: '16px',
+                }}
+              >
+                <option value="">All Exercises</option>
+                {exercises
+                  .filter(
+                    (e) =>
+                      e.slug === selectedExercise ||
+                      e.name
+                        .toLowerCase()
+                        .replace(/\W/g, '')
+                        .includes(search.toLowerCase().replace(/\W/g, '')),
+                  )
+                  .map((ex) => (
+                    <option key={ex.slug} value={ex.slug}>
+                      {ex.name}
+                    </option>
+                  ))}
+              </select>
+            </div>
+
+            {/* Date Range Inputs */}
+            <div className="flex flex-col gap-1">
+              <span
+                className="font-semibold"
+                style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}
+              >
+                Date Range
+              </span>
+              <div className="flex items-center gap-2">
+                <input
+                  type="date"
+                  aria-label="From date"
+                  value={dateRange.from ?? ''}
+                  onChange={(e) =>
+                    onChangeDateRange?.({
+                      from: e.target.value,
+                      to: dateRange.to ?? '',
+                    })
+                  }
+                  className="flex-1 min-w-0 w-0 rounded-md px-1 font-medium focus:outline-none"
+                  style={{
+                    height: 'var(--control-height)',
+                    background: 'var(--color-surface-raised)',
+                    border: '1px solid var(--color-border)',
+                    color: 'var(--color-text)',
+                    fontSize: '14px',
+                    colorScheme: 'normal',
+                  }}
+                />
+                <span
+                  className="text-xs uppercase tracking-wider font-semibold"
+                  style={{ color: 'var(--color-muted)' }}
+                >
+                  to
+                </span>
+                <input
+                  type="date"
+                  aria-label="To date"
+                  value={dateRange.to ?? ''}
+                  onChange={(e) =>
+                    onChangeDateRange?.({
+                      from: dateRange.from ?? '',
+                      to: e.target.value,
+                    })
+                  }
+                  className="flex-1 min-w-0 w-0 rounded-md px-1 font-medium focus:outline-none"
+                  style={{
+                    height: 'var(--control-height)',
+                    background: 'var(--color-surface-raised)',
+                    border: '1px solid var(--color-border)',
+                    color: 'var(--color-text)',
+                    fontSize: '14px',
+                    colorScheme: 'normal',
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+        </Card>
+      </details>
+      {workout && !groupedSessions.length && <p>No matching sessions on loaded pages.</p>}
 
       {inverted && <p role="alert">Choose an end date on or after the start date.</p>}
       {isLoading && sessions.length === 0 && (
@@ -495,6 +549,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                           )}
                           {sess.editedAt && (
                             <span
+                              hidden
                               className="font-semibold px-2 py-0.5 rounded-sm uppercase tracking-[0.08em]"
                               style={{
                                 fontSize: 'var(--text-overline)',
@@ -558,7 +613,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                               color: 'var(--color-text)',
                             }}
                           >
-                            {sess.planDayKey}
+                            {sess.prescription?.program ?? sess.planDayKey}
                           </span>
                           <span
                             className="font-semibold"
