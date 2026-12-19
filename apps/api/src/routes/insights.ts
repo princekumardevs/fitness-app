@@ -1,6 +1,6 @@
 import { weightsFor } from '../services/workoutHistory.js';
 import {
-  hybridDays,
+  plannedTrainingWeek,
   extraMuscles,
   bodyweight,
   timed,
@@ -874,8 +874,7 @@ insightsRouter.get('/insights/planned-vs-completed-sets', requireAuth, async (re
 
     // Planned sets per exercise from PlanDay
     const block = (await Settings.findOne().lean())?.block;
-    const planDays =
-      block && weekStart >= block.start ? hybridDays(block, weekStart) : await PlanDay.find();
+    const planDays = plannedTrainingWeek(block, weekStart, await PlanDay.find().lean());
     const plannedByExercise: Record<string, number> = {};
     for (const day of planDays) {
       for (const item of day.items) {
@@ -914,7 +913,7 @@ insightsRouter.get('/insights/planned-vs-completed-sets', requireAuth, async (re
       ...Object.keys(completedByExercise),
     ]);
     for (const slug of allExercises) {
-      const muscle = muscleMap.get(slug) ?? 'other';
+      const muscle = muscleMap.get(slug) ?? extraMuscles[slug] ?? 'other';
       if (!muscleData[muscle]) {
         muscleData[muscle] = { planned: 0, completed: 0 };
       }

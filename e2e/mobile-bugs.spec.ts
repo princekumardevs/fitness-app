@@ -4,8 +4,8 @@ async function navigateToActiveWorkout(page: Page) {
   await openToday(page);
   await startWorkout(page);
   await page
+    .getByTestId('exercise-card-incline-db-press')
     .getByRole('button', { name: /Add Set/ })
-    .first()
     .click();
   await expect(page.locator('[data-testid^="set-row-"]').first()).toBeVisible();
 }
@@ -182,6 +182,11 @@ test('Today defers unused insights and new sets start unrated', async ({ page })
 test('another rating resets a paused rest and offline clears survive sync', async ({ page }) => {
   await navigateToActiveWorkout(page);
   const row = page.getByTestId(/^set-row-/).first();
+  // Hybrid sets begin empty. Populate both fields before testing an offline clear.
+  for (const input of await row.getByRole('spinbutton').all()) {
+    await input.fill('8');
+    await input.blur();
+  }
   const rate = row.getByRole('button', { name: '1', exact: true });
   await rate.click();
   await expect(rate).toHaveAttribute('aria-pressed', 'true');

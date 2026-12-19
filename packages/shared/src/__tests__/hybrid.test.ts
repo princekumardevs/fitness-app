@@ -6,6 +6,8 @@ import {
   calculateLiftProgress,
   cutReview,
   hybridDays,
+  plannedTrainingWeek,
+  scheduledDays,
   trainingWeek,
   phase,
   mealDay,
@@ -27,6 +29,28 @@ const block: Block = {
   },
 };
 describe('scheduled switch', () => {
+  it('keeps preview days out of volume and uses the confirmed equipment throughout', () => {
+    const legacy = [{ key: 'D1' }, { key: 'D6' }];
+    expect(plannedTrainingWeek(null, '2026-12-13', legacy)).toEqual(legacy);
+    expect(plannedTrainingWeek(null, '2026-12-20', legacy)).toEqual([{ key: 'D1' }]);
+    expect(plannedTrainingWeek(null, '2026-12-21', legacy)).toEqual(
+      scheduledDays(null, defaultStart),
+    );
+    for (const date of ['2026-12-21', '2026-12-28', '2027-01-04', '2027-03-14']) {
+      const days = scheduledDays(null, date, { saturday: 'Home', consistent: true })!;
+      const items = days.slice(0, 5).flatMap((d) => d.items);
+      const early = date < '2027-01-04';
+      expect(items.filter((i) => !i.skill).reduce((n, i) => n + i.sets, 0)).toBe(early ? 72 : 79);
+      expect(items.filter((i) => i.skill).reduce((n, i) => n + i.sets, 0)).toBe(14);
+      expect(days[5]!.kind).toBe(early ? 'rest' : 'training');
+      const presses = days
+        .flatMap((d) => d.items)
+        .filter((i) => ['pike-push-up', 'seated-db-shoulder-press'].includes(i.exercise));
+      expect(presses.map((i) => i.exercise)).toEqual(
+        Array(early ? 1 : 2).fill('seated-db-shoulder-press'),
+      );
+    }
+  });
   it('resolves local weeks and never restarts', () => {
     const dates = [
       '2026-12-20',

@@ -1,5 +1,7 @@
 import {
   trainingWeek,
+  hybridTraining,
+  trainingSwitch,
   calculateAdherence,
   getDayKeyFromDate,
   getTodayDateIST,
@@ -24,9 +26,12 @@ export async function loadAdherence(weeks: number, today = getTodayDateIST()) {
       .lean(),
     Settings.findOne().select('block.start').lean(),
   ]);
+  const start = settings?.block?.start ?? hybridTraining.start;
+  const switchDate = start === hybridTraining.start ? trainingSwitch : start;
   const required = (date: string, key: string) => {
-    if (!settings?.block || date < settings.block.start) return training.has(key);
-    return trainingWeek(settings.block.start, date) <= 12 && ['D1', 'D2', 'D4', 'D5'].includes(key);
+    if (date < switchDate) return training.has(key);
+    if (date < start) return false;
+    return trainingWeek(start, date) <= 12 && ['D1', 'D2', 'D4', 'D5'].includes(key);
   };
   const training = new Set<string>(
     plan.filter((day) => day.kind === 'training').map((day) => day.key),
@@ -45,18 +50,13 @@ export async function loadAdherence(weeks: number, today = getTodayDateIST()) {
     const { date, planDayKey, skipReason } = session;
     const status = analyticsStatus(session);
     if (!status) continue;
-    if (!plan.length && (!settings?.block || date < settings.block.start)) {
+    if (!plan.length && date < switchDate) {
       // Without a schedule only recorded outcomes are known.
       if (status === 'completed' || status === 'skipped') logged.push({ date, status, skipReason });
       continue;
     }
     if (!required(date, planDayKey)) continue;
-    if (
-      settings?.block &&
-      date >= settings.block.start &&
-      session.prescription?.program !== 'hybrid'
-    )
-      continue;
+    if (date >= switchDate && session.prescription?.program !== 'hybrid') continue;
     const key = slotKey(date, planDayKey);
     if (slots.get(key)?.status !== 'completed') slots.set(key, { date, status, skipReason });
   }
@@ -77,7 +77,7 @@ export async function loadAdherence(weeks: number, today = getTodayDateIST()) {
     };
   });
   return {
-    hasPlan: plan.length > 0 || !!settings?.block,
+    hasPlan: plan.length > 0 || !!settings?.block || today >= switchDate,
     sessions,
     adherence: summarize(from, today),
     weeklyBreakdown,

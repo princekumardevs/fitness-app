@@ -7,7 +7,7 @@ function daysAgo(n: number): string {
 }
 
 test.describe('Pull-Up Variant Card History Isolation', () => {
-  test('Pull A (D2) Weighted Pull-Up card shows only weighted history, never Pull B BW sets', async ({
+  test('Upper A inherits Pull A (D2) Weighted Pull-Up card shows only weighted history, never Pull B BW sets', async ({
     page,
   }, testInfo) => {
     const uid = Date.now();
@@ -70,9 +70,9 @@ test.describe('Pull-Up Variant Card History Isolation', () => {
       expect(setRes.ok()).toBeTruthy();
     }
 
-    // 3. Open the app, select D2 (Pull A) on the Plan day selector, and start workout
+    // 3. The new Upper A day should carry over legacy weighted history.
     await openToday(page);
-    await startWorkout(page, 'D2');
+    await startWorkout(page, 'D1');
     // 4. Locate the Weighted Pull-Up <article> card and assert its LAST line
     const weightedCard = page
       .locator('article')

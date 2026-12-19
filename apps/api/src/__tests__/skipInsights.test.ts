@@ -8,8 +8,8 @@
  *
  * Uses MongoMemoryServer — must be run with BypassSandbox: true (network needed).
  */
-import { getTodayDateIST } from '@fitness-app/shared';
-import { vi, describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import { getTodayDateIST, scheduledDays } from '@fitness-app/shared';
+import { vi, describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
 import request from 'supertest';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import jwt from 'jsonwebtoken';
@@ -19,13 +19,23 @@ import { Session } from '../models/Session.js';
 import { SetLog, type ISetLog } from '../models/SetLog.js';
 import { Exercise } from '../models/Exercise.js';
 import { PlanDay } from '../models/PlanDay.js';
+import { loadAdherence } from '../services/adherence.js';
 import { get_exercise_history, get_volume } from '../services/coachTools.js';
 
 let mongod: MongoMemoryServer;
 let token: string;
 let setCounter = 0;
 
-const today = getTodayDateIST();
+// These fixtures represent unprescribed sessions before the Hybrid switch.
+function legacyDates() {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-17T07:00:00Z'));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+}
 
 beforeAll(async () => {
   mongod = await MongoMemoryServer.create();
@@ -63,7 +73,7 @@ async function seedExercise(slug: string, name: string, muscle: string) {
 
 async function seedSession(overrides: Record<string, unknown> = {}) {
   return Session.create({
-    date: today,
+    date: getTodayDateIST(),
     planDayKey: 'D1',
     status: 'completed',
     ...overrides,
@@ -88,7 +98,18 @@ async function seedSet(sessionId: ISetLog['sessionId'], overrides: Record<string
 
 // ─── GET /api/v1/insights/skip-reasons ───────────────────────────────────────
 
+it('counts only four Hybrid days from Monday and leaves the opening weekend free', async () => {
+  await PlanDay.create({ key: 'D6', kind: 'training', name: 'Legs B', items: [] });
+  const weekend = await loadAdherence(1, '2026-12-20');
+  expect(weekend.adherence.plannedSessions).toBe(0);
+  await seedSession({ date: '2026-12-21', prescription: scheduledDays(null, '2026-12-21')![0] });
+  await seedSession({ date: '2026-12-22', planDayKey: 'D2' });
+  const first = await loadAdherence(1, '2026-12-27');
+  expect(first.adherence).toMatchObject({ plannedSessions: 4, completedSessions: 1 });
+});
+
 describe('historical completion', () => {
+  legacyDates();
   const insights = (path: string) =>
     request(app)
       .get('/api/v1/insights/' + path)
@@ -114,7 +135,7 @@ describe('historical completion', () => {
     ];
     for (const [i, row] of rows.entries()) {
       const { insertedId } = await Session.collection.insertOne({
-        date: today,
+        date: getTodayDateIST(),
         planDayKey: 'D1',
         ...row,
       });
@@ -287,6 +308,7 @@ describe('GET /api/v1/insights/planned-vs-completed-sets', () => {
 // ─── GET /api/v1/insights/adherence ──────────────────────────────────────────
 
 describe('GET /api/v1/insights/adherence', () => {
+  legacyDates();
   it('returns 100% adherence with all completed sessions', async () => {
     await seedSession({ status: 'completed' });
     await seedSession({ status: 'completed' });
