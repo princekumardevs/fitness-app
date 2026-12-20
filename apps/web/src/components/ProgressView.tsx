@@ -26,6 +26,31 @@ import {
   exerciseName,
   isSkill,
 } from '@fitness-app/shared';
+
+const RECENT_KEY = 'fittrack:recent-strength';
+const LOWER = /squat|lunge|rdl|deadlift|calf|leg|ham|glute|hip|pistol/;
+const SKILL = (slug: string) => isSkill(slug) || /handstand|l-sit|dip|muscle-up/.test(slug);
+function groupOf(slug: string) {
+  if (SKILL(slug)) return 'Skills';
+  if (LOWER.test(slug)) return 'Lower';
+  return 'Upper';
+}
+function readRecent() {
+  try {
+    const value = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]');
+    return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+function rememberRecent(slug: string) {
+  try {
+    const next = [slug, ...readRecent().filter((s) => s !== slug)].slice(0, 6);
+    localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+  } catch {
+    /* ignore local storage failures */
+  }
+}
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api/client.ts';
 function Skill({ slug, select }: { slug: string; select: () => void }) {
@@ -123,12 +148,16 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
   const [metric, setMetric] = React.useState('Reps');
   const [range, setRange] = React.useState(0);
   const [searchFilter, setSearchFilter] = React.useState('');
+  const [group, setGroup] = React.useState<'Recent' | 'All' | 'Upper' | 'Lower' | 'Skills'>('All');
+  const [recent, setRecent] = React.useState<string[]>(() => readRecent());
 
   const exercises =
     availableExercises && availableExercises.length > 0 ? availableExercises : DEFAULT_EXERCISES;
+  React.useEffect(() => {
+    setRecent((current) => (current.includes(selectedExercise) ? current : readRecent()));
+  }, [selectedExercise]);
 
   const filteredExercises = React.useMemo(() => {
-    if (!searchFilter.trim()) return exercises;
     const normalize = (s: string) =>
       s
         .toLowerCase()
@@ -138,15 +167,25 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
         .replaceAll('romaniandeadlift', 'rdl')
         .replaceAll('pullups', 'pullup');
     const term = normalize(searchFilter);
-    return exercises.filter((e) =>
-      [
-        e.label,
-        e.slug,
-        e.slug.split('-').reverse().join(' '),
-        e.slug === 'pull-up-bw' ? 'bw pull up' : '',
-      ].some((s) => normalize(s).includes(term)),
-    );
-  }, [exercises, searchFilter]);
+    const bySearch = !term
+      ? exercises
+      : exercises.filter((e) =>
+          [
+            e.label,
+            e.slug,
+            e.slug.split('-').reverse().join(' '),
+            e.slug === 'pull-up-bw' ? 'bw pull up' : '',
+          ].some((s) => normalize(s).includes(term)),
+        );
+    if (group === 'All') return bySearch;
+    if (group === 'Recent') {
+      const order = new Map(recent.map((slug, i) => [slug, i]));
+      return bySearch
+        .filter((e) => order.has(e.slug))
+        .sort((a, b) => (order.get(a.slug) ?? 99) - (order.get(b.slug) ?? 99));
+    }
+    return bySearch.filter((e) => groupOf(e.slug) === group);
+  }, [exercises, searchFilter, group, recent]);
 
   const history = liftProgress?.history ?? [];
   const bw = bodyweight(selectedExercise);
@@ -325,19 +364,27 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
 
           {/* Exercise picker */}
           <div className="flex flex-col gap-2">
-            <div>
+            <div className="flex flex-wrap gap-2 items-center">
+              <div className="switcher" aria-label="Exercise groups">
+                {(['Recent', 'All', 'Upper', 'Lower', 'Skills'] as const).map((name) => (
+                  <button key={name} aria-pressed={group === name} onClick={() => setGroup(name)}>
+                    {name}
+                  </button>
+                ))}
+              </div>
               {exercises.length > 6 && (
                 <input
-                  type="text"
+                  type="search"
                   aria-label="Search exercises"
                   placeholder={'Search ' + exercises.length + ' exercises'}
                   value={searchFilter}
                   onChange={(e) => setSearchFilter(e.target.value)}
-                  className="rounded-md px-2 py-1 text-base focus:outline-none w-full"
+                  className="rounded-md px-2 py-1 text-base focus:outline-none min-w-0 flex-1"
                   style={{
                     background: 'var(--color-surface-raised)',
                     border: '1px solid var(--color-border)',
                     color: 'var(--color-text)',
+                    minHeight: 'var(--tap-min)',
                   }}
                 />
               )}
@@ -349,6 +396,8 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
                   type="button"
                   aria-pressed={selectedExercise === ex.slug}
                   onClick={() => {
+                    rememberRecent(ex.slug);
+                    setRecent(readRecent());
                     onSelectExercise(ex.slug);
                     setSearchFilter('');
                   }}
@@ -376,7 +425,9 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
                   className="py-2 px-1"
                   style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}
                 >
-                  No matching exercise
+                  {group === 'Recent' && !searchFilter.trim()
+                    ? 'No recent exercises yet.'
+                    : 'No matching exercise'}
                 </span>
               )}
             </div>
