@@ -21,18 +21,29 @@ describe('SyncStatusBadge', () => {
     vi.restoreAllMocks();
   });
 
-  it('shows Synced when online with no pending ops', async () => {
-    vi.mocked(syncManager.getPendingSyncCount).mockResolvedValue(0);
-    vi.mocked(syncManager.getFailedSyncOperations).mockResolvedValue([]);
-    vi.mocked(syncManager.isSyncFlushing).mockReturnValue(false);
-    vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(true);
+  it.each([null, '2026-12-20T08:15:00.000Z'])(
+    'shows a standalone Synced label with last sync %s',
+    async (lastSync) => {
+      vi.mocked(syncManager.getLastSuccessfulSyncAt).mockReturnValue(lastSync);
+      vi.mocked(syncManager.getPendingSyncCount).mockResolvedValue(0);
+      vi.mocked(syncManager.getFailedSyncOperations).mockResolvedValue([]);
+      vi.mocked(syncManager.isSyncFlushing).mockReturnValue(false);
+      vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(true);
 
-    await act(async () => {
-      render(<SyncStatusBadge />);
-    });
+      const { container } = render(<SyncStatusBadge />);
+      await screen.findByText('Synced');
 
-    expect(screen.getByText(/Synced/)).toBeTruthy();
-  });
+      const time = container.querySelector('time');
+      if (lastSync) {
+        expect(time?.dateTime).toBe(lastSync);
+        expect(time?.textContent).toBe(
+          new Date(lastSync).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
+        );
+      } else {
+        expect(time).toBeNull();
+      }
+    },
+  );
 
   it('shows Offline when navigator.onLine is false', async () => {
     vi.mocked(syncManager.getPendingSyncCount).mockResolvedValue(2);

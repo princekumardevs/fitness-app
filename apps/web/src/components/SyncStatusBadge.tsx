@@ -118,10 +118,16 @@ export const SyncStatusBadge: React.FC = () => {
       );
     }
 
-    const syncedLabel = lastSync
-      ? 'Synced ' +
-        new Date(lastSync).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-      : 'Synced';
+    const syncedLabel = lastSync ? (
+      <>
+        <span>Synced</span>{' '}
+        <time dateTime={lastSync}>
+          {new Date(lastSync).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+        </time>
+      </>
+    ) : (
+      'Synced'
+    );
     return (
       <div className="flex items-center gap-1.5 text-xs font-mono" aria-live="polite">
         <span className="inline-block h-2 w-2 rounded-full bg-muted" aria-hidden="true" />
