@@ -11,6 +11,7 @@ vi.mock('../db/syncManager.js', () => ({
   isSyncFlushing: vi.fn(),
   subscribeToSyncStatus: vi.fn(() => () => {}),
   flushSyncQueue: vi.fn(),
+  getLastSuccessfulSyncAt: vi.fn(() => null),
 }));
 
 import * as syncManager from '../db/syncManager.js';
@@ -30,7 +31,7 @@ describe('SyncStatusBadge', () => {
       render(<SyncStatusBadge />);
     });
 
-    expect(screen.getByText('Synced')).toBeTruthy();
+    expect(screen.getByText(/Synced/)).toBeTruthy();
   });
 
   it('shows Offline when navigator.onLine is false', async () => {

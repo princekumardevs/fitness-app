@@ -7,6 +7,7 @@ import {
   isSyncFlushing,
   subscribeToSyncStatus,
   flushSyncQueue,
+  getLastSuccessfulSyncAt,
 } from '../db/syncManager.js';
 import type { SyncQueueItem } from '../db/index.js';
 
@@ -26,6 +27,7 @@ export const SyncStatusBadge: React.FC = () => {
   });
   const [checked, setChecked] = useState(false);
   const [showFailed, setShowFailed] = useState(false);
+  const [lastSync, setLastSync] = useState<string | null>(() => getLastSuccessfulSyncAt());
 
   const refresh = useCallback(async () => {
     const [pending, failedOps] = await Promise.all([
@@ -38,6 +40,7 @@ export const SyncStatusBadge: React.FC = () => {
       failedOps,
       isSyncing: isSyncFlushing(),
     });
+    setLastSync(getLastSuccessfulSyncAt());
     setChecked(true);
   }, []);
 
@@ -115,11 +118,15 @@ export const SyncStatusBadge: React.FC = () => {
       );
     }
 
+    const syncedLabel = lastSync
+      ? 'Synced ' +
+        new Date(lastSync).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+      : 'Synced';
     return (
       <div className="flex items-center gap-1.5 text-xs font-mono" aria-live="polite">
         <span className="inline-block h-2 w-2 rounded-full bg-muted" aria-hidden="true" />
         <span className="text-muted font-medium">
-          {!checked ? 'Checking…' : state.failedOps.length ? 'Needs retry' : 'Synced'}
+          {!checked ? 'Checking...' : state.failedOps.length ? 'Needs retry' : syncedLabel}
         </span>
       </div>
     );

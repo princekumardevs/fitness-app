@@ -113,7 +113,7 @@ export const PRTimelineCard: React.FC<PRTimelineCardProps> = ({ events }) => {
           aria-label="How PRs are calculated"
           className="text-sm font-mono text-muted hover:text-primary transition-colors flex items-center gap-1 min-h-[44px]"
         >
-          <span>{showFormula ? '▾ Hide formula' : '▸ How PRs are calculated?'}</span>
+          <span>{showFormula ? '▾ Hide formula' : '▸ How PRs are calculated'}</span>
         </button>
 
         {showFormula && (

@@ -381,6 +381,21 @@ export function startSyncManager() {
 
 type SyncReply = Awaited<ReturnType<typeof apiClient.sync>>;
 type Totals = { syncedCount: number; failedCount: number };
+const LAST_SYNC_KEY = 'fittrack:last-successful-sync';
+export function getLastSuccessfulSyncAt() {
+  try {
+    return localStorage.getItem(LAST_SYNC_KEY);
+  } catch {
+    return null;
+  }
+}
+function markSyncSuccess() {
+  try {
+    localStorage.setItem(LAST_SYNC_KEY, new Date().toISOString());
+  } catch {
+    /* ignore */
+  }
+}
 
 function matches(item: SyncQueueItem, current: SyncQueueItem | undefined) {
   return (
@@ -536,6 +551,7 @@ export async function flushSyncQueue(): Promise<Totals> {
       totals.failedCount += result.failedCount;
       if (!flushRequested) await scheduleRetry();
     } while (flushRequested && !disposed && !authPaused && online());
+    if (totals.failedCount === 0) markSyncSuccess();
     return totals;
   } catch (error) {
     // A manual flush can also preempt a pending timer. Retry a failed
