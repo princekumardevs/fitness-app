@@ -22,6 +22,7 @@ import {
   type PainLogItem,
 } from '@fitness-app/shared';
 import { api, ApiError } from './api/client.ts';
+import { summaryLabel, workoutSummary } from './workoutSummary.ts';
 import { BlockPanel, blockKey } from './components/BlockPanel.tsx';
 import {
   phase,
@@ -52,33 +53,47 @@ import { newSet, operation, recordId, refreshAfterSync, write } from './db/queue
 import { fetchWorkoutList, fetchDailyLog, fetchSession } from './db/syncCache.ts';
 import { usePWAInstall } from './hooks/usePWAInstall.ts';
 
-// Lazy-load secondary views to keep initial bundle tiny and fast
-const SessionLogger = React.lazy(() =>
-  import('./components/SessionLogger.tsx').then((m) => ({ default: m.SessionLogger })),
+function ViewUnavailable() {
+  return (
+    <div role="alert" className="max-w-xl mx-auto p-4 text-center">
+      <p>Couldn’t load this screen. Check your connection and reload FitTrack.</p>
+      <button className="min-h-11 px-3 underline" onClick={() => window.location.reload()}>
+        Reload FitTrack
+      </button>
+    </div>
+  );
+}
+
+// An older tab can request a retired chunk. Keep navigation usable and let the
+// user choose when to reload so an active workout isn't interrupted.
+function lazyView<P extends object>(load: () => Promise<React.FC<P>>) {
+  return React.lazy<React.FC<P>>(async () => ({
+    default: await load().catch(() => ViewUnavailable),
+  }));
+}
+
+const SessionLogger = lazyView(
+  async () => (await import('./components/SessionLogger.tsx')).SessionLogger,
 );
-const VolumeView = React.lazy(() =>
-  import('./components/VolumeView.tsx').then((m) => ({ default: m.VolumeView })),
+const VolumeView = lazyView(async () => (await import('./components/VolumeView.tsx')).VolumeView);
+const ProgressView = lazyView(
+  async () => (await import('./components/ProgressView.tsx')).ProgressView,
 );
-const ProgressView = React.lazy(() =>
-  import('./components/ProgressView.tsx').then((m) => ({ default: m.ProgressView })),
+const DailyView = lazyView(async () => (await import('./components/DailyView.tsx')).DailyView);
+const HistoryView = lazyView(
+  async () => (await import('./components/HistoryView.tsx')).HistoryView,
 );
-const DailyView = React.lazy(() =>
-  import('./components/DailyView.tsx').then((m) => ({ default: m.DailyView })),
+const SessionDetailView = lazyView(
+  async () => (await import('./components/SessionDetailView.tsx')).SessionDetailView,
 );
-const HistoryView = React.lazy(() =>
-  import('./components/HistoryView.tsx').then((m) => ({ default: m.HistoryView })),
+const AddPastSessionModal = lazyView(
+  async () => (await import('./components/AddPastSessionModal.tsx')).AddPastSessionModal,
 );
-const SessionDetailView = React.lazy(() =>
-  import('./components/SessionDetailView.tsx').then((m) => ({ default: m.SessionDetailView })),
+const RecycleBinView = lazyView(
+  async () => (await import('./components/RecycleBinView.tsx')).RecycleBinView,
 );
-const AddPastSessionModal = React.lazy(() =>
-  import('./components/AddPastSessionModal.tsx').then((m) => ({ default: m.AddPastSessionModal })),
-);
-const RecycleBinView = React.lazy(() =>
-  import('./components/RecycleBinView.tsx').then((m) => ({ default: m.RecycleBinView })),
-);
-const CoachChatView = React.lazy(() =>
-  import('./components/CoachChatView.tsx').then((m) => ({ default: m.CoachChatView })),
+const CoachChatView = lazyView(
+  async () => (await import('./components/CoachChatView.tsx')).CoachChatView,
 );
 
 function active(s: ISession) {
@@ -89,6 +104,20 @@ function active(s: ISession) {
     (s.status === 'in_progress' || (!s.status && !!s.startedAt))
   );
 }
+
+// Measurements are online-only. Keep a failed submission in this tab for a manual retry.
+function measurementDraft(date: string): IMeasurement | undefined {
+  try {
+    const saved = sessionStorage.getItem('measurement-draft:' + date);
+    if (saved) {
+      const draft = JSON.parse(saved) as IMeasurement;
+      if (draft.date === date) return draft;
+    }
+  } catch {
+    // Tab storage may be unavailable.
+  }
+}
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -132,7 +161,7 @@ function MainApp() {
       window.removeEventListener('focus', tick);
     };
   }, []);
-  const [selectedKey, setSelectedKey] = useState<PlanDayKey>(() => getDayKeyFromDate(todayDate));
+  const [manualKey, setSelectedKey] = useState<PlanDayKey>();
   const [mainTab, setMainTab] = useState<
     'training' | 'volume' | 'progress' | 'daily' | 'history' | 'coach' | 'more'
   >('training');
@@ -169,9 +198,10 @@ function MainApp() {
   const [sessionToDeleteId, setSessionToDeleteId] = useState<string | null>(null);
   const [undoSession, setUndoSession] = useState<{ id: string; pending: boolean } | null>(null);
   const [lastFinishRecap, setLastFinishRecap] = useState<{
+    sessionId: string;
     planDayKey: string;
     name: string;
-    sets: number;
+    summary: string;
     durationMin?: number;
   } | null>(null);
   const [restoringSessionId, setRestoringSessionId] = useState<string | null>(null);
@@ -211,7 +241,7 @@ function MainApp() {
     if (priorDay.current === todayDate) return;
     const prior = priorDay.current;
     priorDay.current = todayDate;
-    setSelectedKey(getDayKeyFromDate(todayDate));
+    setSelectedKey(undefined);
     setSelectedVolumeWeek((d) => (d === prior ? todayDate : d));
     if (mainTab !== 'daily') setSelectedDailyDate((d) => (d === prior ? todayDate : d));
     void qc.invalidateQueries();
@@ -302,7 +332,6 @@ function MainApp() {
     [schedule, options, todayDate, originalDays, easyKey],
   );
   const planFor = (date: string) => scheduledDays(schedule, date, options) ?? originalDays;
-  const selectedPlan = planDays.find((d) => d.key === selectedKey);
   // Handle 401 auth error
   useEffect(() => {
     if (planError instanceof ApiError && planError.status === 401) {
@@ -326,10 +355,28 @@ function MainApp() {
 
   const ongoingTodaySession = todaySessions.find(active);
 
-  // Today's session matching selected day key
-  const todaySessionForSelectedKey = todaySessions.find(
-    (s) => s.date === todayDate && s.planDayKey === selectedKey && !s.deletedAt,
+  // The sessions query also returns older unfinished workouts. Only today's
+  // records can override the weekday, and a manual preview wins until rollover.
+  const datedSessions = todaySessions.filter((s) => s.date === todayDate && !s.deletedAt);
+  function scheduledSession(rows: ISession[]) {
+    return (
+      rows.find(active) ??
+      rows.find((s) => s.status === 'planned') ??
+      rows.find((s) => s.status === 'skipped')
+    );
+  }
+  const scheduled = scheduledSession(datedSessions);
+  const scheduledKey =
+    planDays.find((day) => day.key === scheduled?.planDayKey)?.key ?? getDayKeyFromDate(todayDate);
+  const selectedKey = manualKey ?? scheduledKey;
+  const todaySessionForSelectedKey = scheduledSession(
+    datedSessions.filter((s) => s.planDayKey === selectedKey),
   );
+  const savedPlan = todaySessionForSelectedKey?.prescription;
+  const todayPlans = savedPlan
+    ? planDays.map((day) => (day.key === savedPlan.key ? savedPlan : day))
+    : planDays;
+  const selectedPlan = todayPlans.find((d) => d.key === selectedKey);
   const isTodaySkipped = todaySessionForSelectedKey?.status === 'skipped';
   const todaySkipReason = todaySessionForSelectedKey?.skipReason;
   const todaySkipNote = todaySessionForSelectedKey?.skipNote;
@@ -600,17 +647,8 @@ function MainApp() {
   // Start session mutation
   const startSessionMutation = useMutation({
     mutationFn: async (key: PlanDayKey) => {
-      // 1. If there's already an active/unfinished session for this exact day key, resume it
-      const matchingOngoing = todaySessions.find(
-        (s) => active(s) && s.date === todayDate && s.planDayKey === key,
-      );
-      if (matchingOngoing) return matchingOngoing;
-      const planned = todaySessions.find(
-        (s) =>
-          s.date === todayDate &&
-          s.planDayKey === key &&
-          (s.status === 'planned' || s.status === 'skipped'),
-      );
+      const planned = scheduledSession(datedSessions.filter((s) => s.planDayKey === key));
+      if (planned && active(planned)) return planned;
       if (planned?._id)
         return api.updateSession(planned._id, { status: 'in_progress', finishedAt: null });
       const prescription = planDays.find((d) => d.key === key && d.program);
@@ -695,6 +733,9 @@ function MainApp() {
 
   const skipDayMutation = useMutation({
     mutationFn: async (data: SkipConfirmData) => {
+      if (todaySessionForSelectedKey?.status === 'planned' && todaySessionForSelectedKey._id) {
+        return api.skipSession(todaySessionForSelectedKey._id, data);
+      }
       return api.skipDay({
         date: todayDate,
         planDayKey: selectedKey,
@@ -712,7 +753,10 @@ function MainApp() {
       qc.invalidateQueries({ queryKey: ['history'] });
       qc.invalidateQueries({ queryKey: ['insights'] });
       setUndoSnackbarInfo({
-        message: 'Day marked as skipped',
+        message:
+          session.shiftRestOfWeek || session.multiDayEnd
+            ? 'Skipped. Undo applies to today only.'
+            : 'Day marked as skipped',
         onUndo: async () => {
           if (session._id) {
             await api.undoSkip(session._id);
@@ -1002,6 +1046,7 @@ function MainApp() {
     onSuccess: (result, sessionId) => {
       setSessionToDeleteId(null);
       if (result === 'applied' || result === 'queued') {
+        setLastFinishRecap((recap) => (recap?.sessionId === sessionId ? null : recap));
         setSelectedHistorySessionId(null);
         setUndoSession({ id: sessionId, pending: result === 'queued' });
       }
@@ -1034,26 +1079,16 @@ function MainApp() {
     onSuccess: (result) => {
       if (result === 'conflict') throw new Error('Finish conflict');
       const finished = activeSessionData;
-      if (finished) {
-        const loggedSets = (finished.sets ?? []).filter(
-          (s) =>
-            !s.deletedAt &&
-            !s.isWarmup &&
-            s.status !== 'skipped' &&
-            s.status !== 'planned' &&
-            (s.seconds ?? s.reps ?? 0) > 0,
-        ).length;
+      if (finished && activeSessionId && currentPlanDay) {
         const started = finished.startedAt ? new Date(finished.startedAt).getTime() : NaN;
         const durationMin = Number.isFinite(started)
           ? Math.max(1, Math.round((Date.now() - started) / 60000))
           : undefined;
         setLastFinishRecap({
+          sessionId: activeSessionId,
           planDayKey: finished.planDayKey,
-          name:
-            finished.prescription?.name ??
-            originalDays.find((p) => p.key === finished.planDayKey)?.name ??
-            finished.planDayKey,
-          sets: loggedSets,
+          name: currentPlanDay.name,
+          summary: summaryLabel(workoutSummary(currentPlanDay.items, finished.sets)),
           durationMin,
         });
       }
@@ -1113,12 +1148,34 @@ function MainApp() {
   });
 
   const saveMeasurementMutation = useMutation({
-    mutationFn: (data: Partial<IMeasurement>) => api.saveMeasurement(selectedDailyDate, data),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['measurements'] });
+    mutationFn: ({ date, ...data }: IMeasurement) => api.saveMeasurement(date, data),
+    onError: (_, draft) => {
+      try {
+        sessionStorage.setItem('measurement-draft:' + draft.date, JSON.stringify(draft));
+      } catch {
+        // The form also retains the draft in memory.
+      }
+    },
+    onSuccess: (saved) => {
+      try {
+        sessionStorage.removeItem('measurement-draft:' + saved.date);
+      } catch {
+        // Tab storage may be unavailable.
+      }
+      qc.setQueryData<IMeasurement[]>(['measurements'], (rows = []) => [
+        ...rows.filter((m) => m.date !== saved.date),
+        saved,
+      ]);
+      void qc.invalidateQueries({ queryKey: ['measurements'] });
     },
   });
 
+  const { variables: submittedMeasurement, status: measurementStatus } = saveMeasurementMutation;
+  const failedMeasurement = useMemo(() => {
+    if (submittedMeasurement?.date === selectedDailyDate && measurementStatus === 'error')
+      return submittedMeasurement;
+    return measurementDraft(selectedDailyDate);
+  }, [selectedDailyDate, submittedMeasurement, measurementStatus]);
   const currentMeasurement = measurements.find((m) => m.date === selectedDailyDate);
 
   const handleLoginSubmit = (e: React.FormEvent) => {
@@ -1628,9 +1685,12 @@ function MainApp() {
             latestWeightInfo={weightInsights.latest}
             measurementsLoading={measurementsLoading}
             measurementsError={measurementsError}
-            currentMeasurement={currentMeasurement}
+            currentMeasurement={failedMeasurement ?? currentMeasurement}
+            measurementSaveFailed={!!failedMeasurement}
             measurementHistory={measurements}
-            onSaveMeasurement={(data) => saveMeasurementMutation.mutate(data)}
+            onSaveMeasurement={(data) =>
+              saveMeasurementMutation.mutate({ ...data, date: selectedDailyDate })
+            }
             isSavingMeasurement={saveMeasurementMutation.isPending}
             trendBand={weeklyStats?.trendBand}
             projection4={weeklyStats?.projection4}
@@ -1676,7 +1736,7 @@ function MainApp() {
                   {lastFinishRecap.planDayKey} · {lastFinishRecap.name}
                 </p>
                 <p className="text-sm text-muted mt-1">
-                  {lastFinishRecap.sets} {lastFinishRecap.sets === 1 ? 'set' : 'sets'} logged
+                  {lastFinishRecap.summary}
                   {lastFinishRecap.durationMin ? ` · ${lastFinishRecap.durationMin} min` : ''}
                 </p>
               </div>
@@ -1731,7 +1791,8 @@ function MainApp() {
             starting={startSessionMutation.isPending}
             startFailed={startSessionMutation.isError}
             dateStr={todayDate}
-            planDays={planDays}
+            planDays={todayPlans}
+            scheduledKey={scheduledKey}
             selectedKey={selectedKey}
             onSelectKey={setSelectedKey}
             onStartSession={(key) => startSessionMutation.mutate(key)}
@@ -1783,7 +1844,7 @@ function MainApp() {
             onPlan={() => setMainTab('more')}
             onCoach={() => handleAskCoach()}
           />
-          {(blockQuery.isSuccess || !navigator.onLine) && (
+          {!savedPlan && (blockQuery.isSuccess || !navigator.onLine) && (
             <BlockPanel
               schedule={schedule}
               key={block?.start ?? 'preview'}

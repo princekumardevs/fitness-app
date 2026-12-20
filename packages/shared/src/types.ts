@@ -190,15 +190,15 @@ export function resolveExerciseStatus(
 export interface IDailyLog {
   _id?: string;
   date: string;
-  weightKg?: number;
-  steps?: number;
-  sleepHours?: number;
+  weightKg?: number | null;
+  steps?: number | null;
+  sleepHours?: number | null;
   calories?: number | null;
   calorieRevision?: string;
   caloriesComplete?: boolean;
   confirmedCalories?: number;
-  proteinG?: number;
-  note?: string;
+  proteinG?: number | null;
+  note?: string | null;
 }
 
 export interface IMeasurement {

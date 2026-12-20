@@ -343,6 +343,27 @@ describe('SessionDetailView', () => {
     expect(onAddSet).toHaveBeenCalledWith('incline-db-press');
   });
 
+  it('keeps an immediate rep edit when the server assigns a new row its ID', async () => {
+    const onUpdateSet = vi.fn();
+    const draw = (_id?: string) => (
+      <SessionDetailView
+        session={{ ...mockSession, sets: [{ ...mockSession.sets[0]!, _id, reps: undefined }] }}
+        planDays={mockPlanDays}
+        onUpdateSet={onUpdateSet}
+        isLoading={false}
+        onBack={vi.fn()}
+      />
+    );
+    const view = render(draw());
+    fireEvent.click(screen.getByRole('button', { name: /Edit Workout/i }));
+    const input = screen.getByLabelText('Reps');
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: '9' } });
+    view.rerender(draw('server-id'));
+    expect(screen.getByLabelText('Reps')).toBe(input);
+    await vi.waitFor(() => expect(onUpdateSet).toHaveBeenCalledWith('c-set-1', { reps: 9 }));
+  });
+
   it('allows updating a set', () => {
     const onUpdateSet = vi.fn();
     const onDeleteSet = vi.fn();

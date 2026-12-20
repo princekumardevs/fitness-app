@@ -660,7 +660,7 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
                     size="sm"
                     onClick={() => onUndoSkipSession(session._id!)}
                   >
-                    Undo Skip
+                    Undo Skip for this day
                   </Button>
                 )}
               </div>
@@ -1084,7 +1084,7 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
                 // Editable set rows using the existing SetRow component
                 <div className="flex flex-col gap-2.5 pt-1">
                   {sets.map((s, idx) => (
-                    <div key={s._id ?? s.clientId ?? idx} className="relative">
+                    <div key={s.clientId || s._id || idx} className="relative">
                       {/* Up/down reorder buttons */}
                       {onReorderSets && (
                         <div className="absolute -left-1 top-1/2 -translate-y-1/2 flex flex-col gap-0.5 z-10">

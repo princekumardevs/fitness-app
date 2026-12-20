@@ -28,7 +28,8 @@ import {
 } from '@fitness-app/shared';
 
 const RECENT_KEY = 'fittrack:recent-strength';
-const LOWER = /squat|lunge|rdl|deadlift|calf|leg|ham|glute|hip|pistol/;
+const LOWER =
+  /(?:^|-)(?:squat|lunge|rdl|deadlift|calf|leg|ham(?:string)?|glute|hip|pistol)s?(?:-|$)/;
 const SKILL = (slug: string) => isSkill(slug) || /handstand|l-sit|dip|muscle-up/.test(slug);
 function groupOf(slug: string) {
   if (SKILL(slug)) return 'Skills';
@@ -240,6 +241,7 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
               slug={slug}
               select={() => {
                 onShowStrength?.();
+                setGroup('Skills');
                 setSearchFilter('');
                 onSelectExercise(slug);
               }}

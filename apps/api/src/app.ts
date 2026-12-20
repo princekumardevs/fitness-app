@@ -86,7 +86,11 @@ const webDistPath = path.resolve(__dirname, '../../web/dist');
 if (fs.existsSync(webDistPath)) {
   app.use(express.static(webDistPath));
   app.get('*', (req, res, next) => {
-    if (req.path.startsWith('/api')) {
+    if (
+      req.path.startsWith('/api') ||
+      req.path.startsWith('/assets/') ||
+      req.path.startsWith('/fonts/')
+    ) {
       return next();
     }
     res.sendFile(path.join(webDistPath, 'index.html'));

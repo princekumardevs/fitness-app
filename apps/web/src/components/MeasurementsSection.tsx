@@ -8,6 +8,7 @@ export interface MeasurementsSectionProps {
   history?: IMeasurement[];
   onSave: (data: Partial<IMeasurement>) => void;
   isSaving?: boolean;
+  saveFailed?: boolean;
 }
 
 const inputCls =
@@ -19,6 +20,7 @@ export const MeasurementsSection: React.FC<MeasurementsSectionProps> = ({
   history = [],
   onSave,
   isSaving = false,
+  saveFailed = false,
 }) => {
   const [waist, setWaist] = useState<string>('');
   const [chest, setChest] = useState<string>('');
@@ -26,8 +28,14 @@ export const MeasurementsSection: React.FC<MeasurementsSectionProps> = ({
   const [shoulders, setShoulders] = useState<string>('');
   const [notes, setNotes] = useState<string>('');
   const [error, setError] = useState<string>('');
+  const [dirty, setDirty] = useState(false);
+  const wasSaving = React.useRef(false);
 
   useEffect(() => {
+    const justSaved = wasSaving.current && !isSaving && !saveFailed;
+    wasSaving.current = isSaving;
+    if (isSaving || (dirty && !justSaved)) return;
+    setDirty(false);
     setError('');
     setWaist(currentMeasurement?.waist !== undefined ? String(currentMeasurement.waist) : '');
     setChest(currentMeasurement?.chest !== undefined ? String(currentMeasurement.chest) : '');
@@ -36,7 +44,7 @@ export const MeasurementsSection: React.FC<MeasurementsSectionProps> = ({
       currentMeasurement?.shoulders !== undefined ? String(currentMeasurement.shoulders) : '',
     );
     setNotes(currentMeasurement?.notes ?? '');
-  }, [currentMeasurement, date]);
+  }, [currentMeasurement, date, isSaving, saveFailed, dirty]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -111,7 +119,7 @@ export const MeasurementsSection: React.FC<MeasurementsSectionProps> = ({
             Track circumference (cm) to monitor body composition.
           </p>
         </div>
-        {currentMeasurement && (
+        {currentMeasurement && !saveFailed && !isSaving && !dirty && (
           <span className="text-[10px] font-mono font-medium text-primary bg-surface-raised border border-border px-2 py-0.5 rounded-full shrink-0">
             ✓ Saved
           </span>
@@ -119,7 +127,7 @@ export const MeasurementsSection: React.FC<MeasurementsSectionProps> = ({
       </div>
 
       {/* Form */}
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      <form onSubmit={handleSubmit} onChange={() => setDirty(true)} className="flex flex-col gap-4">
         <div className="grid grid-cols-2 gap-3">
           {/* Waist */}
           <div className="flex flex-col gap-1.5">
@@ -131,6 +139,7 @@ export const MeasurementsSection: React.FC<MeasurementsSectionProps> = ({
             </label>
             <input
               id="input-waist"
+              disabled={isSaving}
               type="number"
               step="0.1"
               inputMode="decimal"
@@ -152,6 +161,7 @@ export const MeasurementsSection: React.FC<MeasurementsSectionProps> = ({
             </label>
             <input
               id="input-chest"
+              disabled={isSaving}
               type="number"
               step="0.1"
               inputMode="decimal"
@@ -173,6 +183,7 @@ export const MeasurementsSection: React.FC<MeasurementsSectionProps> = ({
             </label>
             <input
               id="input-arm"
+              disabled={isSaving}
               type="number"
               step="0.1"
               inputMode="decimal"
@@ -194,6 +205,7 @@ export const MeasurementsSection: React.FC<MeasurementsSectionProps> = ({
             </label>
             <input
               id="input-shoulders"
+              disabled={isSaving}
               type="number"
               step="0.1"
               inputMode="decimal"
@@ -216,6 +228,7 @@ export const MeasurementsSection: React.FC<MeasurementsSectionProps> = ({
           </label>
           <input
             id="input-notes"
+            disabled={isSaving}
             type="text"
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
@@ -225,6 +238,12 @@ export const MeasurementsSection: React.FC<MeasurementsSectionProps> = ({
           />
         </div>
 
+        {saveFailed && !isSaving && (
+          <p className="text-sm font-medium text-danger" role="alert">
+            Couldn’t save measurements. Check your connection and retry. Measurements don’t sync
+            automatically.
+          </p>
+        )}
         {error && (
           <p className="text-xs font-medium text-danger" role="alert">
             {error}
@@ -243,6 +262,8 @@ export const MeasurementsSection: React.FC<MeasurementsSectionProps> = ({
               <span className="w-4 h-4 border-2 border-on-primary/30 border-t-on-primary rounded-full animate-spin" />
               Saving...
             </span>
+          ) : saveFailed ? (
+            'Retry Save Measurements'
           ) : (
             'Save Measurements'
           )}

@@ -1,3 +1,5 @@
+import type { IDailyLog } from './types.js';
+
 function escapeCSV(val: unknown): string {
   if (val === null || val === undefined) return '';
   let str = String(val);
@@ -46,15 +48,10 @@ export function serializeSetsToCSV(records: SetExportRecord[]): string {
   return [headers.join(','), ...rows].join('\n');
 }
 
-export interface DailyExportRecord {
-  date: string;
-  weightKg?: number;
-  steps?: number;
-  sleepHours?: number;
-  calories?: number | null;
-  proteinG?: number;
-  note?: string;
-}
+export type DailyExportRecord = Pick<
+  IDailyLog,
+  'date' | 'weightKg' | 'steps' | 'sleepHours' | 'calories' | 'proteinG' | 'note'
+>;
 
 export function serializeDailyToCSV(records: DailyExportRecord[]): string {
   const headers = ['date', 'weightKg', 'steps', 'sleepHours', 'calories', 'proteinG', 'note'];

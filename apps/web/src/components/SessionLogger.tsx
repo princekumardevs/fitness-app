@@ -1,4 +1,5 @@
 import { hybridCue } from '@fitness-app/shared';
+import { summaryLabel, workoutSummary } from '../workoutSummary.ts';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import type {
@@ -209,25 +210,12 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
     })),
   });
 
-  const targets = React.useMemo(() => planDay.items.map((i) => i.sets), [planDay.items]);
-  const total = targets.reduce((a, b) => a + b, 0);
-  const done = planDay.items.reduce(
-    (n, i, index) =>
-      n +
-      Math.min(
-        targets[index]!,
-        (setsByExercise.get(i.exercise) ?? []).filter(
-          (s) =>
-            !s.deletedAt &&
-            !s.isWarmup &&
-            s.status !== 'skipped' &&
-            s.status !== 'planned' &&
-            (i.skill || s.rir != null) &&
-            (s.seconds ?? s.reps ?? 0) > 0,
-        ).length,
-      ),
-    0,
+  const targets = React.useMemo(
+    () => planDay.items.map(({ exercise, sets, skill }) => ({ exercise, sets, skill })),
+    [planDay.items],
   );
+  const summary = React.useMemo(() => workoutSummary(targets, sets), [targets, sets]);
+  const { done, total } = summary;
   const positionKey = 'workout-position-' + session._id;
   const [position, setPosition] = React.useState(() =>
     Math.max(
@@ -491,7 +479,11 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
                   Session recap
                 </p>
                 <p className="font-semibold mt-1" style={{ color: 'var(--color-text)' }}>
-                  {done} of {total} planned sets logged
+                  {summaryLabel(summary)}
+                </p>
+                <p className="text-sm text-muted mt-1">
+                  Planned strength sets need RIR. Skills count without it. Extra sets count only
+                  toward logged sets.
                 </p>
                 <p className="text-sm text-muted mt-1">
                   Duration {Math.floor(elapsedSeconds / 60)}:

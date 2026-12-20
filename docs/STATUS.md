@@ -1,5 +1,15 @@
 # FitTrack status
 
+## QA follow-up (2026-12-20)
+
+Local changes based on `5258e4a` address the nine findings in the 20 December report. Failed measurements have a manual retry and a date-specific draft in tab storage when available. Daily clears use explicit nulls through the existing queue. Only an applied sync acknowledgment advances the displayed time.
+
+Today uses an active workout or saved plan for the date before the weekday. Manual previews remain available. Multi-day skips use Skip Only and Undo affects one day. Finish and the saved recap distinguish logged sets from completed plan targets. Deleting the matching session dismisses the recap. Strength groups and Skills shortcuts now keep the chosen exercise visible.
+
+History keeps a newly added set mounted when its server ID arrives. Missing script files return 404, failed screen loads offer a manual reload, and both fonts load locally. No migration or deployment. Physical devices and a real deployment transition remain unverified.
+
+Node 24.24.0 and disposable MongoDB 7.0.24: 858 Vitest checks passed (328 API, 275 web, 255 shared). Across the standard and focused runs, 78 distinct mobile browser checks passed, plus 8 built PWA checks. Both Chromium and WebKit covered the nine new browser scenarios. Lint, workspace and E2E typechecks, changed-file formatting and production build passed.
+
 ## Hybrid training (2026-12-19)
 
 Based on mobile polish merge `98f863b`. Hybrid is visible from 19 December with an opening rest weekend. Week 1 starts Monday 21 December IST and week 12 ends 14 March 2027. The default uses weighted and bodyweight pull-ups and seated DB shoulder presses. Previously saved block settings take precedence. Original plan days remain available to legacy sessions and pending writes.

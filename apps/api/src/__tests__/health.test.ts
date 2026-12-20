@@ -46,6 +46,13 @@ describe('GET /api/v1/ready', () => {
 });
 
 describe('GET /api/v1/unknown', () => {
+  it('does not substitute the app HTML for an expired script URL', async () => {
+    await request(app)
+      .get('/assets/ProgressView-missing.js')
+      .expect(404)
+      .expect('Content-Type', /json/);
+  });
+
   it('returns 404 for unknown routes', async () => {
     const res = await request(app).get('/api/v1/unknown-route');
     expect(res.status).toBe(404);

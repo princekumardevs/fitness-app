@@ -1,18 +1,9 @@
 import { Schema, model } from 'mongoose';
+import type { IDailyLog as DailyFields } from '@fitness-app/shared';
 
-export interface IDailyLog {
-  date: string; // YYYY-MM-DD, unique
-  weightKg?: number;
+export interface IDailyLog extends Omit<DailyFields, '_id'> {
   weightRevision?: string;
-  steps?: number;
-  sleepHours?: number;
-  calories?: number | null;
-  calorieRevision?: string;
-  caloriesComplete?: boolean;
-  confirmedCalories?: number;
   confirmationAt?: Date;
-  proteinG?: number;
-  note?: string;
   updatedAt?: Date;
   createdAt?: Date;
 }

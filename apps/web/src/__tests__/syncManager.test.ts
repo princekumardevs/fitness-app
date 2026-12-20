@@ -4,6 +4,7 @@ import { db } from '../db/index.js';
 import {
   enqueueOperation,
   flushSyncQueue,
+  getLastSuccessfulSyncAt,
   getPendingSyncCount,
   getFailedSyncOperations,
   retryFailedOperation,
@@ -44,6 +45,32 @@ describe('syncManager', () => {
     await dismissFailedOperation(failed[0]!.id!);
     expect((await db.cachedDailyLogs.get(date))?.caloriesComplete).toBeUndefined();
     expect((await db.cachedDailyLogs.get(date))?.calories).toBe(2200);
+  });
+
+  it('timestamps only acknowledged writes, ignoring idle checks and skipped operations', async () => {
+    localStorage.clear();
+    await flushSyncQueue();
+    expect(getLastSuccessfulSyncAt()).toBeNull();
+    const sync = vi.spyOn(apiClient, 'sync');
+    for (const status of ['skipped', 'applied'] as const) {
+      sync.mockResolvedValueOnce({ results: [{ id: status, status }] });
+      await enqueueOperation(
+        {
+          opId: status,
+          entity: 'daily',
+          action: 'upsert',
+          clientId: 'daily-2026-11-02',
+          updatedAt: new Date().toISOString(),
+          payload: { date: '2026-11-02', steps: 42 },
+        },
+        { autoFlush: false },
+      );
+      await flushSyncQueue();
+      expect(Boolean(getLastSuccessfulSyncAt())).toBe(status === 'applied');
+    }
+    const time = getLastSuccessfulSyncAt();
+    await flushSyncQueue();
+    expect(getLastSuccessfulSyncAt()).toBe(time);
   });
 
   it('enqueues an operation and updates cache', async () => {

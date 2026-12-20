@@ -9,6 +9,11 @@ export const timestamp = z.iso
 // Zod 4's int() also imposes safe-integer bounds. Keep the existing range checks.
 export const integer = z.number().refine(Number.isInteger, 'Expected integer, received float');
 
+export function compatibleSkipOptions(data: Record<string, unknown>) {
+  return !(data.shiftRestOfWeek && data.multiDayEnd);
+}
+export const skipOptionsError = 'Use Skip Only for multiple days.';
+
 function received(value: unknown) {
   if (value === null) return 'null';
   if (Array.isArray(value)) return 'array';

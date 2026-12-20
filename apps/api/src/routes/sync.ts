@@ -12,7 +12,7 @@ import {
   resolveSet,
 } from '../services/recordIdentity.js';
 import { z } from 'zod';
-import { apiValidation, integer } from '../validation.js';
+import { apiValidation, compatibleSkipOptions, integer, skipOptionsError } from '../validation.js';
 import {
   isFutureDateIST,
   type SessionStatus,
@@ -29,15 +29,17 @@ export const syncRouter = Router();
 
 const MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
 
-const syncSessionPayloadSchema = z.looseObject({
-  prescription: prescriptionSchema,
-  date: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Invalid date format')
-    .optional(),
-  fatigue: z.number().min(1).max(5).optional().nullable(),
-  severity: integer.min(1).max(5).optional().nullable(),
-});
+const syncSessionPayloadSchema = z
+  .looseObject({
+    prescription: prescriptionSchema,
+    date: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Invalid date format')
+      .optional(),
+    fatigue: z.number().min(1).max(5).optional().nullable(),
+    severity: integer.min(1).max(5).optional().nullable(),
+  })
+  .refine(compatibleSkipOptions, skipOptionsError);
 
 const syncSetPayloadSchema = z.looseObject({
   seconds: integer.min(1).max(3600).optional().nullable(),
@@ -67,6 +69,7 @@ const syncDailyPayloadSchema = z.looseObject({
   calorieRevision: z.uuid().optional(),
   calories: z.number().min(0).max(20000).optional().nullable(),
   proteinG: z.number().min(0).max(1000).optional().nullable(),
+  note: z.string().optional().nullable(),
 });
 
 const syncOperationSchema = z.object({
@@ -574,22 +577,21 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
             });
             continue;
           }
+          const fields = validPayload.data;
           const calorieRevision =
-            'calories' in op.payload
-              ? (validPayload.data.calorieRevision ?? randomUUID())
-              : undefined;
+            'calories' in fields ? (fields.calorieRevision ?? randomUUID()) : undefined;
           let existing = await DailyLog.findOne({ date });
           if (!existing) {
             const newDaily = new DailyLog({
               date,
-              weightKg: op.payload['weightKg'] as number | undefined,
-              steps: op.payload['steps'] as number | undefined,
-              sleepHours: op.payload['sleepHours'] as number | undefined,
-              ...('weightKg' in op.payload ? { weightRevision: randomUUID() } : {}),
+              weightKg: fields.weightKg,
+              steps: fields.steps,
+              sleepHours: fields.sleepHours,
+              ...('weightKg' in fields ? { weightRevision: randomUUID() } : {}),
               calorieRevision,
-              calories: op.payload['calories'] as number | undefined,
-              proteinG: op.payload['proteinG'] as number | undefined,
-              note: op.payload['note'] as string | undefined,
+              calories: fields.calories,
+              proteinG: fields.proteinG,
+              note: fields.note,
               updatedAt: opDate,
             });
             if (
@@ -612,22 +614,14 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
             continue;
           }
 
-          if ('weightKg' in op.payload) existing.weightRevision = randomUUID();
-          if ('weightKg' in op.payload)
-            existing.weightKg = op.payload['weightKg'] as number | undefined;
-          if ('steps' in op.payload) existing.steps = op.payload['steps'] as number | undefined;
-          if ('sleepHours' in op.payload)
-            existing.sleepHours = op.payload['sleepHours'] as number | undefined;
+          if ('weightKg' in fields) existing.weightRevision = randomUUID();
           if (calorieRevision) existing.calorieRevision = calorieRevision;
-          if ('calories' in op.payload)
-            existing.calories = op.payload['calories'] as number | undefined;
-          if ('proteinG' in op.payload)
-            existing.proteinG = op.payload['proteinG'] as number | undefined;
-          if ('note' in op.payload) existing.note = op.payload['note'] as string | undefined;
-
           existing.updatedAt = opDate;
+          // Omission preserves the stored value; explicit null clears it.
           for (const field of ['weightKg', 'steps', 'sleepHours', 'calories', 'proteinG', 'note']) {
-            if (field in op.payload) existing.markModified(field);
+            if (!(field in fields)) continue;
+            existing.set(field, fields[field]);
+            existing.markModified(field);
           }
           existing.markModified('updatedAt');
           const current = existing;
@@ -636,7 +630,7 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
               { _id: current._id, ...notNewer },
               {
                 ...current.$getChanges(),
-                ...('calories' in op.payload
+                ...('calories' in fields
                   ? { $unset: { caloriesComplete: 1, confirmedCalories: 1, confirmationAt: 1 } }
                   : {}),
               },

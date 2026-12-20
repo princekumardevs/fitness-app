@@ -1,5 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import type {
+  IDailyLog,
   ISetLog,
   SessionStatus,
   SetStatus,
@@ -73,17 +74,7 @@ export interface CachedSet {
   severity?: number;
 }
 
-export interface CachedDailyLog {
-  date: string;
-  weightKg?: number;
-  steps?: number;
-  sleepHours?: number;
-  calories?: number | null;
-  calorieRevision?: string;
-  caloriesComplete?: boolean;
-  confirmedCalories?: number;
-  proteinG?: number;
-  note?: string;
+export interface CachedDailyLog extends IDailyLog {
   updatedAt: string;
 }
 

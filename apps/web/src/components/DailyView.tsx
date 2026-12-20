@@ -42,6 +42,7 @@ interface DailyViewProps {
   measurementHistory?: IMeasurement[];
   onSaveMeasurement?: (data: Partial<IMeasurement>) => void;
   isSavingMeasurement?: boolean;
+  measurementSaveFailed?: boolean;
   /** Trend band points (MA ± 0.125 kg corridor). */
   trendBand?: TrendBandPoint[];
   /** 4-week projection from the last moving average. */
@@ -84,6 +85,7 @@ export const DailyView: React.FC<DailyViewProps> = ({
   measurementHistory = [],
   onSaveMeasurement,
   isSavingMeasurement,
+  measurementSaveFailed,
   weeklyRows = [],
   onAskCoach,
 }) => {
@@ -269,7 +271,7 @@ export const DailyView: React.FC<DailyViewProps> = ({
           {dateControls}
           {measurementsLoading ? (
             <p>Loading measurements…</p>
-          ) : measurementsError ? (
+          ) : measurementsError && !measurementSaveFailed ? (
             <p>Measurements unavailable. Reconnect to refresh.</p>
           ) : (
             <MeasurementsSection
@@ -279,6 +281,7 @@ export const DailyView: React.FC<DailyViewProps> = ({
               history={measurementHistory}
               onSave={(data) => onSaveMeasurement?.(data)}
               isSaving={isSavingMeasurement}
+              saveFailed={measurementSaveFailed}
             />
           )}
         </>

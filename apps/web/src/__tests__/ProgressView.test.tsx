@@ -43,6 +43,28 @@ const mockDeloadInactive: DeloadRecommendation = {
 };
 
 describe('ProgressView Component', () => {
+  it('separates hammer curls from hamstring exercises', () => {
+    render(
+      <ProgressView
+        deload={mockDeloadInactive}
+        liftProgress={mockLiftProgress}
+        selectedExercise="incline-db-press"
+        onSelectExercise={vi.fn()}
+        availableExercises={[
+          { slug: 'hammer-curl', label: 'Hammer Curl' },
+          { slug: 'db-ham-curl', label: 'Ham Curl' },
+          { slug: 'hamstring-curl', label: 'Hamstring Curl' },
+        ]}
+      />,
+    );
+    fireEvent.click(screen.getByText('Lower'));
+    expect(screen.queryByText('Hammer Curl')).toBeNull();
+    expect(screen.getByText('Ham Curl')).toBeTruthy();
+    expect(screen.getByText('Hamstring Curl')).toBeTruthy();
+    fireEvent.click(screen.getByText('Upper'));
+    expect(screen.getByText('Hammer Curl')).toBeTruthy();
+    expect(screen.queryByText('Hamstring Curl')).toBeNull();
+  });
   it('renders key lift selector chips and fires callback on click', () => {
     const handleSelect = vi.fn();
     render(

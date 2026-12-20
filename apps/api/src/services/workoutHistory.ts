@@ -13,7 +13,9 @@ export async function weightsFor(slug: string, includePrior = false) {
       : [];
   return (date: string) => {
     const weight = weights.find((w) => (includePrior ? w.date <= date : w.date === date));
-    return weight ? { bodyweightKg: weight.weightKg, weightDate: weight.date } : {};
+    return weight?.weightKg != null
+      ? { bodyweightKg: weight.weightKg, weightDate: weight.date }
+      : {};
   };
 }
 

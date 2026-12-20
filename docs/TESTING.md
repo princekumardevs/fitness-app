@@ -41,6 +41,12 @@ The first run needs the matching browser binaries and Memory Server's mongod 7.0
 - Pixel 7 runs Chromium and iPhone 13 runs WebKit. Browser requests outside the frontend origin and WebSockets are blocked. The test API stubs coach chat and log parsing.
 - Screenshots are attached under ignored `test-results/`. Treat any debug traces as sensitive because they may include temporary cookies.
 
+### QA regressions
+
+With Playwright approval, run `npm run test:e2e -- qa-regressions.spec.ts` in the isolated harness. The checks cover both sync badges with an idle queue, range skips and undo, measurement failure and retry across reload, Daily corrections after offline replay, shifted Hybrid sessions on training and recovery days, immediate History edits during sync, expired scripts, Strength filters and recap deletion. The script test simulates an old asset URL returning HTML. It does not require a deployment.
+
+Use the `skipApi`, `SkipBottomSheet`, `syncManager` and `workoutSummary` Vitest suites for conflicting skip options, upload timestamps and the distinction between recorded and completed sets.
+
 ### Adaptive nutrition
 
 Run `npm run test:e2e -- nutrition.spec.ts` to isolate the two standard scenarios on both mobile engines. The default full run includes them. The PWA suite remains separate. Use the default one worker locally to limit contention during cold starts.

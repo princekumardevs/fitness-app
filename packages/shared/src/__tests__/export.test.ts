@@ -42,6 +42,21 @@ describe('CSV Export Serializers', () => {
   });
 
   describe('serializeDailyToCSV', () => {
+    it('exports cleared metrics as empty cells and preserves an explicit zero', () => {
+      const csv = serializeDailyToCSV([
+        {
+          date: '2026-11-02',
+          weightKg: null,
+          steps: 0,
+          sleepHours: null,
+          calories: null,
+          proteinG: null,
+          note: null,
+        },
+      ]);
+      expect(csv.split('\n')[1]).toBe('2026-11-02,,0,,,,');
+    });
+
     it('serializes daily log records into CSV with header and escapes commas', () => {
       const records = [
         {

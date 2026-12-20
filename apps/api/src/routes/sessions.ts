@@ -3,7 +3,13 @@ import { scheduledDays, shiftDateIST } from '@fitness-app/shared';
 import { prescriptionSchema } from './plan.js';
 import { Router } from 'express';
 import { z } from 'zod';
-import { apiValidation, integer, timestamp } from '../validation.js';
+import {
+  apiValidation,
+  compatibleSkipOptions,
+  integer,
+  skipOptionsError,
+  timestamp,
+} from '../validation.js';
 import { Types } from 'mongoose';
 import {
   getWeekRange,
@@ -99,23 +105,25 @@ export const sessionExerciseEntrySchema = z.object({
   severity: integer.min(1).max(5).optional().nullable(),
 });
 
-export const createSessionSchema = z.object({
-  date: z.iso.date('Date must be YYYY-MM-DD'),
-  planDayKey: z.string().min(1),
-  prescription: prescriptionSchema,
-  status: z.enum(['planned', 'in_progress', 'completed', 'skipped']).optional(),
-  startedAt: timestamp.optional().nullable(),
-  finishedAt: timestamp.optional().nullable(),
-  notes: z.string().optional(),
-  clientId: z.string().optional(),
-  skipReason: skipReasonEnum.optional(),
-  skipNote: z.string().optional(),
-  bodyArea: z.string().optional(),
-  severity: integer.min(1).max(5).optional(),
-  multiDayEnd: z.iso.date().optional(),
-  shiftRestOfWeek: z.boolean().optional(),
-  exercises: z.array(sessionExerciseEntrySchema).optional(),
-});
+export const createSessionSchema = z
+  .object({
+    date: z.iso.date('Date must be YYYY-MM-DD'),
+    planDayKey: z.string().min(1),
+    prescription: prescriptionSchema,
+    status: z.enum(['planned', 'in_progress', 'completed', 'skipped']).optional(),
+    startedAt: timestamp.optional().nullable(),
+    finishedAt: timestamp.optional().nullable(),
+    notes: z.string().optional(),
+    clientId: z.string().optional(),
+    skipReason: skipReasonEnum.optional(),
+    skipNote: z.string().optional(),
+    bodyArea: z.string().optional(),
+    severity: integer.min(1).max(5).optional(),
+    multiDayEnd: z.iso.date().optional(),
+    shiftRestOfWeek: z.boolean().optional(),
+    exercises: z.array(sessionExerciseEntrySchema).optional(),
+  })
+  .refine(compatibleSkipOptions, skipOptionsError);
 
 async function skipAdditionalDays(
   start: string,
@@ -128,9 +136,17 @@ async function skipAdditionalDays(
   for (let date = shiftDateIST(start, 1); date <= end; date = shiftDateIST(date, 1)) {
     const planDayKey = getDayKeyFromDate(date);
     const prescription = scheduledDays(block, date)?.find((d) => d.key === planDayKey);
-    // Only insert missing days. Never replace a logged or interrupted workout.
+    // A previous shift may already have created this date. Keep its routine
+    // and identity for Undo or Train Anyway. Never change a started workout.
+    const day = { date, deletedAt: { $exists: false } };
+    const skipped = { status: 'skipped', skipReason, skipNote, bodyArea, severity, multiDayEnd };
+    const planned = await Session.updateOne(
+      { ...day, status: 'planned', startedAt: null, finishedAt: null },
+      { $set: skipped },
+    );
+    if (planned.matchedCount) continue;
     await Session.updateOne(
-      { date, deletedAt: { $exists: false } },
+      day,
       {
         $setOnInsert: {
           date,
@@ -138,38 +154,35 @@ async function skipAdditionalDays(
           updatedAt: new Date(),
           planDayKey,
           prescription,
-          status: 'skipped',
-          skipReason,
-          skipNote,
-          bodyArea,
-          severity,
-          multiDayEnd,
+          ...skipped,
         },
       },
       { upsert: true, timestamps: false },
     );
   }
 }
-export const updateSessionSchema = z.object({
-  undoSkip: z.literal(true).optional(),
-  date: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .optional(),
-  notes: z.string().optional(),
-  fatigue: z.number().min(1).max(5).optional(),
-  status: z.enum(['planned', 'in_progress', 'completed', 'skipped']).optional(),
-  startedAt: timestamp.optional().nullable(),
-  finishedAt: timestamp.optional().nullable(),
-  planDayKey: z.string().optional(),
-  skipReason: skipReasonEnum.optional().nullable(),
-  skipNote: z.string().optional().nullable(),
-  bodyArea: z.string().optional().nullable(),
-  severity: integer.min(1).max(5).optional().nullable(),
-  multiDayEnd: z.iso.date().optional().nullable(),
-  shiftRestOfWeek: z.boolean().optional(),
-  exercises: z.array(sessionExerciseEntrySchema).optional(),
-});
+export const updateSessionSchema = z
+  .object({
+    undoSkip: z.literal(true).optional(),
+    date: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional(),
+    notes: z.string().optional(),
+    fatigue: z.number().min(1).max(5).optional(),
+    status: z.enum(['planned', 'in_progress', 'completed', 'skipped']).optional(),
+    startedAt: timestamp.optional().nullable(),
+    finishedAt: timestamp.optional().nullable(),
+    planDayKey: z.string().optional(),
+    skipReason: skipReasonEnum.optional().nullable(),
+    skipNote: z.string().optional().nullable(),
+    bodyArea: z.string().optional().nullable(),
+    severity: integer.min(1).max(5).optional().nullable(),
+    multiDayEnd: z.iso.date().optional().nullable(),
+    shiftRestOfWeek: z.boolean().optional(),
+    exercises: z.array(sessionExerciseEntrySchema).optional(),
+  })
+  .refine(compatibleSkipOptions, skipOptionsError);
 
 export const historyQuerySchema = z.object({
   planDay: z.string().optional(),

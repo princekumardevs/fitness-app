@@ -181,12 +181,12 @@ export const DailyLogForm: React.FC<DailyLogFormProps> = ({
       ...(confirm !== undefined && calories != null
         ? { caloriesComplete: confirm, confirmedCalories: calories }
         : {}),
-      weightKg: weightKg !== null && !isNaN(weightKg) ? weightKg : undefined,
-      steps: steps !== null && !isNaN(steps) ? steps : undefined,
-      sleepHours: sleepHours !== null && !isNaN(sleepHours) ? sleepHours : undefined,
+      weightKg: weightKg ?? (initialData?.weightKg != null ? null : undefined),
+      steps: steps ?? (initialData?.steps != null ? null : undefined),
+      sleepHours: sleepHours ?? (initialData?.sleepHours != null ? null : undefined),
       calories: calories ?? (initialData?.calories != null ? null : undefined),
-      proteinG: proteinG !== null && !isNaN(proteinG) ? proteinG : undefined,
-      note: note.trim() ? note.trim() : undefined,
+      proteinG: proteinG ?? (initialData?.proteinG != null ? null : undefined),
+      note: note.trim() || (initialData?.note ? null : undefined),
     });
   };
 

@@ -25,6 +25,7 @@ interface TodayViewProps {
   starting?: boolean;
   startFailed?: boolean;
   dateStr: string;
+  scheduledKey?: PlanDayKey;
   planDays: IPlanDay[];
   selectedKey: PlanDayKey;
   onSelectKey: (key: PlanDayKey) => void;
@@ -51,6 +52,7 @@ interface TodayViewProps {
  */
 export const TodayView: React.FC<TodayViewProps> = ({
   dateStr,
+  scheduledKey = getDayKeyFromDate(dateStr),
   planDays,
   selectedKey,
   onSelectKey,
@@ -320,7 +322,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
           <div className="flex flex-col sm:flex-row items-center gap-2.5 w-full max-w-sm mt-1">
             {onUndoSkipDay && (
               <Button variant="secondary" size="md" onClick={onUndoSkipDay} className="w-full">
-                <span>Undo Skip</span>
+                <span>Undo Skip for today</span>
               </Button>
             )}
             <Button
@@ -389,13 +391,16 @@ export const TodayView: React.FC<TodayViewProps> = ({
         <Card className="routine flex flex-col gap-3">
           <div>
             <h2 className="text-h2 font-bold tracking-tight">{currentPlan.name}</h2>
+            {scheduledKey === selectedKey && scheduledKey !== getDayKeyFromDate(dateStr) && (
+              <p className="text-sm font-semibold">Scheduled for today</p>
+            )}
             <p className="text-sm text-muted">
               {currentPlan.key} · <span>{currentPlan.items.length}</span> exercises ·{' '}
               {currentPlan.items.reduce((sum, i) => sum + i.sets, 0)} sets
               {currentPlan.items.some((i) => i.skill) && ' incl. skills'}
             </p>
           </div>{' '}
-          {onPlan && !activeSessionId && selectedKey !== getDayKeyFromDate(dateStr) ? (
+          {onPlan && !activeSessionId && selectedKey !== scheduledKey ? (
             <details key={selectedKey}>
               <summary>Use this routine today</summary>
               <p className="text-sm text-muted mb-3">

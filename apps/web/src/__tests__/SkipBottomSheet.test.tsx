@@ -45,6 +45,27 @@ describe('SkipBottomSheet', () => {
     expect(screen.getByText(/Skip multiple days/i)).toBeTruthy();
   });
 
+  it('requires an end date and switches a range to Skip Only', () => {
+    const onConfirm = vi.fn();
+    render(<SkipBottomSheet isOpen onClose={vi.fn()} level="day" onConfirm={onConfirm} />);
+    const shift = screen.getByRole('button', { name: /Shift Week/i });
+    fireEvent.click(shift);
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect(shift.hasAttribute('disabled')).toBe(true);
+    expect(shift.getAttribute('aria-pressed')).toBe('false');
+    const confirm = screen.getByRole('button', { name: /Confirm Skip/i });
+    fireEvent.click(confirm);
+    expect(onConfirm).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Through'), { target: { value: '2099-01-03' } });
+    fireEvent.click(confirm);
+    expect(onConfirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        shiftRestOfWeek: false,
+        multiDayEnd: '2099-01-03',
+      }),
+    );
+  });
+
   it('calls onConfirm with selected reason and options on Confirm button click', () => {
     const onConfirm = vi.fn();
     const onClose = vi.fn();

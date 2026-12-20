@@ -64,6 +64,77 @@ describe('Skip API (Sessions, Exercises, Sets & Offline Sync)', () => {
     expect(res.body.severity).toBe(4);
   });
 
+  it('rejects a range with Shift Week before creating or changing any session', async () => {
+    const date = '2026-10-05';
+    const conflict = { status: 'skipped', shiftRestOfWeek: true, multiDayEnd: '2026-10-07' };
+    await request(app)
+      .post('/api/v1/sessions')
+      .set('Cookie', [`token=${authToken}`])
+      .send({ date, planDayKey: 'D1', ...conflict })
+      .expect(400);
+    const planned = await Session.create({ date, planDayKey: 'D1', status: 'planned' });
+    await request(app)
+      .patch(`/api/v1/sessions/${planned._id}`)
+      .set('Cookie', [`token=${authToken}`])
+      .send(conflict)
+      .expect(400);
+    const sync = await request(app)
+      .post('/api/v1/sync')
+      .set('Cookie', [`token=${authToken}`])
+      .send({
+        operations: [
+          {
+            id: 'invalid-skip',
+            clientId: 'invalid-skip',
+            action: 'upsert',
+            entity: 'session',
+            updatedAt: new Date().toISOString(),
+            payload: { date, planDayKey: 'D1', ...conflict },
+          },
+        ],
+      })
+      .expect(200);
+    expect(sync.body.results).toMatchObject([
+      { status: 'conflict', error: 'Use Skip Only for multiple days.' },
+    ]);
+    expect((await Session.findById(planned._id))?.status).toBe('planned');
+    expect(await Session.countDocuments({ date: { $gte: date, $lte: '2026-10-11' } })).toBe(1);
+  });
+
+  it('skips an earlier shifted plan in place and leaves started days intact', async () => {
+    const shifted = await Session.create({
+      date: '2026-10-20',
+      planDayKey: 'D1',
+      status: 'planned',
+    });
+    const active = await Session.create({
+      date: '2026-10-21',
+      planDayKey: 'D2',
+      status: 'in_progress',
+      startedAt: new Date(),
+    });
+    await request(app)
+      .post('/api/v1/sessions')
+      .set('Cookie', [`token=${authToken}`])
+      .send({
+        date: '2026-10-19',
+        planDayKey: 'D1',
+        status: 'skipped',
+        skipReason: 'travel',
+        multiDayEnd: '2026-10-21',
+      })
+      .expect(201);
+    expect(await Session.findById(shifted._id)).toMatchObject({
+      planDayKey: 'D1',
+      status: 'skipped',
+      skipReason: 'travel',
+    });
+    expect((await Session.findById(active._id))?.status).toBe('in_progress');
+    expect(await Session.countDocuments({ date: { $gte: '2026-10-19', $lte: '2026-10-21' } })).toBe(
+      3,
+    );
+  });
+
   it('supports multi-day range for whole-day skips', async () => {
     const res = await request(app)
       .post('/api/v1/sessions')

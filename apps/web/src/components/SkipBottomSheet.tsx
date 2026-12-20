@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import type { SkipReason } from '@fitness-app/shared';
+import { getTodayDateIST, shiftDateIST, type SkipReason } from '@fitness-app/shared';
 import { Button } from './ui/Button.tsx';
 import { Portal } from './ui/Portal.tsx';
 
@@ -98,7 +98,10 @@ export const SkipBottomSheet: React.FC<SkipBottomSheetProps> = ({
 
   if (!isOpen) return null;
 
+  const earliestEnd = shiftDateIST(getTodayDateIST(), 1);
+  const invalidRange = isMultiDay && multiDayEnd < earliestEnd;
   const handleConfirm = () => {
+    if (invalidRange) return;
     const data: SkipConfirmData = {
       skipReason: selectedReason,
       skipNote: skipNote.trim() || undefined,
@@ -357,9 +360,10 @@ export const SkipBottomSheet: React.FC<SkipBottomSheetProps> = ({
                     <button
                       key={String(val)}
                       type="button"
+                      disabled={val && isMultiDay}
                       onClick={() => setShiftRestOfWeek(val)}
                       aria-pressed={shiftRestOfWeek === val}
-                      className="flex flex-col items-center justify-center gap-0.5 p-3 active:scale-[0.98] transition-[transform,background,color]"
+                      className="flex flex-col items-center justify-center gap-0.5 p-3 disabled:opacity-50 active:scale-[0.98] transition-[transform,background,color]"
                       style={{
                         minHeight: '56px',
                         border: '1px solid var(--color-border)',
@@ -399,7 +403,10 @@ export const SkipBottomSheet: React.FC<SkipBottomSheetProps> = ({
                     <input
                       type="checkbox"
                       checked={isMultiDay}
-                      onChange={(e) => setIsMultiDay(e.target.checked)}
+                      onChange={(e) => {
+                        setIsMultiDay(e.target.checked);
+                        if (e.target.checked) setShiftRestOfWeek(false);
+                      }}
                       className="w-4 h-4"
                       style={{ accentColor: 'var(--color-primary)' }}
                     />
@@ -414,6 +421,8 @@ export const SkipBottomSheet: React.FC<SkipBottomSheetProps> = ({
                       </span>
                       <input
                         type="date"
+                        aria-label="Through"
+                        min={earliestEnd}
                         value={multiDayEnd}
                         onChange={(e) => setMultiDayEnd(e.target.value)}
                         style={{
@@ -427,6 +436,14 @@ export const SkipBottomSheet: React.FC<SkipBottomSheetProps> = ({
                         }}
                       />
                     </div>
+                  )}
+                  {isMultiDay && (
+                    <p className="text-sm">Ranges use Skip Only. Choose an end date after today.</p>
+                  )}
+                  {(isMultiDay || shiftRestOfWeek) && (
+                    <p className="text-sm">
+                      Undo Skip affects today only. Later dates stay as scheduled.
+                    </p>
                   )}
                 </div>
               </div>
@@ -469,7 +486,13 @@ export const SkipBottomSheet: React.FC<SkipBottomSheetProps> = ({
             <Button variant="ghost" size="md" onClick={onClose} fullWidth>
               Cancel
             </Button>
-            <Button variant="primary" size="md" onClick={handleConfirm} fullWidth>
+            <Button
+              variant="primary"
+              size="md"
+              onClick={handleConfirm}
+              disabled={invalidRange}
+              fullWidth
+            >
               Confirm Skip
             </Button>
           </footer>

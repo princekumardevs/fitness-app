@@ -76,6 +76,23 @@ describe('MeasurementsSection', () => {
     );
   });
 
+  it('keeps failed edits through a refresh and retries the draft without a saved badge', () => {
+    const onSave = vi.fn();
+    const props = { date: currentMeasurement.date, currentMeasurement, onSave };
+    const view = render(<MeasurementsSection {...props} />);
+    fireEvent.change(screen.getByDisplayValue('78.5'), { target: { value: '80' } });
+    fireEvent.submit(screen.getByText('Save Measurements').closest('form')!);
+    view.rerender(
+      <MeasurementsSection {...props} currentMeasurement={{ ...currentMeasurement }} saveFailed />,
+    );
+    expect(screen.getByRole('alert').textContent).toMatch(/couldn’t save/i);
+    expect(screen.queryByText(/✓ Saved/)).toBeNull();
+    expect(screen.getByDisplayValue('80')).toBeTruthy();
+    fireEvent.submit(screen.getByRole('button', { name: /retry/i }).closest('form')!);
+    expect(onSave).toHaveBeenCalledTimes(2);
+    expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ waist: 80 }));
+  });
+
   it('displays measurement history with calculated deltas', () => {
     render(
       <MeasurementsSection

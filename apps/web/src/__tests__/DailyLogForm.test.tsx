@@ -29,6 +29,26 @@ describe('DailyLogForm', () => {
     expect(onSave.mock.calls[0]?.[0]).not.toHaveProperty('caloriesComplete');
   });
 
+  it('sends explicit clears only for previously populated fields and keeps zeros', () => {
+    const save = vi.fn();
+    render(<DailyLogForm date={initialLog.date} initialData={initialLog} onSave={save} />);
+    for (const value of ['59.8', '8000', '7.5', '125', 'Good day', '2700']) {
+      fireEvent.change(screen.getByDisplayValue(value), { target: { value: '' } });
+    }
+    fireEvent.submit(screen.getByText('Save Daily Log').closest('form')!);
+    expect(save.mock.calls[0]?.[0]).toMatchObject({
+      weightKg: null,
+      steps: null,
+      sleepHours: null,
+      proteinG: null,
+      note: null,
+      calories: null,
+    });
+    fireEvent.change(screen.getByLabelText('Steps'), { target: { value: '0' } });
+    fireEvent.submit(screen.getByText('Save Daily Log').closest('form')!);
+    expect(save.mock.calls[1]?.[0].steps).toBe(0);
+  });
+
   it('renders all metric fields with initial values', () => {
     render(<DailyLogForm date="2026-11-02" initialData={initialLog} onSave={vi.fn()} />);
 

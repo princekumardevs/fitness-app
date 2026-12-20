@@ -1,6 +1,6 @@
 import { bodyweight, timed, exerciseName } from './hybrid.js';
 import { calculate1RM, MAX_REPS_FOR_1RM_ESTIMATE } from './prs.js';
-import { isHardSet, isValidWorkingSet, type SetStatus } from './types.js';
+import { isHardSet, isValidWorkingSet, type IDailyLog, type SetStatus } from './types.js';
 
 // --- Readiness Score ---
 
@@ -424,13 +424,10 @@ export interface WeeklyReviewSession {
   sets: WeeklyReviewSessionSet[];
 }
 
-export interface WeeklyReviewDailyLog {
-  date: string;
-  weightKg?: number;
-  calories?: number | null;
-  proteinG?: number;
-  sleepHours?: number;
-}
+export type WeeklyReviewDailyLog = Pick<
+  IDailyLog,
+  'date' | 'weightKg' | 'calories' | 'proteinG' | 'sleepHours'
+>;
 
 export interface WeeklyReviewInput {
   weekStart: string;
