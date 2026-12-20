@@ -10,6 +10,8 @@ import type {
 import { formatDisplayDate } from '@fitness-app/shared';
 import { Card, Button } from './ui/index.ts';
 import { ReadinessCard } from './ReadinessCard.tsx';
+import { NextWorkout } from './NextWorkout.tsx';
+import type { WorkoutSchedule } from '../nextWorkout.ts';
 import { SkipBottomSheet, type SkipConfirmData, REASON_CONFIG } from './SkipBottomSheet.tsx';
 
 const ALL_PLAN_KEYS: PlanDayKey[] = ['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7'];
@@ -27,6 +29,7 @@ interface TodayViewProps {
   dateStr: string;
   scheduledKey?: PlanDayKey;
   planDays: IPlanDay[];
+  training?: WorkoutSchedule;
   selectedKey: PlanDayKey;
   onSelectKey: (key: PlanDayKey) => void;
   onStartSession: (key: PlanDayKey) => void;
@@ -54,6 +57,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
   dateStr,
   scheduledKey = getDayKeyFromDate(dateStr),
   planDays,
+  training,
   selectedKey,
   onSelectKey,
   onStartSession,
@@ -338,7 +342,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
           </div>
         </Card>
       ) : isRest ? (
-        <Card className="p-8 flex flex-col items-center text-center gap-4">
+        <Card className="flex flex-col items-center text-center gap-3">
           <div className="flex flex-col gap-1 max-w-sm">
             <h2
               className="font-semibold"
@@ -359,10 +363,14 @@ export const TodayView: React.FC<TodayViewProps> = ({
           </div>
 
           {onNavigateToDaily && (
-            <Button variant="primary" size="lg" onClick={onNavigateToDaily} className="w-full mt-2">
+            <Button variant="primary" size="lg" onClick={onNavigateToDaily} className="w-full">
               <span>Log Weight &amp; Daily Metrics</span>
               <span aria-hidden="true">→</span>
             </Button>
+          )}
+
+          {training && selectedKey === scheduledKey && (
+            <NextWorkout today={dateStr} training={training} onPlan={onPlan} />
           )}
 
           {onSkipDay && (
@@ -381,11 +389,13 @@ export const TodayView: React.FC<TodayViewProps> = ({
             </button>
           )}
 
-          <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}>
-            {currentPlan.program === 'hybrid'
-              ? 'Tap a training day above to preview its exercises.'
-              : 'Need to catch up? Tap any day above (D1–D6) to train today.'}
-          </p>
+          {currentPlan.name !== 'Review training' && (
+            <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}>
+              {currentPlan.program === 'hybrid'
+                ? 'Tap a training day above to preview its exercises.'
+                : 'Need to catch up? Tap any day above (D1–D6) to train today.'}
+            </p>
+          )}
         </Card>
       ) : (
         <Card className="routine flex flex-col gap-3">

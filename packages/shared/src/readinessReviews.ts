@@ -1,6 +1,7 @@
 import { bodyweight, timed, exerciseName } from './hybrid.js';
+import { isRecordEligible, recordKey, workoutTopSets } from './livePRs.js';
 import { calculate1RM, MAX_REPS_FOR_1RM_ESTIMATE } from './prs.js';
-import { isHardSet, isValidWorkingSet, type IDailyLog, type SetStatus } from './types.js';
+import { isHardSet, type IDailyLog, type SetStatus } from './types.js';
 
 // --- Readiness Score ---
 
@@ -318,21 +319,15 @@ export function calculatePRTimeline(
     seen.add(session.sessionId);
     const initial = new Set<string>();
     const best = new Map<string, { value: number; event: PRTimelineEvent }>();
-    for (const set of session.sets) {
+    const eligible = session.sets.filter((set) => isRecordEligible(set.exercise, set));
+    const tops = workoutTopSets(eligible);
+    for (const set of eligible) {
       const slug = set.exercise,
         hold = timed(slug),
         load = set.load ?? 0,
         reps = set.reps ?? 0;
       const value = hold ? set.seconds : reps;
-      if (
-        !Number.isFinite(value) ||
-        !Number.isFinite(load) ||
-        load < 0 ||
-        (!load && !bodyweight(slug)) ||
-        !isValidWorkingSet({ ...set, exercise: undefined, reps: value })
-      )
-        continue;
-      const key = [slug, set.loadUnit ?? '', set.assistance ?? ''].join(':');
+      const key = recordKey(slug, set);
       const weighted = slug === 'weighted-pull-up';
       const estimate =
         !bodyweight(slug) &&
@@ -341,7 +336,7 @@ export function calculatePRTimeline(
           ? calculate1RM(load + (weighted ? session.bodyweightKg! : 0), reps)
           : undefined;
       const consider = (type: PRTimelineEvent['type'], n: number, formula: string) => {
-        const id = key + ':' + type + (type === 'rep_pr' ? ':' + load : '');
+        const id = key + ':' + type + (type === 'rep_pr' || (hold && load) ? ':' + load : '');
         if ((best.get(id)?.value ?? 0) >= n) return;
         if (type === 'weight_pr' && !records.has(id) && best.has(id)) {
           const first = best.get(id)!;
@@ -378,7 +373,7 @@ export function calculatePRTimeline(
         if (estimate) consider('1rm_pr', estimate, 'Epley estimate');
       }
       if (hold) consider('duration_pr', value!, 'Longest hold');
-      else if (set.loadUnit || bodyweight(slug))
+      else if (tops.has(set) && (set.loadUnit || bodyweight(slug)))
         consider('rep_pr', reps, 'Most reps at the same recorded load');
     }
     const emitted = new Set<string>();

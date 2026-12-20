@@ -45,7 +45,12 @@ export function newSet(sessionId: string, data: Partial<ISetLog>) {
 
 // Publish only committed local patches. There is no previous-session
 // snapshot to roll back on a late failure, or to clobber unrelated edits.
-export function write(qc: QueryClient, op: Mutation, children: Mutation[] = []) {
+export function write(
+  qc: QueryClient,
+  op: Mutation,
+  children: Mutation[] = [],
+  onQueued?: () => void,
+) {
   return submitOperations([op, ...children], () => {
     const { payload, clientId, updatedAt } = op;
     if (op.entity === 'daily') {
@@ -60,7 +65,7 @@ export function write(qc: QueryClient, op: Mutation, children: Mutation[] = []) 
           updatedAt,
         },
       ]);
-      return;
+      return onQueued?.();
     }
     if (op.entity === 'session' && op.payload.finishedAt) {
       void qc.cancelQueries({ queryKey: ['sessions'] }, { revert: false });
@@ -69,7 +74,7 @@ export function write(qc: QueryClient, op: Mutation, children: Mutation[] = []) 
         (rows) => rows?.map((s) => (s._id === clientId ? { ...s, ...op.payload, updatedAt } : s)),
       );
     }
-    if (op.isNew && op.entity === 'session') return;
+    if (op.isNew && op.entity === 'session') return onQueued?.();
     const key = ['session', op.entity === 'session' ? clientId : payload.sessionId];
     void qc.cancelQueries({ queryKey: key }, { revert: false });
     qc.setQueryData<SessionDetailResponse | null>(key, (old) => {
@@ -80,6 +85,8 @@ export function write(qc: QueryClient, op: Mutation, children: Mutation[] = []) 
       applySetEdit(session, op);
       return session;
     });
+    // The logger can now read the committed row, even while replay is pending.
+    onQueued?.();
   });
 }
 

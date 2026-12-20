@@ -1,28 +1,41 @@
 import type { IPlanItem, ISetLog } from '@fitness-app/shared';
 
+function recordedWork(row: ISetLog) {
+  return (
+    !row.deletedAt &&
+    !row.isWarmup &&
+    row.status !== 'skipped' &&
+    row.status !== 'planned' &&
+    ((row.reps ?? 0) > 0 || (row.seconds ?? 0) > 0)
+  );
+}
+
+export function completedWork(item: Pick<IPlanItem, 'skill'>, row: ISetLog) {
+  return recordedWork(row) && (item.skill || row.rir != null);
+}
+
+export function nextSetIndex(sets: ISetLog[]) {
+  return sets.reduce((highest, row) => Math.max(highest, row.setIndex), 0) + 1;
+}
+
 export function workoutSummary(
   items: Pick<IPlanItem, 'exercise' | 'sets' | 'skill'>[],
   sets: ISetLog[],
 ) {
-  let logged = 0;
-  const rated = new Map<string, number>();
-  const recorded = new Map<string, number>();
+  const byExercise = new Map<string, ISetLog[]>();
   for (const row of sets) {
-    if (row.deletedAt || row.isWarmup || row.status === 'skipped' || row.status === 'planned')
-      continue;
-    if (!((row.reps ?? 0) > 0 || (row.seconds ?? 0) > 0)) continue;
-    logged++;
-    recorded.set(row.exercise, (recorded.get(row.exercise) ?? 0) + 1);
-    if (row.rir != null) rated.set(row.exercise, (rated.get(row.exercise) ?? 0) + 1);
+    const group = byExercise.get(row.exercise);
+    if (group) group.push(row);
+    else byExercise.set(row.exercise, [row]);
   }
   let total = 0;
   let done = 0;
   for (const item of items) {
     total += item.sets;
-    const eligible = item.skill ? recorded : rated;
-    done += Math.min(item.sets, eligible.get(item.exercise) ?? 0);
+    const rows = byExercise.get(item.exercise) ?? [];
+    done += Math.min(item.sets, rows.filter((row) => completedWork(item, row)).length);
   }
-  return { logged, done, total };
+  return { logged: sets.filter(recordedWork).length, done, total };
 }
 
 export function summaryLabel({ logged, done, total }: ReturnType<typeof workoutSummary>) {

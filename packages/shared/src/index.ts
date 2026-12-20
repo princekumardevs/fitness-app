@@ -7,6 +7,7 @@ export * from './progression.js';
 export * from './volume.js';
 export * from './deload.js';
 export * from './prs.js';
+export * from './livePRs.js';
 export * from './gemini.js';
 export * from './export.js';
 export * from './weeklyStats.js';

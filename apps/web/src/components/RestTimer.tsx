@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 interface RestTimerProps {
   seconds: number;
   onDismiss: () => void;
+  previewRef?: React.Ref<HTMLDivElement>;
 }
 
 const STORAGE_KEY = 'rest_timer_ends_at';
@@ -31,7 +32,21 @@ export function startRestTimer(seconds: number) {
  * - Stores paused milliseconds independently of elapsed wall time
  * - Re-acquires screen Wake Lock on visibilitychange
  */
-export const RestTimer: React.FC<RestTimerProps> = ({ seconds, onDismiss }) => {
+export const RestTimer: React.FC<RestTimerProps> = ({ seconds, onDismiss, previewRef }) => {
+  const dock = useRef<HTMLElement>(null);
+  React.useLayoutEffect(() => {
+    const timer = dock.current;
+    if (!timer || typeof ResizeObserver === 'undefined') return;
+    const root = document.documentElement;
+    const observer = new ResizeObserver(() => {
+      root.style.setProperty('--rest-height', `${timer.offsetHeight}px`);
+    });
+    observer.observe(timer);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty('--rest-height');
+    };
+  }, []);
   const [initial] = useState(
     () => readRestTimer() ?? { deadline: Date.now() + seconds * 1000, pausedMs: null },
   );
@@ -208,9 +223,9 @@ export const RestTimer: React.FC<RestTimerProps> = ({ seconds, onDismiss }) => {
 
   return (
     <aside
+      ref={dock}
       aria-label="Rest timer"
-      aria-live="polite"
-      className="fixed inset-x-3 max-w-sm mx-auto z-40 flex items-center gap-1 px-2 sm:gap-2 sm:px-3"
+      className="fixed inset-x-3 max-w-sm mx-auto z-40 flex flex-wrap items-center gap-x-1 px-2 pt-1 sm:gap-x-2 sm:px-3"
       style={{
         bottom: 'calc(var(--tab-bar-height) + env(safe-area-inset-bottom, 0px) + 8px)',
         minHeight: '56px',
@@ -274,6 +289,7 @@ export const RestTimer: React.FC<RestTimerProps> = ({ seconds, onDismiss }) => {
           {formatTime(timeLeft)}
         </span>
         <span
+          aria-live="polite"
           style={{
             fontSize: 'var(--text-overline)',
             color: 'var(--color-muted)',
@@ -337,6 +353,7 @@ export const RestTimer: React.FC<RestTimerProps> = ({ seconds, onDismiss }) => {
       >
         ✕
       </button>
+      <div ref={previewRef} className="rest-preview w-full empty:hidden" aria-live="polite" />
     </aside>
   );
 };

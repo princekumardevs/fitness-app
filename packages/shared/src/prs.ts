@@ -1,4 +1,5 @@
 import { bodyweight, timed } from './hybrid.js';
+import { isRecordEligible, recordKey, topRecordSets } from './livePRs.js';
 import { isValidWorkingSet, type SetStatus } from './types.js';
 
 export interface LiftSet {
@@ -102,23 +103,32 @@ export function calculateLiftProgress(
   const bw = bodyweight(exerciseSlug);
   const hold = timed(exerciseSlug);
   const weighted = exerciseSlug === 'weighted-pull-up';
-  let record = 0;
+  const variationBests = new Map<string, number>();
   const bestReps = new Map<number, number>();
   let runningMaxLoad = 0;
   let runningBest1RM = 0;
   const history: LiftSessionPoint[] = [];
 
   for (const session of sortedSessions) {
+    // One eligibility rule drives Progress, the saved timeline and live badges.
     const workingSets = session.sets.filter(
-      (s) =>
-        isValidWorkingSet(hold ? { ...s, reps: s.seconds } : s) &&
-        (hold || (bw && s.load != null) || (s.load ?? 0) > 0),
+      (s) => (hold || s.load != null) && isRecordEligible(exerciseSlug, s),
     );
 
     if (workingSets.length === 0) continue;
 
     if (bw) {
       const values = workingSets.map((s) => (hold ? s.seconds : s.reps) ?? 0);
+      const variations = workingSets.map((s) => `${recordKey(exerciseSlug, s)}:${s.load ?? 0}`);
+      // All attempts in one workout share the same historical baseline.
+      const isPR = values.some((value, i) => {
+        const previous = variationBests.get(variations[i]!);
+        return previous !== undefined && value > previous;
+      });
+      values.forEach((value, i) => {
+        const key = variations[i]!;
+        variationBests.set(key, Math.max(value, variationBests.get(key) ?? 0));
+      });
       const best = Math.max(...values),
         total = values.reduce((a, b) => a + b, 0);
       history.push({
@@ -128,13 +138,13 @@ export function calculateLiftProgress(
         topLoad: 0,
         topReps: hold ? 0 : best,
         ...(hold ? { seconds: best, totalSeconds: total } : { totalReps: total }),
-        isPR: record > 0 && best > record,
+        isPR,
       });
-      record = Math.max(record, best);
       continue;
     }
-    let sessionTopLoad = 0;
-    let sessionTopReps = 0;
+    const top = topRecordSets(exerciseSlug, workingSets);
+    const sessionTopLoad = top[0]!.load!;
+    const sessionTopReps = Math.max(...top.map((s) => s.reps!));
     let sessionBest1RM = 0;
 
     for (const set of workingSets) {
@@ -148,11 +158,6 @@ export function calculateLiftProgress(
               : 0
             : calculate1RM(load, reps)
           : 0;
-
-      if (load > sessionTopLoad || (load === sessionTopLoad && reps > sessionTopReps)) {
-        sessionTopLoad = load;
-        sessionTopReps = reps;
-      }
 
       if (est1RM > sessionBest1RM) {
         sessionBest1RM = est1RM;

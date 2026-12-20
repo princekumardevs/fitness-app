@@ -1,0 +1,99 @@
+import {
+  bodyweight,
+  loadLabel,
+  timed,
+  totalLoad,
+  type IPlanItem,
+  type ISession,
+  type ISetLog,
+} from '@fitness-app/shared';
+import { completedWork } from './workoutSummary.ts';
+
+// The card and timer must agree when Hybrid switches to the capped rep range.
+export function exerciseTarget(item: IPlanItem, current: ISetLog[], prior: ISetLog[]) {
+  const atCap =
+    item.rir &&
+    item.exercise === 'incline-db-press' &&
+    [...current, ...prior].some(
+      (s) =>
+        !s.deletedAt &&
+        !s.isWarmup &&
+        s.status !== 'skipped' &&
+        s.status !== 'planned' &&
+        s.loadUnit === 'perHand' &&
+        (s.load ?? 0) >= 15,
+    );
+  return atCap ? { ...item, repMin: 12, repMax: 20 } : item;
+}
+
+export function nextSet(
+  trigger: string,
+  session: ISession,
+  items: IPlanItem[],
+  groups: Map<string, ISetLog[]>,
+) {
+  const start = items.findIndex((item) => item.exercise === trigger);
+  if (
+    start < 0 ||
+    session.deletedAt ||
+    session.finishedAt ||
+    session.status === 'completed' ||
+    session.status === 'skipped'
+  )
+    return null;
+  for (let offset = 0; offset < items.length; offset++) {
+    const index = (start + offset) % items.length;
+    const item = items[index]!;
+    if (session.exercises?.some((e) => e.exercise === item.exercise && e.status === 'skipped'))
+      continue;
+    const rows = (groups.get(item.exercise) ?? [])
+      .filter((s) => !s.deletedAt && !s.isWarmup)
+      .sort((a, b) => a.setIndex - b.setIndex);
+    // A skip takes a place in the sequence without earning completion credit.
+    const settled = (row: ISetLog) => row.status === 'skipped' || completedWork(item, row);
+    if (rows.filter(settled).length >= item.sets) continue;
+    if (index < start) return { kind: 'remaining', index } as const;
+    const pending = rows.findIndex((row) => !settled(row));
+    const number = (pending < 0 ? rows.length : pending) + 1;
+    return { kind: 'set', item, number, rows } as const;
+  }
+  return { kind: 'review' } as const;
+}
+
+function suggestedLoad(slug: string, set?: ISetLog) {
+  if (!set || set.load == null || !Number.isFinite(set.load) || timed(slug)) return;
+  if (set.load === 0 && bodyweight(slug)) return 'Bodyweight';
+  if (set.load <= 0 || !set.loadUnit || (set.loadUnit === 'perHand' && set.load > 15)) return;
+  return `${set.load} ${loadLabel(slug, set.loadUnit)}`;
+}
+
+export function targetDetails(item: IPlanItem, number: number, rows: ISetLog[], prior: ISetLog[]) {
+  const target = exerciseTarget(item, rows, prior);
+  const slug = item.exercise;
+  const hold = timed(slug);
+  const range = `${target.repMin}–${target.repMax} ${hold ? 'seconds' : 'reps'}${item.perSide ? ' per side' : ''}`;
+  const previous = prior.filter((s) => s.exercise === slug && !s.isWarmup && !s.deletedAt)[
+    number - 1
+  ];
+  const last = previous && completedWork(item, previous) ? previous : undefined;
+  const current = rows[number - 1] ?? rows.filter((s) => completedWork(item, s)).at(-1);
+  // Don't fill a cleared load from history. Before the first row only reuse
+  // a previous load in the unit the new exercise expects.
+  const unit = totalLoad(slug) ? 'total' : 'perHand';
+  const source = current ?? (last?.loadUnit === unit ? last : undefined);
+  const suggestion = suggestedLoad(slug, source);
+  const amount = hold ? last?.seconds : last?.reps;
+  const comparable =
+    last &&
+    amount &&
+    amount > 0 &&
+    last.assistance === current?.assistance &&
+    (slug !== 'assisted-pistol-squat' || !!last.assistance) &&
+    (hold
+      ? !last.load && !current?.load
+      : suggestion && last.loadUnit === source?.loadUnit && last.load === source.load);
+  const result = comparable
+    ? `${amount} ${hold ? 'seconds' : 'reps'}${item.perSide ? ' per side' : ''}${last.rir != null ? ` at RIR ${last.rir}` : ''}`
+    : undefined;
+  return { range, suggestion, result };
+}

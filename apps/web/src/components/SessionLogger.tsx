@@ -1,5 +1,7 @@
-import { hybridCue } from '@fitness-app/shared';
-import { summaryLabel, workoutSummary } from '../workoutSummary.ts';
+import { exerciseName, hybridCue } from '@fitness-app/shared';
+import { createPortal } from 'react-dom';
+import { exerciseTarget, nextSet, targetDetails } from '../restPreview.ts';
+import { completedWork, summaryLabel, workoutSummary } from '../workoutSummary.ts';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import type {
@@ -14,6 +16,9 @@ import type {
 } from '@fitness-app/shared';
 import { suggestExerciseAlternative } from '@fitness-app/shared';
 import { ExerciseCard } from './ExerciseCard.tsx';
+import { RecordList } from './RecordList.tsx';
+import type { workoutRecords } from '../workoutRecords.ts';
+import { CopySetDialog, type CopiedSet } from './CopySetDialog.tsx';
 import { QuickLogModal } from './QuickLogModal.tsx';
 import { SkipBottomSheet, type SkipConfirmData } from './SkipBottomSheet.tsx';
 import { Button } from './ui/Button.tsx';
@@ -21,18 +26,21 @@ import { Portal } from './ui/Portal.tsx';
 import { api } from '../api/client.ts';
 
 interface SessionLoggerProps {
+  records?: ReturnType<typeof workoutRecords>;
   session: ISession;
   planDay: IPlanDay;
   sets: ISetLog[];
   lastSetsByExercise: Record<string, { sessionDate: string | null; sets: ISetLog[] }>;
   progressionByExercise?: Record<string, ProgressionSuggestion>;
   onAddSet: (exerciseSlug: string) => void;
+  onLogCopy?: (copy: CopiedSet, onQueued: (clientId: string) => void) => Promise<void>;
   onAddParsedSets?: (sets: ParsedSetItem[]) => void;
   onUpdateSet: (clientId: string, updated: Partial<ISetLog>) => void;
   onDeleteSet: (clientId: string) => void;
   onFinishSession: (fatigue?: number, notes?: string) => void | Promise<unknown>;
   onBackToToday: () => void;
-  onTriggerTimer: (restSec: number) => void;
+  onTriggerTimer: (restSec: number, exercise: string) => void;
+  restPreview?: { sessionId: string; exercise: string; container: HTMLElement };
   onSkipRestOfSession?: (data: SkipConfirmData) => void;
   onSkipExercise?: (exerciseSlug: string, data: SkipConfirmData) => void;
   onUnskipExercise?: (exerciseSlug: string) => void;
@@ -42,6 +50,7 @@ interface SessionLoggerProps {
 }
 
 interface ExerciseCardItemProps {
+  messages?: Map<string, string>;
   item: IPlanDay['items'][0];
   exerciseSets: ISetLog[];
   lastInfo: { sessionDate: string | null; sets: ISetLog[] } | null;
@@ -49,9 +58,10 @@ interface ExerciseCardItemProps {
   exerciseEntry?: { status?: ExerciseStatus; skipReason?: SkipReason; skipNote?: string };
   allExercises: IExercise[];
   onAddSet: (exerciseSlug: string) => void;
+  onCopySet?: (source: ISetLog) => void;
   onUpdateSet: (clientId: string, updated: Partial<ISetLog>) => void;
   onDeleteSet: (clientId: string) => void;
-  onTriggerTimer: (restSec: number) => void;
+  onTriggerTimer: SessionLoggerProps['onTriggerTimer'];
   onSkipExercise?: (exerciseSlug: string, data: SkipConfirmData) => void;
   onUnskipExercise?: (exerciseSlug: string) => void;
   onSkipSet?: (clientId: string, data: SkipConfirmData) => void;
@@ -59,6 +69,7 @@ interface ExerciseCardItemProps {
 }
 
 const ExerciseCardItemComponent: React.FC<ExerciseCardItemProps> = ({
+  messages,
   item,
   exerciseSets,
   lastInfo,
@@ -66,6 +77,7 @@ const ExerciseCardItemComponent: React.FC<ExerciseCardItemProps> = ({
   exerciseEntry,
   allExercises,
   onAddSet,
+  onCopySet,
   onUpdateSet,
   onDeleteSet,
   onTriggerTimer,
@@ -90,20 +102,14 @@ const ExerciseCardItemComponent: React.FC<ExerciseCardItemProps> = ({
     [onUnskipExercise, item.exercise],
   );
   const handleSetLogged = useCallback(
-    () => onTriggerTimer(item.restSec),
-    [onTriggerTimer, item.restSec],
+    () => onTriggerTimer(item.restSec, item.exercise),
+    [onTriggerTimer, item.restSec, item.exercise],
   );
 
-  const atCap =
-    item.rir &&
-    item.exercise === 'incline-db-press' &&
-    [...exerciseSets, ...(lastInfo?.sets ?? [])].some(
-      (s) =>
-        !s.isWarmup && s.status !== 'skipped' && s.loadUnit === 'perHand' && (s.load ?? 0) >= 15,
-    );
-  const target = atCap ? { ...item, repMin: 12, repMax: 20 } : item;
+  const target = exerciseTarget(item, exerciseSets, lastInfo?.sets ?? []);
   return (
     <ExerciseCard
+      messages={messages}
       exerciseSlug={item.exercise}
       targetSets={item.sets}
       targetRepMin={target.repMin}
@@ -122,6 +128,7 @@ const ExerciseCardItemComponent: React.FC<ExerciseCardItemProps> = ({
       lastSetsInfo={lastInfo}
       progression={progression}
       onAddSet={handleAdd}
+      onCopySet={onCopySet}
       onUpdateSet={onUpdateSet}
       onDeleteSet={onDeleteSet}
       onSetLogged={handleSetLogged}
@@ -158,19 +165,71 @@ function useCardAction<Args extends unknown[]>(handler: ((...args: Args) => void
 
 const noExercises: IExercise[] = [];
 
+function RestPreview({
+  next,
+  date,
+  history,
+  onReview,
+}: {
+  next: NonNullable<ReturnType<typeof nextSet>>;
+  date: string;
+  history: SessionLoggerProps['lastSetsByExercise'];
+  onReview: (index?: number) => void;
+}) {
+  if (next.kind !== 'set') {
+    return (
+      <button
+        type="button"
+        className="w-full text-sm font-semibold"
+        onClick={() => onReview(next.kind === 'remaining' ? next.index : undefined)}
+      >
+        {next.kind === 'remaining' ? 'Review remaining sets' : 'Review workout'}
+      </button>
+    );
+  }
+  const { item, number, rows } = next;
+  const prior = history[item.exercise];
+  const details = targetDetails(
+    item,
+    number,
+    rows,
+    prior?.sessionDate && prior.sessionDate < date ? prior.sets : [],
+  );
+  return (
+    <details className="text-sm">
+      <summary>
+        <span>
+          Next: {exerciseName(item.exercise)} · Set {number} of {item.sets}
+        </span>
+      </summary>
+      <div className="pb-2">
+        <p>
+          {details.range}
+          {item.rir && !item.skill && ` · RIR ${item.rir}`}
+        </p>
+        {details.suggestion && <p>Suggested: {details.suggestion}</p>}
+        {details.result && <p className="text-muted">Last time: {details.result}</p>}
+      </div>
+    </details>
+  );
+}
+
 export const SessionLogger: React.FC<SessionLoggerProps> = ({
+  records,
   session,
   planDay,
   sets,
   lastSetsByExercise,
   progressionByExercise,
   onAddSet,
+  onLogCopy,
   onAddParsedSets,
   onUpdateSet,
   onDeleteSet,
   onFinishSession,
   onBackToToday,
   onTriggerTimer,
+  restPreview,
   onSkipRestOfSession,
   onSkipExercise,
   onUnskipExercise,
@@ -182,6 +241,7 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
   const [showFinishModal, setShowFinishModal] = useState(false);
   const [showSkipSessionSheet, setShowSkipSessionSheet] = useState(false);
   const [showQuickLog, setShowQuickLog] = useState(false);
+  const [copySource, setCopySource] = useState<ISetLog | null>(null);
   const [fatigueRating, setFatigueRating] = useState<number>(3);
   const [sessionNotes, setSessionNotes] = useState(session.notes ?? '');
 
@@ -200,6 +260,27 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
     for (const set of sets) groups.get(set.exercise)?.push(set);
     return groups;
   }, [planDay.items, sets]);
+
+  const copyItem =
+    copySource && planDay.items.find((item) => item.exercise === copySource.exercise);
+  const canCopy =
+    copyItem &&
+    copySource &&
+    copySource.sessionId === session._id &&
+    !session.finishedAt &&
+    !session.deletedAt &&
+    !session.exercises?.some((e) => e.exercise === copyItem.exercise && e.status === 'skipped') &&
+    setsByExercise
+      .get(copyItem.exercise)
+      ?.some((row) => row.clientId === copySource.clientId && completedWork(copyItem, row));
+
+  const restingExercise =
+    restPreview?.sessionId === session._id ? restPreview?.exercise : undefined;
+  const next = React.useMemo(
+    () =>
+      restingExercise ? nextSet(restingExercise, session, planDay.items, setsByExercise) : null,
+    [restingExercise, session, planDay.items, setsByExercise],
+  );
 
   const progressionQueries = useQueries({
     queries: planDay.items.map((item) => ({
@@ -291,6 +372,23 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
 
   return (
     <div className="flex flex-col gap-3 w-full max-w-xl md:max-w-4xl mx-auto pb-16">
+      {restPreview &&
+        next &&
+        createPortal(
+          <RestPreview
+            next={next}
+            date={session.date}
+            history={lastSetsByExercise}
+            onReview={(index) => {
+              if (index == null) setShowFinishModal(true);
+              else {
+                jump(index);
+                document.getElementById('exercise-' + index)?.focus({ preventScroll: true });
+              }
+            }}
+          />,
+          restPreview.container,
+        )}
       {/* ── Session top bar (sticky) ───────────────────────────────── */}
       <header
         className="sticky top-0 z-20 flex flex-wrap items-center justify-between pt-safe py-2.5 sm:py-3 px-1 gap-1 sm:gap-2"
@@ -411,6 +509,7 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
             <div
               key={item.exercise}
               id={'exercise-' + idx}
+              tabIndex={-1}
               className="scroll-mt-32 min-w-0"
               onFocusCapture={() => {
                 sessionStorage.setItem(positionKey, String(idx));
@@ -418,6 +517,7 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
               }}
             >
               <ExerciseCardItem
+                messages={records?.inline.get(item.exercise)}
                 item={item}
                 exerciseSets={exerciseSets}
                 lastInfo={lastInfo}
@@ -425,6 +525,7 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
                 exerciseEntry={exerciseEntry}
                 allExercises={allExercises}
                 onAddSet={add}
+                onCopySet={onLogCopy && setCopySource}
                 onUpdateSet={update}
                 onDeleteSet={remove}
                 onTriggerTimer={trigger}
@@ -437,6 +538,28 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
           );
         })}
       </div>
+
+      {canCopy && onLogCopy && (
+        <CopySetDialog
+          source={copySource}
+          perSide={copyItem.perSide}
+          onCancel={() => {
+            setCopySource(null);
+            document.getElementById('copy-' + copySource.clientId)?.focus({ preventScroll: true });
+          }}
+          onConfirm={(copy) =>
+            onLogCopy(copy, (clientId) => {
+              setCopySource(null);
+              trigger(copyItem.restSec, copyItem.exercise);
+              requestAnimationFrame(() => {
+                const row = document.getElementById('set-' + clientId);
+                row?.focus({ preventScroll: true });
+                row?.scrollIntoView?.({ block: 'nearest' });
+              });
+            })
+          }
+        />
+      )}
 
       {/* ── Finish session modal ───────────────────────────────────── */}
       {showFinishModal && (
@@ -489,6 +612,7 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
                   Duration {Math.floor(elapsedSeconds / 60)}:
                   {String(elapsedSeconds % 60).padStart(2, '0')}
                 </p>
+                <RecordList records={records?.recap} />
               </div>
 
               {done < total && (

@@ -5,7 +5,7 @@ import { getTodayDateIST, type IDailyLog, type ISession } from '@fitness-app/sha
 import App from '../App.tsx';
 import { api, type SessionDetailResponse } from '../api/client.js';
 import { db } from '../db/index.js';
-import { fetchSession } from '../db/syncCache.js';
+import { fetchSession, fetchWorkoutList } from '../db/syncCache.js';
 import { enqueueOperation, flushSyncQueue } from '../db/syncManager.js';
 
 vi.mock('../components/TodayView.tsx', () => ({
@@ -59,6 +59,38 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+it('limits offline previews to the requested dates and applies pending session changes', async () => {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  const saved = {
+    ...session,
+    date: '2026-12-24',
+    clientId: session._id,
+    updatedAt,
+    status: 'planned' as const,
+  };
+  await db.cachedSessions.bulkPut([
+    saved,
+    { ...saved, _id: 'old', clientId: 'old', date: '2026-12-20', status: 'in_progress' },
+    { ...saved, _id: 'later', clientId: 'later', date: '2026-12-31' },
+  ]);
+  await enqueueOperation(
+    {
+      opId: 'skip',
+      entity: 'session',
+      action: 'upsert',
+      clientId: saved._id,
+      updatedAt,
+      payload: { status: 'skipped' },
+    },
+    { autoFlush: false },
+  );
+  expect(await fetchWorkoutList('2026-12-24', '2026-12-30')).toEqual([
+    { ...saved, status: 'skipped' },
+  ]);
+  expect(await db.syncQueue.count()).toBe(1);
+  expect(fetch).not.toHaveBeenCalled();
 });
 
 it('keeps a pending daily edit visible and durable when an earlier GET returns', async () => {

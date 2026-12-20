@@ -22,7 +22,9 @@ import {
   type PainLogItem,
 } from '@fitness-app/shared';
 import { api, ApiError } from './api/client.ts';
-import { summaryLabel, workoutSummary } from './workoutSummary.ts';
+import { nextSetIndex, summaryLabel, workoutSummary } from './workoutSummary.ts';
+import { useWorkoutRecords } from './workoutRecords.ts';
+import { RecordList } from './components/RecordList.tsx';
 import { BlockPanel, blockKey } from './components/BlockPanel.tsx';
 import {
   phase,
@@ -175,7 +177,12 @@ function MainApp() {
   };
   const [view, setView] = useState<'today' | 'session'>('today');
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
-  const [rest, setRest] = useState(() => {
+  const [restSlot, setRestSlot] = useState<HTMLDivElement | null>(null);
+  const [rest, setRest] = useState<{
+    seconds: number;
+    run: number;
+    context?: { sessionId: string; exercise: string };
+  } | null>(() => {
     const saved = readRestTimer();
     if (!saved) return null;
     return {
@@ -203,7 +210,16 @@ function MainApp() {
     name: string;
     summary: string;
     durationMin?: number;
+    records?: string[];
   } | null>(null);
+  function clearSavedRecords() {
+    // History edits may also change the prior sets displayed when resuming.
+    if (activeSessionId && view !== 'session')
+      void qc.invalidateQueries({ queryKey: ['session', activeSessionId] });
+    setLastFinishRecap((recap) =>
+      recap?.records?.length ? { ...recap, records: undefined } : recap,
+    );
+  }
   const [restoringSessionId, setRestoringSessionId] = useState<string | null>(null);
   // UndoSnackbar for set deletes in history
   const [undoSetId, setUndoSetId] = useState<string | null>(null);
@@ -424,6 +440,22 @@ function MainApp() {
     queryFn: () => fetchSession(activeSessionId!),
     enabled: Boolean(activeSessionId && view === 'session'),
   });
+
+  const currentPlanDay =
+    activeSessionData?.prescription ??
+    originalDays.find((d) => d.key === (activeSessionData?.planDayKey ?? selectedKey));
+  const { records, onConfirmed } = useWorkoutRecords(
+    isAuthenticated &&
+      view === 'session' &&
+      activeSessionData &&
+      (activeSessionData.status === 'in_progress' ||
+        (!activeSessionData.status && activeSessionData.startedAt)) &&
+      !activeSessionData.finishedAt &&
+      !activeSessionData.deletedAt
+      ? activeSessionData
+      : null,
+    currentPlanDay,
+  );
 
   // Fetch daily log for selected date — falls back to IndexedDB if offline
   const {
@@ -690,19 +722,17 @@ function MainApp() {
       isWarmup?: boolean;
     }) => {
       if (!activeSessionId) throw new Error('No active session');
-      return write(
-        qc,
-        newSet(activeSessionId, {
-          exercise: exerciseSlug,
-          setIndex,
-          load: timed(exerciseSlug) ? undefined : load,
-          loadUnit,
-          reps: timed(exerciseSlug) ? undefined : reps,
-          seconds: timed(exerciseSlug) ? reps : undefined,
-          rir,
-          isWarmup,
-        }),
-      );
+      const op = newSet(activeSessionId, {
+        exercise: exerciseSlug,
+        setIndex,
+        load: timed(exerciseSlug) ? undefined : load,
+        loadUnit,
+        reps: timed(exerciseSlug) ? undefined : reps,
+        seconds: timed(exerciseSlug) ? reps : undefined,
+        rir,
+        isWarmup,
+      });
+      return write(qc, op, [], () => onConfirmed(op.clientId));
     },
   });
 
@@ -713,16 +743,22 @@ function MainApp() {
       sessionId,
       setId,
       data,
+      liveClientId,
     }: {
       sessionId: string;
       setId: string;
       data: Partial<ISetLog>;
-    }) => write(qc, operation('set', setId, { ...data, sessionId })),
+      liveClientId?: string;
+    }) =>
+      write(qc, operation('set', setId, { ...data, sessionId }), [], () => {
+        if (liveClientId) onConfirmed(liveClientId);
+        else clearSavedRecords();
+      }),
   });
 
   const deleteSetMutation = useMutation({
     mutationFn: ({ sessionId, setId }: { sessionId: string; setId: string; undo?: boolean }) =>
-      write(qc, operation('set', setId, { sessionId }, 'delete')),
+      write(qc, operation('set', setId, { sessionId }, 'delete'), [], clearSavedRecords),
     onSuccess: (result, vars) => {
       // Set restore is REST-only. Never issue it ahead of a queued delete.
       if (vars.undo && result === 'applied') setUndoSetId(vars.setId);
@@ -833,6 +869,7 @@ function MainApp() {
       });
     },
     onSuccess: (_session, vars) => {
+      clearSavedRecords();
       qc.invalidateQueries({ queryKey: ['session', vars.sessionId] });
       qc.invalidateQueries({ queryKey: ['sessions'] });
       qc.invalidateQueries({ queryKey: ['insights'] });
@@ -850,6 +887,7 @@ function MainApp() {
       return api.unskipExercise(sessionId, exerciseSlug);
     },
     onSuccess: (_session, vars) => {
+      clearSavedRecords();
       qc.invalidateQueries({ queryKey: ['session', vars.sessionId] });
       qc.invalidateQueries({ queryKey: ['sessions'] });
       qc.invalidateQueries({ queryKey: ['insights'] });
@@ -866,6 +904,7 @@ function MainApp() {
       });
     },
     onSuccess: () => {
+      clearSavedRecords();
       if (activeSessionId) {
         qc.invalidateQueries({ queryKey: ['session', activeSessionId] });
       }
@@ -881,6 +920,7 @@ function MainApp() {
       return api.unskipSet(setId);
     },
     onSuccess: () => {
+      clearSavedRecords();
       if (activeSessionId) {
         qc.invalidateQueries({ queryKey: ['session', activeSessionId] });
       }
@@ -959,7 +999,7 @@ function MainApp() {
 
   const updateHistorySessionMutation = useMutation({
     mutationFn: ({ sessionId, data }: { sessionId: string; data: Partial<ISession> }) =>
-      write(qc, operation('session', sessionId, { ...data })),
+      write(qc, operation('session', sessionId, { ...data }), [], clearSavedRecords),
   });
 
   const historyAddSetMutation = useMutation({
@@ -1047,6 +1087,7 @@ function MainApp() {
       setSessionToDeleteId(null);
       if (result === 'applied' || result === 'queued') {
         setLastFinishRecap((recap) => (recap?.sessionId === sessionId ? null : recap));
+        clearSavedRecords();
         setSelectedHistorySessionId(null);
         setUndoSession({ id: sessionId, pending: result === 'queued' });
       }
@@ -1059,12 +1100,13 @@ function MainApp() {
       return write(qc, operation('session', sessionId, { deletedAt: null }));
     },
     onSettled: () => {
+      clearSavedRecords();
       setRestoringSessionId(null);
     },
   });
 
   const finishSessionMutation = useMutation({
-    mutationFn: ({ fatigue, notes }: { fatigue?: number; notes?: string }) => {
+    mutationFn: ({ fatigue, notes }: { fatigue?: number; notes?: string; records?: string[] }) => {
       if (!activeSessionId) throw new Error('No active session');
       return write(
         qc,
@@ -1076,7 +1118,7 @@ function MainApp() {
         }),
       );
     },
-    onSuccess: (result) => {
+    onSuccess: (result, vars) => {
       if (result === 'conflict') throw new Error('Finish conflict');
       const finished = activeSessionData;
       if (finished && activeSessionId && currentPlanDay) {
@@ -1090,6 +1132,7 @@ function MainApp() {
           name: currentPlanDay.name,
           summary: summaryLabel(workoutSummary(currentPlanDay.items, finished.sets)),
           durationMin,
+          records: vars.records,
         });
       }
       try {
@@ -1222,11 +1265,6 @@ function MainApp() {
       </main>
     );
   }
-
-  // Active workout session
-  const currentPlanDay =
-    activeSessionData?.prescription ??
-    originalDays.find((d) => d.key === (activeSessionData?.planDayKey ?? selectedKey));
 
   return (
     <main className="app-shell min-h-screen bg-background text-primary">
@@ -1645,6 +1683,7 @@ function MainApp() {
               message="Set deleted"
               onUndo={async () => {
                 await api.restoreSet(undoSetId);
+                clearSavedRecords();
                 setUndoSetId(null);
                 if (selectedHistorySessionId) {
                   qc.invalidateQueries({ queryKey: ['session', selectedHistorySessionId] });
@@ -1739,6 +1778,7 @@ function MainApp() {
                   {lastFinishRecap.summary}
                   {lastFinishRecap.durationMin ? ` · ${lastFinishRecap.durationMin} min` : ''}
                 </p>
+                <RecordList records={lastFinishRecap.records} />
               </div>
               <button
                 type="button"
@@ -1792,6 +1832,11 @@ function MainApp() {
             startFailed={startSessionMutation.isError}
             dateStr={todayDate}
             planDays={todayPlans}
+            training={{
+              schedule,
+              originalDays,
+              options: { ...options, easy: localStorage.getItem(easyKey) === 'yes' },
+            }}
             scheduledKey={scheduledKey}
             selectedKey={selectedKey}
             onSelectKey={setSelectedKey}
@@ -1890,10 +1935,21 @@ function MainApp() {
         >
           <div className="animate-fade-in w-full">
             <SessionLogger
+              records={records}
               session={activeSessionData}
               planDay={currentPlanDay}
               sets={activeSessionData.sets}
               lastSetsByExercise={activeSessionData.lastSetsByExercise ?? {}}
+              onLogCopy={async (copy, onQueued) => {
+                if (!activeSessionId || activeSessionData._id !== activeSessionId)
+                  throw new Error('No active session');
+                const rows = activeSessionData.sets.filter((s) => s.exercise === copy.exercise);
+                const op = newSet(activeSessionId, { ...copy, setIndex: nextSetIndex(rows) });
+                await write(qc, op, [], () => {
+                  onConfirmed(op.clientId);
+                  onQueued(op.clientId);
+                });
+              }}
               onAddSet={(exerciseSlug) => {
                 const exerciseSets = activeSessionData.sets.filter(
                   (s) => s.exercise === exerciseSlug,
@@ -1926,7 +1982,7 @@ function MainApp() {
                   load: bodyweight(exerciseSlug) ? (lastSet?.load ?? 0) : defaultLoad,
                   loadUnit: unit,
                   reps: currentPlanDay.program ? undefined : defaultReps,
-                  setIndex: exerciseSets.length + 1,
+                  setIndex: nextSetIndex(exerciseSets),
                 });
               }}
               onAddParsedSets={(parsedSets) => {
@@ -1941,7 +1997,7 @@ function MainApp() {
                     rir: ps.rir,
                     loadUnit: ps.loadUnit,
                     isWarmup: ps.isWarmup ?? false,
-                    setIndex: exerciseSets.length + 1 + idx,
+                    setIndex: nextSetIndex(exerciseSets) + idx,
                   });
                 });
               }}
@@ -1952,6 +2008,7 @@ function MainApp() {
                     sessionId: activeSessionId,
                     setId: target._id ?? clientId,
                     data: updated,
+                    liveClientId: clientId,
                   });
                 }
               }}
@@ -1965,12 +2022,19 @@ function MainApp() {
                 }
               }}
               onFinishSession={(fatigue, notes) =>
-                finishSessionMutation.mutateAsync({ fatigue, notes })
+                finishSessionMutation.mutateAsync({ fatigue, notes, records: records?.recap })
               }
               onBackToToday={() => setView('today')}
-              onTriggerTimer={(sec) => {
+              restPreview={
+                restSlot && rest?.context ? { ...rest.context, container: restSlot } : undefined
+              }
+              onTriggerTimer={(sec, exercise) => {
                 const timer = startRestTimer(sec);
-                setRest((previous) => ({ ...timer, run: (previous?.run ?? 0) + 1 }));
+                setRest((previous) => ({
+                  ...timer,
+                  run: (previous?.run ?? 0) + 1,
+                  context: activeSessionId ? { sessionId: activeSessionId, exercise } : undefined,
+                }));
               }}
               onSkipRestOfSession={(data) => skipSessionMutation.mutate(data)}
               onSkipExercise={(exerciseSlug, data) => {
@@ -2003,7 +2067,12 @@ function MainApp() {
 
       {/* Docked Floating Rest Timer */}
       {rest !== null && (
-        <RestTimer key={rest.run} seconds={rest.seconds} onDismiss={() => setRest(null)} />
+        <RestTimer
+          key={rest.run}
+          seconds={rest.seconds}
+          previewRef={setRestSlot}
+          onDismiss={() => setRest(null)}
+        />
       )}
 
       {/* Undo Snackbar for Skip Actions */}

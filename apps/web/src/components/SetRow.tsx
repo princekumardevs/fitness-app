@@ -2,17 +2,20 @@ import { timed, loadLabel, isSkill } from '@fitness-app/shared';
 import React, { useState, useEffect, useRef } from 'react';
 import type { ISetLog } from '@fitness-app/shared';
 import { REASON_CONFIG } from './SkipBottomSheet.tsx';
+import { completedWork } from '../workoutSummary.ts';
 
 interface SetRowProps {
+  recordMessage?: string;
   set: ISetLog;
   onUpdate: (updated: Partial<ISetLog>) => void;
   onDelete: () => void;
   onLogged?: () => void;
+  onCopy?: (source: ISetLog) => void;
   onSkip?: () => void;
   onUnskip?: () => void;
 }
 
-const RIR_OPTIONS = [0, 1, 2, 3] as const;
+export const RIR_OPTIONS = [0, 1, 2, 3] as const;
 
 /** Shared input style: surface bg, mono font, 56px, 16px min to prevent iOS zoom */
 const setValueStyle: React.CSSProperties = {
@@ -59,10 +62,12 @@ const StepBtn: React.FC<{
 );
 
 const SetRowComponent: React.FC<SetRowProps> = ({
+  recordMessage,
   set,
   onUpdate,
   onDelete,
   onLogged,
+  onCopy,
   onSkip,
   onUnskip,
 }) => {
@@ -245,12 +250,19 @@ const SetRowComponent: React.FC<SetRowProps> = ({
     );
   }
 
+  const canCopy =
+    onCopy &&
+    (set.loadUnit === 'total' || set.loadUnit === 'perHand') &&
+    completedWork({ skill: isSkill(set.exercise) }, set) &&
+    (amount ?? 0) > 0;
   /* ── Normal / active / done state ──────────────────────────────── */
   const rowBg = isCompleted ? 'var(--color-surface)' : 'var(--color-surface)';
   const rowBorder = isCompleted ? '1px solid var(--color-border)' : '1px solid var(--color-border)';
 
   return (
     <div
+      id={'set-' + set.clientId}
+      tabIndex={-1}
       data-testid={`set-row-${set.clientId ?? set.setIndex}`}
       className="set-row flex flex-col gap-2 sm:gap-2.5 p-2 sm:p-3 transition-all duration-150"
       style={{
@@ -261,7 +273,7 @@ const SetRowComponent: React.FC<SetRowProps> = ({
       }}
     >
       {/* Top row: Set number badge, warmup badge, skip & delete */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between flex-wrap">
         <div className="flex items-center gap-2">
           {/* Done circle / pending circle / active circle per DESIGN.md state language */}
           <span
@@ -313,7 +325,7 @@ const SetRowComponent: React.FC<SetRowProps> = ({
             type="button"
             aria-label={set.isWarmup ? 'Set as working' : 'Set as warmup'}
             onClick={() => onUpdate({ isWarmup: !set.isWarmup })}
-            className="text-xs font-semibold px-3 hover:opacity-70 active:opacity-50 transition-opacity"
+            className="text-xs font-semibold px-1 min-w-11 hover:opacity-70 active:opacity-50 transition-opacity"
             style={{
               minHeight: 'var(--tap-min)',
               color: 'var(--color-muted)',
@@ -325,6 +337,25 @@ const SetRowComponent: React.FC<SetRowProps> = ({
         </div>
 
         <div className="flex items-center gap-1">
+          {canCopy && (
+            <button
+              type="button"
+              id={'copy-' + set.clientId}
+              className="min-w-11 text-sm font-semibold disabled:opacity-50"
+              aria-label="Copy set"
+              aria-haspopup="dialog"
+              disabled={!!invalid || !parseReps(localReps)}
+              onClick={() =>
+                onCopy({
+                  ...set,
+                  load: hold ? set.load : parseLoad(localLoad),
+                  ...amountPatch(parseReps(localReps)),
+                })
+              }
+            >
+              Copy
+            </button>
+          )}
           {onSkip && (
             <button
               type="button"
@@ -358,6 +389,11 @@ const SetRowComponent: React.FC<SetRowProps> = ({
       </div>
 
       {invalid && <p role="alert">{invalid}</p>}
+      {recordMessage && !invalid && (
+        <p className="text-sm font-semibold break-words" data-testid="set-record">
+          {recordMessage}
+        </p>
+      )}
       {isSkill(set.exercise) && (
         <input
           aria-label="Assistance"
@@ -481,14 +517,18 @@ const SetRowComponent: React.FC<SetRowProps> = ({
                   aria-pressed={isSelected}
                   onClick={(e) => {
                     handleRirSelect(rir);
-                    if (set.rir !== rir && onLogged)
+                    if (set.rir !== rir && onLogged) {
+                      // On narrow screens the load and reps stack above the rating.
+                      // Keep both in reach when the dock appears, with RIR taking priority.
+                      e.currentTarget.closest('.set-row')?.scrollIntoView?.({ block: 'nearest' });
                       e.currentTarget.scrollIntoView?.({ block: 'nearest' });
+                    }
                   }}
                   className="flex-1 min-w-0 flex items-center justify-center font-semibold select-none active:scale-95 transition-all duration-150"
                   style={{
                     minHeight: 'var(--tap-min)',
                     height: 'var(--tap-min)',
-                    scrollMarginBottom: '76px',
+                    scrollMarginBottom: 'max(0px, 216px - var(--dock-clearance))',
                     borderRadius: 'var(--radius-md)',
                     background: isSelected ? 'var(--color-primary)' : 'var(--color-surface)',
                     color: isSelected ? 'var(--color-on-primary)' : 'var(--color-muted)',

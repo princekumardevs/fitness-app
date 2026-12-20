@@ -49,6 +49,53 @@ describe('SessionLogger Component', () => {
     defaultOptions: { queries: { retry: false } },
   });
 
+  it('keeps rest actions with their session and opens the recap without finishing', () => {
+    const finish = vi.fn();
+    const container = document.createElement('div');
+    const planDay = {
+      ...mockPlanDay,
+      items: mockPlanDay.items.map((item) => ({ ...item, sets: 1 })),
+    };
+    const draw = (id: string, skipFirst: boolean) => (
+      <QueryClientProvider client={qc}>
+        <SessionLogger
+          session={{
+            ...mockSession,
+            _id: id,
+            exercises: skipFirst ? [{ exercise: 'incline-db-press', status: 'skipped' }] : [],
+          }}
+          planDay={planDay}
+          sets={[
+            {
+              ...mockLastSetsByExercise['incline-db-press']!.sets[0]!,
+              exercise: 'lateral-raise',
+              sessionId: id,
+            },
+          ]}
+          lastSetsByExercise={{}}
+          restPreview={{ container, sessionId: 'workout', exercise: 'lateral-raise' }}
+          onAddSet={vi.fn()}
+          onUpdateSet={vi.fn()}
+          onDeleteSet={vi.fn()}
+          onFinishSession={finish}
+          onBackToToday={vi.fn()}
+          onTriggerTimer={vi.fn()}
+        />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(draw('different', false));
+    expect(container.textContent).toBe('');
+    rerender(draw('workout', false));
+    expect(container.textContent).toBe('Review remaining sets');
+    fireEvent.click(container.querySelector('button')!);
+    expect(document.activeElement?.id).toBe('exercise-0');
+    rerender(draw('workout', true));
+    expect(container.textContent).toBe('Review workout');
+    fireEvent.click(container.querySelector('button')!);
+    expect(screen.getByRole('dialog', { name: 'Complete Workout' })).toBeTruthy();
+    expect(finish).not.toHaveBeenCalled();
+  });
+
   it('keeps unchanged cards mounted without rerendering on Finish', () => {
     const readTarget = vi.fn(() => 4);
     const planDay = {

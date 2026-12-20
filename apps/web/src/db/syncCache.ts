@@ -107,13 +107,23 @@ export function applySetEdit(
   }
 }
 
-export function fetchWorkoutList(date: string) {
+// Today also needs ongoing sessions from older dates. A preview only needs its range.
+export function fetchWorkoutList(date: string, through?: string) {
   return readWithEdits(
-    async () => {
-      if (navigator.onLine) return apiClient.getSessions(date, date, true);
+    async (): Promise<ISession[]> => {
+      if (navigator.onLine) {
+        try {
+          return await apiClient.getSessions(date, through ?? date, !through);
+        } catch (error) {
+          if (!through || !(error instanceof TypeError)) throw error;
+        }
+      }
+      if (through) {
+        return db.cachedSessions.where('date').between(date, through, true, true).toArray();
+      }
       return (await db.cachedSessions.toArray()).filter(
         (s) => (s.date === date || (s.status === 'in_progress' && !s.finishedAt)) && s._id,
-      ) as ISession[];
+      );
     },
     async (rows, edits) => {
       return rows

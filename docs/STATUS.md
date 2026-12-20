@@ -1,5 +1,33 @@
 # FitTrack status
 
+## OpenGym v2.3 (2026-12-20)
+
+All four workout proposals are implemented based on `4476a14`: next-set rest guidance, read-only next-workout previews, editable set copies and live personal records. No deployment, API or schema changes, migrations, dependency updates or live data access.
+
+Confirmed local writes can show quiet inline improvements. Finish and the saved summary list up to three exercise highlights. Corrections, undo, skips and deletions recalculate active results. History changes clear saved highlights. Reload and sync do not replay inline messages. The shared comparison uses each workout’s top load for loaded rep records and separates load units, added weight and skill variations. First attempts and ties are silent. Live feedback omits estimated 1RM.
+
+The logger requests Progress history once per planned exercise on entry. Lift history omits assistance, so bodyweight and skill comparisons require matching detailed rows from a verified completed session. Partial evidence is labeled **Better than last session** or **Best this session**. Ambiguous same-day order or pending changes to other workouts limit comparisons to the current session.
+
+Node 24.24.0, synthetic fixtures and disposable MongoDB 7.0.24: 891 Vitest checks passed (328 API, 294 web, 269 shared), 18 focused mobile checks and 14 built-PWA checks passed across Pixel 7 Chromium and iPhone 13 WebKit. Workspace and E2E typechecks, lint, changed-file formatting, production builds and diff checks passed. Existing localhost warnings appeared in web tests. Physical device lock/unlock remains unverified.
+
+## Copy set (2026-12-21)
+
+OpenGym proposal 3: **Copy set into an editable draft**.
+
+Completed working rows in the active logger expose **Copy set**. The draft pre-fills load and reps/seconds from the source row but clears identity/timestamps/skip metadata and requires fresh confirmation (fresh RIR for strength, including 0; **Log attempt** for timed skills with optional assistance). Cancel/invalid input has no effect on totals, source row, timer, or queue.
+
+Confirmed copies use the existing queued write path with a fresh client ID and safe `max(setIndex)+1` position (safe after deletions). The draft closes only after durable local acceptance (`onQueued`); local persistence failure shows an inline error and keeps the draft for retry. Only confirmed local commit starts rest and focuses the new row.
+
+Checks (synthetic/disposable): `copySet` unit tests, targeted web suite 46/46 (copySet/SessionLogger/ExerciseCard/SetRow/workoutSummary/writeOrdering), typecheck, lint, format check after write, web build, `git diff --check`, Playwright 4/4 `e2e/copy-set.spec.ts` (Pixel 7 + iPhone 13), and 2/2 built PWA offline copy/replay. Existing unrelated localhost warnings still appear in web tests. Physical device/PWA lock-unlock not exercised.
+
+## Workout previews (2026-12-20)
+
+Local changes on `4476a14` cover the first two openGym proposals. During rest, expand **Next** for the next outstanding target, suggested load when known and comparable prior work. Review actions navigate to earlier work or open the existing Finish dialog. Rest context stays in memory with the triggering session; reload restores the timer alone.
+
+On scheduled rest days, Today checks the next seven IST dates for saved sessions, skips and Hybrid options. **Preview workout** is read-only. Template results are labeled **Planned**; an offline cache may lack future changes. At the block boundary **Review training plan** opens More. No new persistence, API changes or deployment.
+
+Node 24.24.0: 284 web tests, 36 focused mobile browser checks and 10 built PWA checks passed. Chromium and WebKit covered both themes at 320, 360, 390 and 430 px, including an additional narrow-screen check for the active set. Workspace and E2E typechecks, lint, formatting and the web build passed. Existing localhost warnings appeared in web tests. Physical lock/unlock remains unverified.
+
 ## QA follow-up (2026-12-20)
 
 Local changes based on `5258e4a` address the nine findings in the 20 December report. Failed measurements have a manual retry and a date-specific draft in tab storage when available. Daily clears use explicit nulls through the existing queue. Only an applied sync acknowledgment advances the displayed time.

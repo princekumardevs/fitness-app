@@ -10,6 +10,25 @@ async function controlledPage(page: Page) {
     .toMatch(/\/sw\.js$/);
 }
 
+test('offline recovery day keeps the planned preview and restores only the timer', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date('2026-12-20T06:00:00Z'));
+  await controlledPage(page);
+  await expect(page.getByText('Next: Upper A')).toBeVisible();
+  await page.evaluate(() => localStorage.setItem('rest_timer_ends_at', 'paused:65000'));
+  await offline(page);
+  await page.reload();
+  const timer = page.getByRole('complementary', { name: 'Rest timer' });
+  await expect(timer.getByText('01:05')).toBeVisible();
+  await expect(timer.getByText(/Next:/)).toHaveCount(0);
+  const preview = page.getByRole('region', { name: 'Next workout' });
+  await expect(preview.getByText('Planned · Mon, Dec 21')).toBeVisible();
+  await preview.getByText('Preview workout').click();
+  await expect(preview.getByText('Wall Handstand', { exact: true })).toBeVisible();
+  expect(await queue(page)).toEqual([]);
+});
+
 test('offline restart recovers an existing workout on reconnect with an empty queue', async ({
   page,
   context,
@@ -24,6 +43,87 @@ test('offline restart recovers an existing workout on reconnect with an empty qu
   await context.setOffline(false);
   await page.getByRole('button', { name: 'Resume Workout' }).click();
   await expect(page.getByText(/Quick Log with AI/)).toBeVisible();
+});
+
+test('an offline set copy survives reload and reconnect exactly once', async ({
+  page,
+  context,
+}) => {
+  await controlledPage(page);
+  const { item, sessionId } = await logFromToday(page);
+  const source = page.getByTestId('set-row-' + item.clientId);
+  await source.getByRole('button', { name: '2', exact: true }).click();
+  await source.getByRole('button', { name: 'Copy set' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Copy set 1' });
+  await expect(dialog.getByLabel('kg per hand')).toHaveValue('17.5');
+  await expect(dialog.getByLabel('Reps')).toHaveValue('9');
+  await expect(dialog.getByRole('button', { name: 'Log set' })).toBeDisabled();
+  await dialog.getByLabel('kg per hand').fill('12.5');
+  await dialog.getByLabel('Reps').fill('10');
+  await dialog.getByRole('button', { name: '0', exact: true }).click();
+  expect(await queue(page)).toHaveLength(1);
+  await dialog.getByRole('button', { name: 'Log set' }).click();
+  await expect(dialog).toBeHidden();
+  const pending = await queue(page);
+  expect(pending).toMatchObject([
+    { clientId: item.clientId, payload: { setIndex: 1, load: 17.5, reps: 9, rir: 2 } },
+    {
+      isNew: true,
+      payload: { sessionId, setIndex: 2, load: 12.5, loadUnit: 'perHand', reps: 10, rir: 0 },
+    },
+  ]);
+  const copy = pending[1]!;
+  expect(copy.clientId).not.toBe(item.clientId);
+  expect(copy.opId).not.toBe(copy.clientId);
+  await page.reload();
+  await expect(page.getByText('Offline', { exact: true })).toBeVisible();
+  expect(await queue(page)).toEqual(pending);
+  await page.getByRole('button', { name: 'D1', exact: true }).click();
+  await page.getByRole('button', { name: 'Resume Workout' }).click();
+  const copied = page.getByTestId('set-row-' + copy.clientId);
+  await expect(copied.getByLabel('Reps')).toHaveValue('10');
+  await copied.getByLabel('Reps').fill('11');
+  await copied.getByLabel('Reps').blur();
+  await expect
+    .poll(() => queue(page))
+    .toMatchObject([
+      { clientId: item.clientId, payload: { reps: 9 } },
+      { clientId: copy.clientId, payload: { reps: 11 } },
+    ]);
+  await context.setOffline(false);
+  await drained(page);
+  expect((await session(page, sessionId)).sets).toMatchObject([
+    { clientId: item.clientId, setIndex: 1, load: 17.5, reps: 9, rir: 2 },
+    { clientId: copy.clientId, setIndex: 2, loadUnit: 'perHand', load: 12.5, reps: 11, rir: 0 },
+  ]);
+  await expect(page.getByTestId(/^set-row-/)).toHaveCount(2);
+});
+
+test('an offline improvement stays session-only and never replays on restart or sync', async ({
+  page,
+  context,
+}) => {
+  await controlledPage(page);
+  const { item } = await logFromToday(page);
+  const source = page.getByTestId('set-row-' + item.clientId);
+  await source.getByRole('button', { name: '0', exact: true }).click();
+  await source.getByLabel('Copy set').click();
+  const draft = page.getByRole('dialog', { name: 'Copy set 1' });
+  await draft.getByLabel('Reps').fill('10');
+  await draft.getByRole('button', { name: '1', exact: true }).click();
+  await draft.getByRole('button', { name: 'Log set' }).click();
+  await expect(page.getByTestId('set-record')).toHaveText(
+    'Best this session at 17.5 kg per hand: 10 reps · previous best 9',
+  );
+  await page.reload();
+  await expect(page.getByText('Offline', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'D1', exact: true }).click();
+  await page.getByRole('button', { name: 'Resume Workout' }).click();
+  await expect(page.getByTestId(/^set-row-/)).toHaveCount(2);
+  await expect(page.getByTestId('set-record')).toHaveCount(0);
+  await context.setOffline(false);
+  await drained(page);
+  await expect(page.getByTestId('set-record')).toHaveCount(0);
 });
 
 test('production precache boots offline after reload and a new page preserves the workout', async ({

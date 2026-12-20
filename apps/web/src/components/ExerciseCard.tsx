@@ -11,6 +11,7 @@ import { SetRow } from './SetRow.tsx';
 import { SkipBottomSheet, type SkipConfirmData, REASON_CONFIG } from './SkipBottomSheet.tsx';
 
 interface ExerciseCardProps {
+  messages?: Map<string, string>;
   exerciseSlug: string;
   targetSets: number;
   targetRepMin: number;
@@ -21,6 +22,7 @@ interface ExerciseCardProps {
   lastSetsInfo?: { sessionDate: string | null; sets: ISetLog[] } | null;
   progression?: ProgressionSuggestion | null;
   onAddSet: () => void;
+  onCopySet?: (source: ISetLog) => void;
   onUpdateSet: (clientId: string, updated: Partial<ISetLog>) => void;
   onDeleteSet: (clientId: string) => void;
   onSetLogged?: () => void;
@@ -36,7 +38,9 @@ interface ExerciseCardProps {
 }
 
 interface SetRowItemProps {
+  message?: string;
   set: ISetLog;
+  onCopySet?: ExerciseCardProps['onCopySet'];
   onUpdateSet: (clientId: string, updated: Partial<ISetLog>) => void;
   onDeleteSet: (clientId: string) => void;
   onSetLogged?: () => void;
@@ -45,7 +49,9 @@ interface SetRowItemProps {
 }
 
 const SetRowItemComponent: React.FC<SetRowItemProps> = ({
+  message,
   set,
+  onCopySet,
   onUpdateSet,
   onDeleteSet,
   onSetLogged,
@@ -62,7 +68,9 @@ const SetRowItemComponent: React.FC<SetRowItemProps> = ({
 
   return (
     <SetRow
+      recordMessage={message}
       set={set}
+      onCopy={onCopySet}
       onUpdate={handleUpdate}
       onDelete={handleDelete}
       onLogged={onSetLogged}
@@ -75,6 +83,7 @@ SetRowItemComponent.displayName = 'SetRowItem';
 const SetRowItem = React.memo(SetRowItemComponent);
 
 const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
+  messages,
   exerciseSlug,
   targetSets,
   targetRepMin,
@@ -85,6 +94,7 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
   lastSetsInfo,
   progression,
   onAddSet,
+  onCopySet,
   onUpdateSet,
   onDeleteSet,
   onSetLogged,
@@ -414,8 +424,10 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
           <div className="flex flex-col gap-2.5">
             {sets.map((set) => (
               <SetRowItem
+                message={messages?.get(set.clientId)}
                 key={set.clientId}
                 set={set}
+                onCopySet={onCopySet}
                 onUpdateSet={onUpdateSet}
                 onDeleteSet={onDeleteSet}
                 onSetLogged={onSetLogged}
