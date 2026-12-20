@@ -168,6 +168,12 @@ function MainApp() {
   const [isViewingRecycleBin, setIsViewingRecycleBin] = useState(false);
   const [sessionToDeleteId, setSessionToDeleteId] = useState<string | null>(null);
   const [undoSession, setUndoSession] = useState<{ id: string; pending: boolean } | null>(null);
+  const [lastFinishRecap, setLastFinishRecap] = useState<{
+    planDayKey: string;
+    name: string;
+    sets: number;
+    durationMin?: number;
+  } | null>(null);
   const [restoringSessionId, setRestoringSessionId] = useState<string | null>(null);
   // UndoSnackbar for set deletes in history
   const [undoSetId, setUndoSetId] = useState<string | null>(null);
@@ -612,6 +618,7 @@ function MainApp() {
       return api.createSession({ date: todayDate, planDayKey: key, prescription });
     },
     onSuccess: (session: ISession) => {
+      setLastFinishRecap(null);
       if (session._id) {
         setActiveSessionId(session._id);
         if (session.planDayKey) {
@@ -1026,6 +1033,30 @@ function MainApp() {
     },
     onSuccess: (result) => {
       if (result === 'conflict') throw new Error('Finish conflict');
+      const finished = activeSessionData;
+      if (finished) {
+        const loggedSets = (finished.sets ?? []).filter(
+          (s) =>
+            !s.deletedAt &&
+            !s.isWarmup &&
+            s.status !== 'skipped' &&
+            s.status !== 'planned' &&
+            (s.seconds ?? s.reps ?? 0) > 0,
+        ).length;
+        const started = finished.startedAt ? new Date(finished.startedAt).getTime() : NaN;
+        const durationMin = Number.isFinite(started)
+          ? Math.max(1, Math.round((Date.now() - started) / 60000))
+          : undefined;
+        setLastFinishRecap({
+          planDayKey: finished.planDayKey,
+          name:
+            finished.prescription?.name ??
+            originalDays.find((p) => p.key === finished.planDayKey)?.name ??
+            finished.planDayKey,
+          sets: loggedSets,
+          durationMin,
+        });
+      }
       try {
         localStorage.removeItem('rest_timer_ends_at');
       } catch {
@@ -1239,46 +1270,73 @@ function MainApp() {
         </header>
       )}
       {mainTab === 'more' ? (
-        <section className="settings max-w-xl mx-auto grid gap-3">
+        <section className="settings max-w-xl mx-auto grid gap-4">
           <h1>More</h1>
-          <button className="menu-row" onClick={() => handleAskCoach()}>
-            AI Coach <span aria-hidden="true">›</span>
-          </button>
-          <h2 className="font-semibold mt-2">Training plan</h2>
-          {(blockQuery.isSuccess || !navigator.onLine) && (
-            <BlockPanel
-              schedule={schedule}
-              preview
-              readOnly={!blockQuery.isSuccess}
-              key={block?.start ?? 'preview'}
-              block={block}
-              today={todayDate}
-              day={selectedKey}
-              options={{ ...options, easy: localStorage.getItem(easyKey) === 'yes' }}
-              setOptions={(next) => {
-                localStorage.setItem(easyKey, next.easy ? 'yes' : 'no');
-                setOptions(next);
+
+          <div className="grid gap-2">
+            <p className="text-xs font-mono uppercase tracking-wide text-muted">Coach</p>
+            <button className="menu-row" onClick={() => handleAskCoach()}>
+              <span>AI Coach</span>
+              <span aria-hidden="true" className="text-muted">
+                ›
+              </span>
+            </button>
+          </div>
+
+          <div className="grid gap-2">
+            <p className="text-xs font-mono uppercase tracking-wide text-muted">Training plan</p>
+            {(blockQuery.isSuccess || !navigator.onLine) && (
+              <BlockPanel
+                schedule={schedule}
+                preview
+                readOnly={!blockQuery.isSuccess}
+                key={block?.start ?? 'preview'}
+                block={block}
+                today={todayDate}
+                day={selectedKey}
+                options={{ ...options, easy: localStorage.getItem(easyKey) === 'yes' }}
+                setOptions={(next) => {
+                  localStorage.setItem(easyKey, next.easy ? 'yes' : 'no');
+                  setOptions(next);
+                }}
+              />
+            )}
+            {!blockQuery.isSuccess && (
+              <p className="text-sm text-muted">Reconnect to view the saved plan.</p>
+            )}
+          </div>
+
+          <div className="grid gap-2">
+            <p className="text-xs font-mono uppercase tracking-wide text-muted">Data</p>
+            <details className="rounded-md border border-border bg-surface p-3">
+              <summary className="cursor-pointer font-medium">Data &amp; backups</summary>
+              <div className="mt-3">
+                <ExportSection />
+              </div>
+            </details>
+            <button
+              className="menu-row"
+              onClick={() => {
+                setIsViewingRecycleBin(true);
+                setMainTab('history');
               }}
-            />
-          )}
-          {!blockQuery.isSuccess && <p>Reconnect to view the saved plan.</p>}
-          <details>
-            <summary>Data &amp; backups</summary>
-            <ExportSection />
-          </details>
-          <button
-            className="menu-row"
-            onClick={() => {
-              setIsViewingRecycleBin(true);
-              setMainTab('history');
-            }}
-          >
-            Recycle Bin <span aria-hidden="true">›</span>
-          </button>
-          <details>
-            <summary>Sync status</summary>
-            <SyncStatusBadge />
-          </details>
+            >
+              <span>Recycle Bin</span>
+              <span aria-hidden="true" className="text-muted">
+                ›
+              </span>
+            </button>
+          </div>
+
+          <div className="grid gap-2">
+            <p className="text-xs font-mono uppercase tracking-wide text-muted">System</p>
+            <details className="rounded-md border border-border bg-surface p-3">
+              <summary className="cursor-pointer font-medium">Sync status</summary>
+              <div className="mt-3">
+                <SyncStatusBadge />
+              </div>
+            </details>
+          </div>
         </section>
       ) : isPlanLoading ? (
         <div className="max-w-xl mx-auto space-y-4 pt-4">
@@ -1601,6 +1659,37 @@ function MainApp() {
         </React.Suspense>
       ) : view === 'today' ? (
         <div className="animate-fade-in w-full">
+          {lastFinishRecap && (
+            <div
+              role="status"
+              className="max-w-xl mx-auto mb-3 rounded-lg border p-4 flex items-start justify-between gap-3"
+              style={{
+                background: 'var(--color-surface)',
+                borderColor: 'var(--color-border)',
+              }}
+            >
+              <div className="min-w-0">
+                <p className="text-xs font-mono uppercase tracking-wide text-muted">
+                  Workout saved
+                </p>
+                <p className="font-semibold text-primary mt-1">
+                  {lastFinishRecap.planDayKey} · {lastFinishRecap.name}
+                </p>
+                <p className="text-sm text-muted mt-1">
+                  {lastFinishRecap.sets} {lastFinishRecap.sets === 1 ? 'set' : 'sets'} logged
+                  {lastFinishRecap.durationMin ? ` · ${lastFinishRecap.durationMin} min` : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Dismiss workout summary"
+                className="text-muted hover:text-primary min-h-11 min-w-11 flex items-center justify-center rounded-md"
+                onClick={() => setLastFinishRecap(null)}
+              >
+                ×
+              </button>
+            </div>
+          )}
           {todaySessions
             .filter(
               (s) =>

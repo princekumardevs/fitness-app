@@ -480,9 +480,28 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
                 Complete Workout
               </h3>
 
+              <div
+                className="rounded-md p-3"
+                style={{
+                  background: 'var(--color-surface)',
+                  border: '1px solid var(--color-border)',
+                }}
+              >
+                <p className="text-xs font-mono uppercase tracking-wide text-muted">
+                  Session recap
+                </p>
+                <p className="font-semibold mt-1" style={{ color: 'var(--color-text)' }}>
+                  {done} of {total} planned sets logged
+                </p>
+                <p className="text-sm text-muted mt-1">
+                  Duration {Math.floor(elapsedSeconds / 60)}:
+                  {String(elapsedSeconds % 60).padStart(2, '0')}
+                </p>
+              </div>
+
               {done < total && (
-                <p role="status">
-                  {done} of {total} planned sets logged. Finish with remaining sets incomplete?
+                <p role="status" className="text-sm text-muted">
+                  You can finish now and leave remaining sets incomplete.
                 </p>
               )}
               <div className="flex flex-col gap-2">
