@@ -1,5 +1,9 @@
 # FitTrack status
 
+## OpenGym v2.5 · Render deployment (2026-12-21)
+
+The owner reported deploying `b87d4a7` after [CI passed](https://github.com/princekumardevs/fitness-app/actions/runs/50740943750), including both browser and built PWA suites. Render’s live commit, the activity endpoint and installed-device updates have not been independently verified.
+
 ## OpenGym v2.5 · Progress and training balance (2026-12-21)
 
 Local implementation on `fa00333` covers proposals 9–12. **Progress → Activity** shows four weeks or a calendar year and opens History for a date. **Volume → Week** includes an original front/back map, weekly balance, contributing exercises and last training dates over twelve weeks. **Skills** separates variations, individual holds and total practice. Milestones are derived from completed work. [Counting rules and rollout](V2_5.md).
@@ -9,6 +13,12 @@ Approved addition: authenticated read-only `GET /api/v1/insights/activity`. Serv
 Node 24.24.0, synthetic data and disposable MongoDB 7.0.24: 932 distinct Vitest checks passed across full and focused runs (339 API, 313 web, 280 shared). Coverage thresholds, workspace and E2E typechecks, lint, formatting, production builds and diff checks passed. Chromium and WebKit passed 22 mobile checks and two focused built PWA checks, including 320–430 px in both themes, History corrections, delete/restore, offline restart and reconnect. Physical devices and live rollout remain unverified.
 
 CI on `bbaaf02` flagged a Volume help button at 320 px in Linux Chromium. The follow-up reserves 48 × 44 px for both help buttons, allows the headers to wrap and checks the expanded effort panel as well. Ten focused component checks and both mobile layout tests passed locally.
+
+## OpenGym v2.4 · Render deployment (2026-12-21)
+
+The owner reported deploying `fa00333` after [CI passed](https://github.com/princekumardevs/fitness-app/actions/runs/50735978769). The follow-up fixed the dates of legacy skip insights fixtures and added a first-week Hybrid test. All 922 local Vitest checks passed.
+
+Public checks on `fitness-app-qhgk.onrender.com`: health and readiness returned HTTP 200 (`ok`, `ready`), and unauthenticated equipment settings returned 401. The main and session logger bundles matched the local v2.4 build byte for byte. The service worker differed only in the order of its 36 precache entries. The owner confirmed a writable MongoDB replica set with logical sessions. Render’s exact live SHA, authenticated transaction writes and installed-device updates were not independently verified.
 
 ## OpenGym v2.4 · session replacements (2026-12-20)
 
