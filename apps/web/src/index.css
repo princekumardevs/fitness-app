@@ -490,6 +490,18 @@ input[type='radio'] {
   background: var(--color-surface);
   box-shadow: 0 1px 4px #0002;
 }
+.progress-sections button {
+  min-width: 44px;
+  min-height: 44px;
+}
+@media (max-width: 359px) {
+  .progress-sections {
+    flex-wrap: wrap;
+  }
+  .progress-sections button {
+    flex-basis: 30%;
+  }
+}
 [aria-current='date'] {
   text-decoration: none;
 }

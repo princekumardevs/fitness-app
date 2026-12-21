@@ -42,7 +42,7 @@ export function recordAppliedEdit(item: SyncQueueItem) {
   for (const edits of activeReads) edits.push(item);
 }
 
-async function readWithEdits<T, R>(
+export async function readWithEdits<T, R>(
   read: () => Promise<T>,
   reconcile: (data: T, edits: SyncQueueItem[]) => Promise<R>,
 ) {

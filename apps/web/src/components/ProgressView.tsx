@@ -22,8 +22,6 @@ import {
   loadLabel,
   shiftDateIST,
   getTodayDateIST,
-  skills,
-  exerciseName,
   isSkill,
 } from '@fitness-app/shared';
 
@@ -52,41 +50,13 @@ function rememberRecent(slug: string) {
     /* ignore local storage failures */
   }
 }
-import { useQuery } from '@tanstack/react-query';
-import { api } from '../api/client.ts';
-function Skill({ slug, select }: { slug: string; select: () => void }) {
-  const { data, isLoading } = useQuery({
-    queryKey: ['insights', 'lifts', slug],
-    queryFn: () => api.getLiftInsights(slug),
-  });
-  const rows = data?.history ?? [];
-  const last = rows.at(-1);
-  const unit = timed(slug) ? 's' : slug.includes('pistol') ? ' reps per side' : ' reps';
-  return (
-    <button className="bg-surface p-4 rounded-lg text-left" onClick={select}>
-      <strong>{exerciseName(slug)}</strong>
-      <span className="text-sm text-muted block">
-        {isLoading
-          ? 'Loading…'
-          : !data
-            ? 'Unavailable'
-            : last
-              ? 'Latest ' +
-                (last.seconds ?? last.topReps) +
-                unit +
-                ' · Best ' +
-                Math.max(...rows.map((r) => r.seconds ?? r.topReps)) +
-                unit
-              : 'Not recorded yet'}
-      </span>
-    </button>
-  );
-}
+import { SkillMilestones } from './SkillMilestones.tsx';
 import { Card } from './ui/index.ts';
 import { ExerciseDetailView } from './ExerciseDetailView.tsx';
 import { PRTimelineCard } from './PRTimelineCard.tsx';
 
 interface ProgressViewProps {
+  today?: string;
   section?: string;
   onShowStrength?: () => void;
   deload:
@@ -133,6 +103,7 @@ const DEFAULT_EXERCISES: Array<{ slug: string; label: string }> = [
 ];
 
 export const ProgressView: React.FC<ProgressViewProps> = ({
+  today = getTodayDateIST(),
   section = 'Strength',
   onShowStrength,
   deload,
@@ -234,20 +205,15 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
       {section === 'PRs' ? (
         <PRTimelineCard events={prTimelineEvents} />
       ) : section === 'Skills' ? (
-        <div className="skill-list">
-          {[...skills, 'straight-bar-dip'].map((slug) => (
-            <Skill
-              key={slug}
-              slug={slug}
-              select={() => {
-                onShowStrength?.();
-                setGroup('Skills');
-                setSearchFilter('');
-                onSelectExercise(slug);
-              }}
-            />
-          ))}
-        </div>
+        <SkillMilestones
+          today={today}
+          select={(slug) => {
+            onShowStrength?.();
+            setGroup('Skills');
+            setSearchFilter('');
+            onSelectExercise(slug);
+          }}
+        />
       ) : (
         <>
           {deload?.suggestDeload && (

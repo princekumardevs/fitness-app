@@ -1,5 +1,8 @@
 import { weightsFor } from '../services/workoutHistory.js';
+import { z } from 'zod';
 import {
+  DEFAULT_VOLUME_BANDS,
+  skills,
   plannedTrainingWeek,
   extraMuscles,
   bodyweight,
@@ -54,6 +57,79 @@ import { SetLog } from '../models/SetLog.js';
 import { Settings } from '../models/Settings.js';
 
 export const insightsRouter = Router();
+
+const activityQuery = z.object({
+  from: z.iso.date().optional(),
+  to: z.iso.date(),
+  scope: z.enum(['skills', 'range']),
+  cursor: z
+    .string()
+    .regex(/^[a-f0-9]{24}$/)
+    .optional(),
+});
+
+// Page by immutable identity, so editing the workout date cannot reorder pages.
+// Project only the evidence needed by Progress, never notes or pain details.
+insightsRouter.get('/insights/activity', requireAuth, async (req, res) => {
+  const query = activityQuery.safeParse(req.query);
+  if (!query.success) return res.status(400).json({ error: 'Invalid activity query' });
+  const { from, to, cursor, scope } = query.data;
+  if ((scope === 'range' && !from) || (from && from > to))
+    return res.status(400).json({ error: 'Invalid activity range' });
+  try {
+    const limit = 50;
+    const rows = await Session.find({
+      deletedAt: { $exists: false },
+      date: { ...(from && { $gte: from }), $lte: to },
+      ...(cursor && { _id: { $lt: cursor } }),
+    })
+      .select(
+        'date planDayKey status startedAt finishedAt clientId replacements prescription.kind prescription.items.exercise prescription.items.perSide',
+      )
+      .sort({ _id: -1 })
+      .limit(limit + 1)
+      .lean();
+    const page = rows.slice(0, limit);
+    const [sets, exercises, settings] = await Promise.all([
+      SetLog.find({
+        sessionId: { $in: page.map((s) => s._id) },
+        deletedAt: { $exists: false },
+        ...(scope === 'skills' && { exercise: { $in: [...skills, 'straight-bar-dip'] } }),
+      })
+        .select(
+          'sessionId clientId exercise setIndex load loadUnit reps seconds assistance rir status isWarmup updatedAt',
+        )
+        .lean(),
+      !cursor && scope === 'range' ? Exercise.find().select('slug primaryMuscle').lean() : [],
+      !cursor && scope === 'range' ? Settings.findOne().select('targets').lean() : null,
+    ]);
+    const bySession = new Map<string, typeof sets>();
+    for (const set of sets) {
+      const id = String(set.sessionId);
+      const group = bySession.get(id);
+      if (group) group.push(set);
+      else bySession.set(id, [set]);
+    }
+    res.set('Cache-Control', 'private, no-store');
+    return res.json({
+      sessions: page.map((session) => ({
+        ...session,
+        sets: bySession.get(String(session._id)) ?? [],
+      })),
+      nextCursor: rows.length > limit ? String(page.at(-1)!._id) : null,
+      ...(!cursor &&
+        scope === 'range' && {
+          muscles: {
+            ...extraMuscles,
+            ...Object.fromEntries(exercises.map((ex) => [ex.slug, ex.primaryMuscle])),
+          },
+          targets: settings?.targets ?? DEFAULT_VOLUME_BANDS,
+        }),
+    });
+  } catch {
+    return res.status(500).json({ error: 'Activity unavailable' });
+  }
+});
 
 // GET /insights/weight — calculates 7-day average, weekly rate, and bulk status
 insightsRouter.get('/insights/weight', requireAuth, async (req, res) => {

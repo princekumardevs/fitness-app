@@ -219,6 +219,9 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         </div>
       </header>
 
+      {dateRange.from && dateRange.from === dateRange.to && (
+        <p className="text-sm font-semibold">Workouts on {dateRange.from}</p>
+      )}
       <div className="switcher">
         {[
           ['This week', start, today],

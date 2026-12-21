@@ -81,7 +81,15 @@ function lazyView<P extends object>(load: () => Promise<React.FC<P>>) {
 const SessionLogger = lazyView(
   async () => (await import('./components/SessionLogger.tsx')).SessionLogger,
 );
-const VolumeView = lazyView(async () => (await import('./components/VolumeView.tsx')).VolumeView);
+const VolumeView = lazyView(
+  async () => (await import('./components/VolumeView.tsx')).ActivityVolume,
+);
+const ActivityCalendar = lazyView(
+  async () => (await import('./components/ActivityCalendar.tsx')).ActivityCalendar,
+);
+const CachedDay = lazyView(
+  async () => (await import('./components/ActivityCalendar.tsx')).CachedDay,
+);
 const ProgressView = lazyView(
   async () => (await import('./components/ProgressView.tsx')).ProgressView,
 );
@@ -510,13 +518,6 @@ function MainApp() {
     enabled: isAuthenticated && mainTab === 'daily',
   });
 
-  // Fetch weekly volume insights
-  const { data: volumeSummary = null, isLoading: isVolumeLoading } = useQuery({
-    queryKey: ['insights', 'volume', selectedVolumeWeek],
-    queryFn: () => api.getVolumeInsights(selectedVolumeWeek),
-    enabled: isAuthenticated && mainTab === 'volume',
-  });
-
   // Fetch effort & balance insights (Batch C)
   const { data: effortAndBalance = null } = useQuery({
     queryKey: ['insights', 'effort-balance', selectedVolumeWeek],
@@ -528,21 +529,21 @@ function MainApp() {
   const { data: deloadRecommendation = null } = useQuery({
     queryKey: ['insights', 'deload'],
     queryFn: () => api.getDeloadInsights(),
-    enabled: isAuthenticated && mainTab === 'progress',
+    enabled: isAuthenticated && mainTab === 'progress' && progressSection === 'Strength',
   });
 
   // Fetch lift progress & PRs
   const { data: liftProgress = null, isLoading: isLiftLoading } = useQuery({
     queryKey: ['insights', 'lifts', selectedProgressLift],
     queryFn: () => api.getLiftInsights(selectedProgressLift),
-    enabled: isAuthenticated && mainTab === 'progress',
+    enabled: isAuthenticated && mainTab === 'progress' && progressSection === 'Strength',
   });
 
   // Fetch per-exercise detail analytics (Batch B)
   const { data: exerciseDetail = null, isLoading: isDetailLoading } = useQuery({
     queryKey: ['insights', 'exercise-detail', selectedProgressLift],
     queryFn: () => api.getExerciseDetail(selectedProgressLift),
-    enabled: isAuthenticated && mainTab === 'progress',
+    enabled: isAuthenticated && mainTab === 'progress' && progressSection === 'Strength',
   });
 
   // Fetch training readiness (Batch D)
@@ -556,7 +557,10 @@ function MainApp() {
   const { data: prTimelineData = null } = useQuery({
     queryKey: ['insights', 'pr-timeline'],
     queryFn: () => api.getPRTimeline(),
-    enabled: isAuthenticated && (mainTab === 'history' || mainTab === 'progress'),
+    enabled:
+      isAuthenticated &&
+      (mainTab === 'history' ||
+        (mainTab === 'progress' && (progressSection === 'PRs' || progressSection === 'Strength'))),
   });
 
   // Fetch paginated workout history
@@ -564,6 +568,7 @@ function MainApp() {
     data: historyData,
     isLoading: isHistoryLoading,
     isLoadingError: historyError,
+    error: historyFailure,
     isFetchNextPageError: historyPageError,
     isFetching: fetchingHistory,
     refetch: refetchHistory,
@@ -588,6 +593,7 @@ function MainApp() {
         limit: 50,
       }),
     initialPageParam: undefined as string | undefined,
+    refetchOnReconnect: true,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     enabled:
       isAuthenticated &&
@@ -1364,8 +1370,8 @@ function MainApp() {
       {(mainTab === 'volume' || mainTab === 'progress') && (
         <header className="max-w-xl mx-auto mb-4">
           <h1>Progress</h1>
-          <div className="switcher mt-4">
-            {['Strength', 'Skills', 'Volume', 'PRs'].map((section) => (
+          <div className="switcher mt-4 progress-sections">
+            {['Strength', 'Skills', 'Volume', 'PRs', 'Activity'].map((section) => (
               <button
                 key={section}
                 aria-pressed={
@@ -1478,12 +1484,11 @@ function MainApp() {
                 ? { ...options, easy: localStorage.getItem(easyKey) === 'yes' }
                 : {},
             )}
-            summary={volumeSummary}
+            today={todayDate}
             selectedWeek={selectedVolumeWeek}
             onPrevWeek={handlePrevVolumeWeek}
             onNextWeek={handleNextVolumeWeek}
             onCurrentWeek={handleCurrentVolumeWeek}
-            isLoading={isVolumeLoading}
             effortAndBalance={effortAndBalance}
             onNavigateToCoach={handleAskCoach}
           />
@@ -1497,20 +1502,39 @@ function MainApp() {
             </div>
           }
         >
-          <ProgressView
-            section={progressSection}
-            onShowStrength={() => setProgressSection('Strength')}
-            deload={deloadRecommendation}
-            liftProgress={liftProgress}
-            selectedExercise={selectedProgressLift}
-            onSelectExercise={setSelectedProgressLift}
-            isLoading={isLiftLoading}
-            exerciseDetail={exerciseDetail}
-            isDetailLoading={isDetailLoading}
-            prTimelineEvents={prTimelineData?.events?.filter((e) => !e.baseline) ?? []}
-            availableExercises={availableExercises}
-            onAskCoach={handleAskCoach}
-          />
+          {progressSection === 'Activity' ? (
+            <ActivityCalendar
+              today={todayDate}
+              scheduledRest={(date) =>
+                trainingWeek(schedule.start, date) <= 12 &&
+                planFor(date).find((day) => day.key === getDayKeyFromDate(date))?.kind === 'rest'
+              }
+              open={(date) => {
+                setHistoryPlanDay('');
+                setHistoryExercise('');
+                setHistoryDateRange({ from: date, to: date });
+                setSelectedHistorySessionId(null);
+                setIsViewingRecycleBin(false);
+                setMainTab('history');
+              }}
+            />
+          ) : (
+            <ProgressView
+              today={todayDate}
+              section={progressSection}
+              onShowStrength={() => setProgressSection('Strength')}
+              deload={deloadRecommendation}
+              liftProgress={liftProgress}
+              selectedExercise={selectedProgressLift}
+              onSelectExercise={setSelectedProgressLift}
+              isLoading={isLiftLoading}
+              exerciseDetail={exerciseDetail}
+              isDetailLoading={isDetailLoading}
+              prTimelineEvents={prTimelineData?.events?.filter((e) => !e.baseline) ?? []}
+              availableExercises={availableExercises}
+              onAskCoach={handleAskCoach}
+            />
+          )}
         </React.Suspense>
       ) : mainTab === 'history' ? (
         <React.Suspense
@@ -1628,6 +1652,18 @@ function MainApp() {
               }}
               onSkipSet={(setId, data) => skipSetMutation.mutate({ setId, data })}
               onUnskipSet={(setId) => unskipSetMutation.mutate(setId)}
+            />
+          ) : historyError &&
+            historyFailure instanceof TypeError &&
+            !navigator.onLine &&
+            historyDateRange.from &&
+            historyDateRange.from === historyDateRange.to &&
+            !historyExercise &&
+            !historyPlanDay ? (
+            <CachedDay
+              date={historyDateRange.from}
+              select={setSelectedHistorySessionId}
+              retry={() => void refetchHistory()}
             />
           ) : historyError ? (
             <div role="alert" className="text-center">

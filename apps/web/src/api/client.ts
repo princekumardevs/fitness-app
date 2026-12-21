@@ -45,6 +45,24 @@ export interface HistoryResponse {
   nextCursor: string | null;
 }
 
+export type ActivitySession = Omit<ISession, 'prescription'> & {
+  prescription?: { kind: string; items?: { exercise: string; perSide?: boolean }[] };
+  sets: ISetLog[];
+};
+
+export interface ActivityRange {
+  scope: 'skills' | 'range';
+  from?: string;
+  to: string;
+}
+
+export interface ActivityPage {
+  sessions: ActivitySession[];
+  nextCursor: string | null;
+  muscles?: Record<string, string>;
+  targets?: Record<string, { min: number; max: number }>;
+}
+
 export type SessionDetailResponse = ISession & {
   sets: ISetLog[];
   lastSetsByExercise?: Record<string, PriorWork>;
@@ -364,6 +382,13 @@ export const api = {
     request<ProgressionSuggestion>(
       `/insights/progression?exercise=${encodeURIComponent(exerciseSlug)}`,
     ),
+
+  getActivity: (range: ActivityRange, cursor?: string, signal?: AbortSignal) => {
+    const query = new URLSearchParams({ scope: range.scope, to: range.to });
+    if (range.from) query.set('from', range.from);
+    if (cursor) query.set('cursor', cursor);
+    return request<ActivityPage>(`/insights/activity?${query}`, { signal });
+  },
 
   getVolumeInsights: (weekDate?: string) => {
     const query = weekDate ? `?week=${encodeURIComponent(weekDate)}` : '';

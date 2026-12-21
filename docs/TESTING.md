@@ -55,6 +55,10 @@ Run the `equipment` Vitest files in shared, API and web. Include `today` for the
 
 Run the `replacements` tests in shared, API and web, plus `equipment` on standalone MongoDB. Use a disposable replica set for concurrent writes. With approval, `npm run test:e2e:pwa` includes `replacements.pwa.spec.ts` for offline replay, competing work, History editing and delete/restore on both mobile engines.
 
+### Progress and training balance
+
+Run `activity` in API and web Vitest, plus `VolumeView` and `ProgressView` in web. With approval, use `npm run test:e2e -- activity.spec.ts` for mobile layouts, date navigation, skill milestones and the muscle map. Use `npm run test:e2e:pwa -- activity.pwa.spec.ts` for cached workouts, offline restart and reconnect. See [v2.5](V2_5.md) for counting rules and coverage limits.
+
 ### Adaptive nutrition
 
 Run `npm run test:e2e -- nutrition.spec.ts` to isolate the two standard scenarios on both mobile engines. The default full run includes them. The PWA suite remains separate. Use the default one worker locally to limit contention during cold starts.

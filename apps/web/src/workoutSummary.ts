@@ -1,6 +1,6 @@
 import type { IPlanItem, ISetLog } from '@fitness-app/shared';
 
-function recordedWork(row: ISetLog) {
+export function recordedWork(row: ISetLog) {
   return (
     !row.deletedAt &&
     !row.isWarmup &&

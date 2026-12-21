@@ -1,5 +1,13 @@
 # FitTrack status
 
+## OpenGym v2.5 · Progress and training balance (2026-12-21)
+
+Local implementation on `fa00333` covers proposals 9–12. **Progress → Activity** shows four weeks or a calendar year and opens History for a date. **Volume → Week** includes an original front/back map, weekly balance, contributing exercises and last training dates over twelve weeks. **Skills** separates variations, individual holds and total practice. Milestones are derived from completed work. [Counting rules and rollout](V2_5.md).
+
+Approved addition: authenticated read-only `GET /api/v1/insights/activity`. Serve it before updating the web client. Reads follow all pages and merge pending edits. Offline coverage depends on existing cached sessions and can be incomplete. No database, dependency, migration, write API or deployment changes.
+
+Node 24.24.0, synthetic data and disposable MongoDB 7.0.24: 932 distinct Vitest checks passed across full and focused runs (339 API, 313 web, 280 shared). Coverage thresholds, workspace and E2E typechecks, lint, formatting, production builds and diff checks passed. Chromium and WebKit passed 22 mobile checks and two focused built PWA checks, including 320–430 px in both themes, History corrections, delete/restore, offline restart and reconnect. Physical devices and live rollout remain unverified.
+
 ## OpenGym v2.4 · session replacements (2026-12-20)
 
 Proposal 8 is implemented locally on top of the first checkpoint. **Replace for today** supports all three approved pairs on Upper A and Upper B. Only untouched slots can change. The original prescription stays intact. History shows both choices and edits the performed exercise. [Usage, recovery and rollout](V2_4.md#replace-for-today).
