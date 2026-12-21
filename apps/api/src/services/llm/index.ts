@@ -22,7 +22,7 @@ import {
 } from './types.js';
 import { GroqProvider } from './groq.js';
 import { GeminiProvider } from './gemini.js';
-import { readLlmConfig, verifyGroqModels } from './config.js';
+import { readLlmConfig, verifyGroqModels, type ProviderName } from './config.js';
 import { recordLlmUsage } from '../llmUsage.js';
 
 // Re-export types callers need
@@ -71,8 +71,19 @@ export function setLlmService(service: LlmService): void {
 function buildLlmService(): LlmService {
   const cfg = readLlmConfig();
 
-  const provider = (name: 'groq' | 'gemini') =>
-    name === 'groq'
+  const provider = (name: ProviderName) => {
+    if (name === 'cloudflare') {
+      const cf = cfg.cloudflare;
+      if (!cf?.apiKey) throw new Error('Workers AI is not configured');
+      return new GroqProvider(
+        cf.apiKey,
+        '@cf/openai/gpt-oss-120b',
+        '@cf/openai/gpt-oss-20b',
+        `https://api.cloudflare.com/client/v4/accounts/${cf.accountId}/ai/v1`,
+        'cloudflare',
+      );
+    }
+    return name === 'groq'
       ? new GroqProvider(
           cfg.groq.apiKey,
           cfg.groq.modelChat,
@@ -80,6 +91,7 @@ function buildLlmService(): LlmService {
           cfg.groq.baseUrl,
         )
       : new GeminiProvider(cfg.gemini.apiKey, cfg.gemini.model);
+  };
   const backup = cfg.fallbackProvider;
   const fallback =
     backup !== 'none' && backup !== cfg.primaryProvider && cfg[backup]?.apiKey.trim()
@@ -195,9 +207,11 @@ export class LlmService {
     let retriedRate = false;
     let trimmed = false;
     for (;;) {
+      if ('signal' in request) request.signal?.throwIfAborted();
       try {
         return await call(this.primary, request);
       } catch (err) {
+        if ('signal' in request) request.signal?.throwIfAborted();
         if (started()) throw this._userFacing(err);
         if (err instanceof LlmRateLimitError && !retriedRate) {
           const delay = getBackoffMs(err);

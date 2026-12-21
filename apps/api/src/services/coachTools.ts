@@ -5,6 +5,10 @@ import {
   extraMuscles,
   exerciseName,
   bodyweight,
+  getDayKeyFromDate,
+  performedPlan,
+  shiftDateIST,
+  timed,
 } from '@fitness-app/shared';
 import {
   analyticsStatus,
@@ -199,6 +203,7 @@ export async function get_exercise_history(args: { exerciseSlug: string }) {
       ? await Session.find({
           _id: { $in: sessionIds },
           ...completedFilter,
+          date: { $lte: getTodayDateIST() },
         }).sort({ date: 1, startedAt: 1 })
       : [];
   const weight = await weightsFor(exerciseSlug);
@@ -332,8 +337,10 @@ export async function get_effort_balance(args: { week?: string } = {}) {
 
 export async function get_readiness() {
   const todayStr = getTodayDateIST();
-  const dailyLogs = await DailyLog.find().sort({ date: -1 }).limit(7);
-  const latestLog = dailyLogs[0];
+  const dailyLogs = await DailyLog.find({
+    date: { $gte: shiftDateIST(todayStr, -6), $lte: todayStr },
+  }).sort({ date: -1 });
+  const latestLog = dailyLogs.find((l) => l.date === todayStr);
   const sleepHours = latestLog?.sleepHours ?? null;
 
   const sleeps = dailyLogs
@@ -344,7 +351,7 @@ export async function get_readiness() {
       ? Math.round((sleeps.reduce((a, b) => a + b, 0) / sleeps.length) * 10) / 10
       : null;
 
-  const lastSession = await Session.findOne(completedFilter).sort({
+  const lastSession = await Session.findOne({ ...completedFilter, date: { $lte: todayStr } }).sort({
     date: -1,
     startedAt: -1,
   });
@@ -372,10 +379,14 @@ export async function get_readiness() {
   return { readiness };
 }
 
-export async function get_recent_sessions(args: { limit?: number } = {}) {
+export async function get_recent_sessions(args: { limit?: number; completedOnly?: boolean } = {}) {
   const limit = Math.min(Math.max(args.limit ?? 5, 1), 10);
 
-  const sessions = await Session.find({ deletedAt: { $exists: false } })
+  const sessions = await Session.find(
+    args.completedOnly
+      ? { ...completedFilter, date: { $lte: getTodayDateIST() } }
+      : { deletedAt: { $exists: false } },
+  )
     .sort({ date: -1, startedAt: -1 })
     .limit(limit)
     .lean();
@@ -578,14 +589,27 @@ export async function get_meals(args: { days?: number } = {}) {
   return { days };
 }
 
-export async function get_plan() {
+export async function get_plan(args: { todayOnly?: boolean } = {}) {
   const block = (await Settings.findOne().lean())?.block;
   const today = getTodayDateIST();
   const planDays = scheduledDays(block, today) ?? (await PlanDay.find().sort({ key: 1 }));
   const exercises = await Exercise.find();
   const nameMap = new Map(exercises.map((e) => [e.slug, e.name]));
 
-  const days = planDays.map((d) => ({
+  const sessions = args.todayOnly
+    ? await Session.find({ date: today, deletedAt: { $exists: false } })
+        .sort({ startedAt: -1 })
+        .lean()
+    : [];
+  const saved =
+    sessions.find((s) => analyticsStatus(s) === 'in_progress') ??
+    sessions.find((s) => s.status === 'planned') ??
+    sessions.find((s) => s.status === 'skipped') ??
+    sessions[0];
+  const day =
+    performedPlan(saved) ??
+    planDays.find((d) => d.key === (saved?.planDayKey ?? getDayKeyFromDate(today)));
+  const days = (args.todayOnly ? (day ? [day] : []) : planDays).map((d) => ({
     key: d.key,
     name: d.name,
     kind: d.kind,
@@ -595,12 +619,17 @@ export async function get_plan() {
       targetSets: item.sets,
       repMin: item.repMin,
       repMax: item.repMax,
+      unit: timed(item.exercise) ? 'seconds' : 'reps',
+      perSide: 'perSide' in item && item.perSide === true,
       restSec: item.restSec,
-      notes: sanitizeUserNote(item.notes),
+      notes: args.todayOnly ? undefined : sanitizeUserNote(item.notes),
     })),
   }));
 
-  return { days };
+  return {
+    days,
+    ...(args.todayOnly ? { date: today, status: saved ? analyticsStatus(saved) : 'template' } : {}),
+  };
 }
 
 // ─── Tool Declarations (OpenAI-compatible JSON Schema) ───────────────────────
@@ -695,6 +724,7 @@ export const coachFunctionDeclarations: ToolDefinition[] = [
           type: 'integer',
           description: 'Number of recent sessions to retrieve (1 to 10, default 5).',
         },
+        completedOnly: { type: 'boolean', description: 'Use true for the last finished workout.' },
       },
     },
   },
@@ -741,7 +771,12 @@ export const coachFunctionDeclarations: ToolDefinition[] = [
       "Fetches the user's prescribed training split (e.g. Push, Pull, Legs), scheduled exercises, target sets, rep ranges, and rest periods.",
     parameters: {
       type: 'object',
-      properties: {},
+      properties: {
+        todayOnly: {
+          type: 'boolean',
+          description: 'Use true for today, including saved changes and skips.',
+        },
+      },
     },
   },
   {
@@ -781,7 +816,7 @@ export async function executeCoachTool(
       case 'get_meals':
         return { result: await get_meals(args as { days?: number }) };
       case 'get_plan':
-        return { result: await get_plan() };
+        return { result: await get_plan(args as { todayOnly?: boolean }) };
       case 'get_adaptive_nutrition':
         return { result: await nutritionFacts() };
       default:

@@ -1834,6 +1834,14 @@ function MainApp() {
           }
         >
           <CoachChatView
+            today={todayDate}
+            plan={performedPlan(scheduled) ?? planDays.find((day) => day.key === scheduledKey)}
+            dayStatus={
+              scheduled?.status ??
+              datedSessions.find((s) => s.planDayKey === scheduledKey && s.status === 'completed')
+                ?.status
+            }
+            location={inventory?.active ?? undefined}
             program={
               week > 12 ? 'Post-block' : planDays[0]?.program === 'hybrid' ? 'Hybrid' : 'PPL'
             }

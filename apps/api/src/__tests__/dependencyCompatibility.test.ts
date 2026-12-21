@@ -145,12 +145,16 @@ it('enforces the 50 KiB JSON limit on the actual UTF-8 sync envelope', async () 
 });
 
 it('uses the Gemini SDK over mocked HTTP for single-chunk streaming and JSON output', async () => {
-  const response = (text: string) =>
-    Response.json({ candidates: [{ content: { role: 'model', parts: [{ text }] } }] });
+  const candidate = (text: string) => ({ content: { role: 'model', parts: [{ text }] } });
+  const event = { candidates: [{ ...candidate('training summary'), finishReason: 'STOP' }] };
   const transport = vi
     .fn()
-    .mockResolvedValueOnce(response('training summary'))
-    .mockResolvedValueOnce(response('{"sets":[]}'));
+    .mockResolvedValueOnce(
+      new Response(`data: ${JSON.stringify(event)}\n\n`, {
+        headers: { 'Content-Type': 'text/event-stream' },
+      }),
+    )
+    .mockResolvedValueOnce(Response.json({ candidates: [candidate('{"sets":[]}')] }));
   vi.stubGlobal('fetch', transport);
   try {
     const provider = new GeminiProvider('synthetic', 'test-model');
@@ -160,6 +164,7 @@ it('uses the Gemini SDK over mocked HTTP for single-chunk streaming and JSON out
       (chunk) => chunks.push(chunk),
     );
     expect(chunks).toEqual(['training summary']);
+    expect(String(transport.mock.calls[0]?.[0])).toContain('streamGenerateContent');
     expect(result.text).toBe(chunks[0]);
     const json = await provider.jsonOutput({ systemPrompt: 'Test', userPrompt: 'Sets' });
     expect(JSON.parse(json)).toEqual({ sets: [] });

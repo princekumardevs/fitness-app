@@ -87,6 +87,7 @@ test('offline strength targets follow pending sets and stay visible after sync',
   await timer.locator('summary').click();
   await expect(timer.getByText(/12–20 reps/)).toBeVisible();
   await expect(timer.getByText('Suggested: 15 kg per hand')).toBeVisible();
+  await expect(timer.getByText('Coach: Aim for 12 reps at this load.')).toBeInViewport();
   await page.screenshot({ path: info.outputPath('strength.png'), scale: 'css' });
   const active = card.getByTestId(/^set-row-/).last();
   const bounds = await active.boundingBox();

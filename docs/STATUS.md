@@ -1,5 +1,13 @@
 # FitTrack status
 
+## Coach and Quick Log · local checkpoint (2026-12-21)
+
+Local changes on `5a290d2` add compact workout and plan context, read-only training reviews with streamed commentary, a saved `Remember:` preference in chat history, offline activity, rest cues and optional on-device dictation. [Setup and privacy](../README.md#optional-coach-and-quick-log). Groq remains the default. Backup providers now require explicit selection. Cloudflare Workers AI is available with separate server credentials. Existing explicit Gemini settings remain effective. No added endpoints, schema changes, dependencies or deployment.
+
+Node 24.24.0: 329 web and 280 shared checks passed. The API suite passed 350 of 351 initially. The Gemini HTTP mock now supplies an SSE response; all ten compatibility checks passed on rerun. Workspace builds, API, web and E2E typechecks, lint, formatting and diff checks passed. The web suite emitted known localhost warnings.
+
+Twenty focused [Playwright checks](TESTING.md#coach-and-quick-log) passed across Chromium and WebKit, including two built PWA checks. At 320 × 640 the expanded timer covered part of the active set. A shorter cue and a scrollable height limit fixed both browsers. Tested with synthetic records and mocked providers. Live provider accounts, physical microphones and deployment remain unverified.
+
 ## OpenGym v2.6 · Read-only block report (2026-12-21)
 
 Proposal 13 is implemented locally. Open **More → Training plan → Review block** once Hybrid starts, or **Review block** on Today after week 12. The report uses the saved start or the labeled Hybrid default through today in IST, capped at 84 days. It reuses the v2.5 activity endpoint, daily logs and measurements. Opening it leaves nutrition and the next block unchanged. No API, storage or dependency changes. Private progress photos (proposal 14) still need separate approval.

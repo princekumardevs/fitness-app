@@ -6,6 +6,7 @@ import { Session } from '../models/Session.js';
 import { SetLog } from '../models/SetLog.js';
 import { Exercise } from '../models/Exercise.js';
 import { PlanDay } from '../models/PlanDay.js';
+import { coachReview } from '../services/coachReview.js';
 import {
   executeCoachTool,
   sanitizeUserNote,
@@ -173,6 +174,50 @@ describe('Coach Insight Tools (coachTools.ts)', () => {
       ]);
     });
 
+    it('uses synced hard sets and resists premature plateau claims', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        vi.setSystemTime(new Date('2026-11-22T09:00:00Z'));
+        const week = await coachReview('Weekly training review', '2026-11-22');
+        expect(week?.text).toContain('2 hard sets so far');
+        expect(week?.text).toContain('chest: 2');
+        const check = () => coachReview('Check my lifts for plateaus', '2026-11-22');
+        expect((await check())?.text).toContain('Need three comparable sessions');
+        for (const date of ['2026-11-07', '2026-11-14']) {
+          const session = await Session.create({ date, planDayKey: 'D1', status: 'completed' });
+          await SetLog.create(
+            [10, 9].map((reps, i) => ({
+              exercise: 'incline-db-press',
+              sessionId: session._id,
+              setIndex: i + 1,
+              load: 20,
+              reps,
+              rir: 1,
+              isWarmup: false,
+              clientId: `${date}-${i}`,
+              updatedAt: new Date(),
+            })),
+          );
+        }
+        expect((await check())?.text).toContain('Possible plateau');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+    it('respects a skipped day and ignores future sleep readings in a briefing', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        vi.setSystemTime(new Date('2026-11-16T09:00:00Z'));
+        await Session.create({ date: '2026-11-16', planDayKey: 'D1', status: 'skipped' });
+        const review = await coachReview("Today's briefing", '2026-11-16');
+        expect(review?.text).toContain('Push A (skipped)');
+        expect(review?.text).not.toContain('Incline');
+        expect(review?.text).toContain('more sleep or fatigue data needed');
+        expect(review?.interpret).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
     it('excludes planned sets from historical bests and reports missing history', async () => {
       await SetLog.collection.updateMany({}, { $set: { status: 'planned' } });
       const { result } = await executeCoachTool('get_exercise_history', {

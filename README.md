@@ -108,14 +108,19 @@ For an isolated demo, the following command hashes the example passcode `4826193
 npm run hash-passcode --workspace=apps/api -- 48261937
 ```
 
-<details>
+<details id="optional-coach-and-quick-log">
 <summary><strong>Optional: Coach and Quick Log</strong></summary>
 
-Leave `GROQ_API_KEY` and `GEMINI_API_KEY` empty for local training and manual logging. Enabling AI can send prompts and relevant fitness context to the configured provider. Keep keys on the API server and review parsed sets before confirming them.
+Open **More → AI Coach** and choose a question, then press **Send**. Today's briefing, last workout, weekly training review and plateau checks work against synced records even without provider credentials. The plateau check covers up to six strength exercises from the last finished workout. With AI enabled, training reports can stream additional coaching. General chat checks the completed reply before display. The weekly nutrition shortcut uses the app's verified review.
 
-- `LLM_PROVIDER_PRIMARY` and `LLM_PROVIDER_FALLBACK` select Groq or Gemini.
-- `GROQ_MODEL_CHAT`, `GROQ_MODEL_PARSER` and `GEMINI_MODEL` select the models.
-- `LLM_DAILY_REQUEST_BUDGET` and `LLM_DAILY_TOKEN_BUDGET` configure usage budgets.
+Send `Remember: I prefer short workouts` to keep one preference across chats. A newer preference replaces it for future requests. Both messages stay in the conversation until you clear the history. Offline, Coach shows the available plan and partial activity from this device. During rest, expand **Next** for local guidance. In Quick Log, **Dictate on device** requires browser support and a local US English speech pack. Check the transcript before **Parse** and verify each set before **Confirm & Log**.
+
+Keep credentials on the API server. Leave all provider keys empty for manual logging. Enabling AI can send questions, log text, recent messages, training preferences, active equipment and relevant records to the primary provider and any selected backup. Review provider terms and [Groq retention controls](https://console.groq.com/docs/your-data) before enabling.
+
+- Set `LLM_PROVIDER_PRIMARY=groq` and `GROQ_API_KEY`. `GROQ_MODEL_CHAT` defaults to `openai/gpt-oss-120b`; `GROQ_MODEL_PARSER` defaults to `openai/gpt-oss-20b` for Quick Log and briefings.
+- `LLM_PROVIDER_FALLBACK` now defaults to `none`. To use [Workers AI](https://developers.cloudflare.com/workers-ai/platform/pricing/) as backup, set it to `cloudflare` and provide `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_TOKEN` with Workers AI access. It uses Cloudflare's GPT-OSS 120B and 20B models. Check your account's free allocation and billing settings.
+- Existing explicit `gemini` selections still use `GEMINI_API_KEY` and `GEMINI_MODEL`. With no primary selection and only a Gemini key, Gemini remains primary. Review [Google's unpaid service terms](https://ai.google.dev/gemini-api/terms) before sharing any data.
+- `LLM_DAILY_REQUEST_BUDGET` and `LLM_DAILY_TOKEN_BUDGET` set approximate warning thresholds. Provider quotas and billing are separate.
 
 See the [provider configuration](apps/api/src/services/llm/config.ts) for defaults and behavior.
 

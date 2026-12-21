@@ -416,6 +416,38 @@ describe('LlmService', () => {
   // ── Singleton helpers ─────────────────────────────────────────────────────
 
   describe('Singleton getLlmService()', () => {
+    it('uses Workers AI only when explicitly selected and authenticates separately on failover', async () => {
+      vi.stubEnv('LLM_PROVIDER_PRIMARY', 'groq');
+      vi.stubEnv('LLM_PROVIDER_FALLBACK', 'cloudflare');
+      vi.stubEnv('GROQ_API_KEY', 'test-primary');
+      vi.stubEnv('CLOUDFLARE_ACCOUNT_ID', 'a'.repeat(32));
+      vi.stubEnv('CLOUDFLARE_AI_TOKEN', 'test-backup');
+      const fetch = vi
+        .fn()
+        .mockResolvedValueOnce(new Response(null, { status: 503 }))
+        .mockResolvedValueOnce(
+          Response.json({
+            choices: [{ message: { content: 'backup response' }, finish_reason: 'stop' }],
+          }),
+        );
+      vi.stubGlobal('fetch', fetch);
+      try {
+        expect(getLlmService().fallbackName).toBe('cloudflare');
+        expect((await getLlmService().toolCall(toolParams)).text).toBe('backup response');
+        expect(fetch.mock.calls[1]?.[0]).toBe(
+          `https://api.cloudflare.com/client/v4/accounts/${'a'.repeat(32)}/ai/v1/chat/completions`,
+        );
+        expect(fetch.mock.calls[1]?.[1].headers.Authorization).toBe('Bearer test-backup');
+        expect(JSON.parse(fetch.mock.calls[1]?.[1].body).model).toBe('@cf/openai/gpt-oss-120b');
+        resetLlmService();
+        vi.stubEnv('LLM_PROVIDER_FALLBACK', undefined);
+        vi.stubEnv('GEMINI_API_KEY', 'test-alternate');
+        expect(getLlmService().fallbackName).toBeNull();
+      } finally {
+        vi.unstubAllGlobals();
+        vi.unstubAllEnvs();
+      }
+    });
     it('uses the configured backup directly when primary credentials are missing', () => {
       vi.stubEnv('LLM_PROVIDER_PRIMARY', 'gemini');
       vi.stubEnv('LLM_PROVIDER_FALLBACK', 'groq');

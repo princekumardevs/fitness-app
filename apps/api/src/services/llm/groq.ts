@@ -182,30 +182,38 @@ function extractUsage(response: OAIResponse): UsageStats | undefined {
 // ─── Provider ─────────────────────────────────────────────────────────────────
 
 export class GroqProvider implements LlmProvider {
-  readonly name = 'groq';
-
   constructor(
     private readonly apiKey: string,
     private readonly chatModel: string,
     private readonly parserModel: string,
     private readonly baseUrl: string = 'https://api.groq.com/openai/v1',
+    readonly name: 'groq' | 'cloudflare' = 'groq',
   ) {}
+
+  private reasoning(model: string) {
+    return this.name === 'groq' && model.startsWith('openai/gpt-oss-')
+      ? { reasoning_effort: 'low' }
+      : {};
+  }
 
   // ─── Internal fetch helper ───────────────────────────────────────────────
 
   private async callApi(
     endpoint: string,
     body: Record<string, unknown>,
+    signal?: AbortSignal,
   ): Promise<{ data: OAIResponse; rl: RateLimitInfo }> {
     const url = `${this.baseUrl}${endpoint}`;
     const res = await fetch(url, {
-      signal: AbortSignal.timeout(18000),
+      signal: signal
+        ? AbortSignal.any([signal, AbortSignal.timeout(18000)])
+        : AbortSignal.timeout(18000),
       method: 'POST',
       headers: {
         Authorization: `Bearer ${this.apiKey}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify(body),
+      body: JSON.stringify({ ...this.reasoning(String(body.model)), ...body }),
     });
 
     const rl = parseRateLimitHeaders(res.headers);
@@ -243,11 +251,15 @@ export class GroqProvider implements LlmProvider {
       ...toOAIMessages(history, budget.maxToolResultChars),
     ];
 
-    const { data } = await this.callApi('/chat/completions', {
-      model: this.chatModel,
-      messages,
-      max_tokens: budget.maxTokens,
-    });
+    const { data } = await this.callApi(
+      '/chat/completions',
+      {
+        model: this.chatModel,
+        messages,
+        max_tokens: budget.maxTokens,
+      },
+      params.signal,
+    );
 
     return {
       text: data.choices[0]?.message.content ?? '',
@@ -267,13 +279,17 @@ export class GroqProvider implements LlmProvider {
       ...toOAIMessages(history, budget.maxToolResultChars),
     ];
 
-    const { data } = await this.callApi('/chat/completions', {
-      model: this.chatModel,
-      messages,
-      tools: toOAITools(params.tools),
-      tool_choice: 'auto',
-      max_tokens: budget.maxTokens,
-    });
+    const { data } = await this.callApi(
+      '/chat/completions',
+      {
+        model: this.chatModel,
+        messages,
+        tools: toOAITools(params.tools),
+        tool_choice: 'auto',
+        max_tokens: budget.maxTokens,
+      },
+      params.signal,
+    );
 
     const choice = data.choices[0];
     if (!choice) {
@@ -331,18 +347,21 @@ export class GroqProvider implements LlmProvider {
 
     const url = `${this.baseUrl}/chat/completions`;
     const res = await fetch(url, {
-      signal: AbortSignal.timeout(18000),
+      signal: params.signal
+        ? AbortSignal.any([params.signal, AbortSignal.timeout(18000)])
+        : AbortSignal.timeout(18000),
       method: 'POST',
       headers: {
         Authorization: `Bearer ${this.apiKey}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        model: this.chatModel,
+        model: params.quick ? this.parserModel : this.chatModel,
+        ...this.reasoning(params.quick ? this.parserModel : this.chatModel),
         messages,
         max_tokens: budget.maxTokens,
         stream: true,
-        stream_options: { include_usage: true },
+        ...(this.name === 'groq' ? { stream_options: { include_usage: true } } : {}),
       }),
     });
 

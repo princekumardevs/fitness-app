@@ -65,6 +65,10 @@ After building shared, run `npm run test -w apps/web -- blockReport BlockReportV
 
 With Playwright approval, run `npm run test:e2e -- block-report.spec.ts` and then `npm run test:e2e:pwa -- block-report.pwa.spec.ts`. The first checks both entry points, partial and completed weeks, keyboard interaction, 320–430 px layouts in both themes, agreement with History, Progress and Health, and unchanged settings and queue. The built PWA test caches one workout and one weigh-in, reloads offline, opens the report for the first time, then verifies that workouts, weights and measurements all refresh on reconnect.
 
+### Coach and Quick Log
+
+With Playwright approval, run `npm run test:e2e -- coach.spec.ts workout-previews.spec.ts equipment.spec.ts` followed by `npm run test:e2e:pwa -- coach.pwa.spec.ts`. The mobile checks cover interrupted replies, retry, draft review, Quick Log edits and timer clearance. The PWA opens Coach offline with a cached workout and reconnects. The harness stubs both AI routes. Use `coachChat`, `coachTools`, `llmProviders` and `llmService` API tests for tool selection, saved preferences, output filtering and failover. The `QuickLogModal` component test mocks local speech recognition.
+
 ### Adaptive nutrition
 
 Run `npm run test:e2e -- nutrition.spec.ts` to isolate the two standard scenarios on both mobile engines. The default full run includes them. The PWA suite remains separate. Use the default one worker locally to limit contention during cold starts.

@@ -106,3 +106,36 @@ export function targetDetails(
     : undefined;
   return { range, suggestion, result };
 }
+
+// Keep this local so the timer can respond to unsynced sets during a workout.
+export function restCue(
+  item: IPlanItem,
+  number: number,
+  rows: ISetLog[],
+  advice?: EquipmentAdvice,
+  prior: ISetLog[] = [],
+) {
+  if (item.skill || timed(item.exercise) || number < 2) return;
+  const previous = rows[number - 2];
+  if (!previous || !completedWork(item, previous) || previous.rir == null || previous.reps == null)
+    return;
+  if (previous.rir === 0)
+    return 'No reps left last set. Take the full rest and avoid increasing the load.';
+  if (
+    advice &&
+    (advice.load == null || advice.load !== previous.load || advice.unit !== previous.loadUnit)
+  )
+    return;
+  if (
+    rows[number - 1] &&
+    (rows[number - 1]?.load !== previous.load || rows[number - 1]?.loadUnit !== previous.loadUnit)
+  )
+    return;
+  if (!suggestedLoad(item.exercise, previous)) return;
+  const target = exerciseTarget(item, rows, prior);
+  const min = advice?.repMin ?? target.repMin;
+  if (previous.reps < min)
+    return 'Below the target range last set. Prioritize clean reps and the planned effort.';
+  const reps = Math.min(previous.reps, advice?.repMax ?? target.repMax);
+  return `Aim for ${reps} reps${item.perSide ? ' per side' : ''} at this load.`;
+}

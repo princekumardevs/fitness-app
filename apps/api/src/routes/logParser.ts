@@ -50,10 +50,8 @@ logParserRouter.post(
       );
 
       res.status(200).json(parsedResponse);
-    } catch (err: unknown) {
-      const message =
-        err instanceof Error ? err.message : 'Internal server error while parsing log';
-      res.status(500).json({ error: message });
+    } catch {
+      res.status(500).json({ error: 'Unable to parse this workout. Try again.' });
     }
   },
 );

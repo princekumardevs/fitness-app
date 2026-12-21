@@ -301,6 +301,12 @@ html {
   max-height: 30dvh;
   overflow-y: auto;
 }
+@media (max-height: 680px) {
+  /* Keep the active set above the timer when coaching or prior work wraps. */
+  .rest-preview {
+    max-height: max(76px, 19dvh);
+  }
+}
 main .rest-preview summary {
   flex-wrap: nowrap;
   font-size: var(--text-sm);
@@ -651,6 +657,8 @@ nav [aria-current='page']::before {
   .app-shell:has(.coach) > .brand,
   .coach form > div:last-child,
   .coach > p,
+  .coach:has(textarea:focus) .coach-today,
+  .coach:has(textarea:focus) > details,
   .coach:has(textarea:focus) .overflow-x-auto {
     display: none;
   }

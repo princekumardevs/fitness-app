@@ -1,7 +1,27 @@
-import React, { useState } from 'react';
-import type { ParsedSetItem, ParseLogResponse } from '@fitness-app/shared';
+import React, { useEffect, useRef, useState } from 'react';
+import { loadLabel, type ParsedSetItem, type ParseLogResponse } from '@fitness-app/shared';
 import { api } from '../api/client.ts';
 import { Portal } from './ui/Portal.tsx';
+
+interface LocalRecognition {
+  processLocally: boolean;
+  lang: string;
+  start: () => void;
+  abort: () => void;
+  onresult: (event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+  onerror: () => void;
+  onend: () => void;
+}
+
+type RecognitionConstructor = new () => LocalRecognition;
+function localSpeech() {
+  const browser = window as Window & {
+    SpeechRecognition?: RecognitionConstructor;
+    webkitSpeechRecognition?: RecognitionConstructor;
+  };
+  const Recognition = browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
+  return Recognition && 'processLocally' in Recognition.prototype ? Recognition : undefined;
+}
 
 export interface QuickLogModalProps {
   isOpen: boolean;
@@ -25,11 +45,71 @@ export const QuickLogModal: React.FC<QuickLogModalProps> = ({
   const [parseResponse, setParseResponse] = useState<ParseLogResponse | null>(null);
   const [editedSets, setEditedSets] = useState<ParsedSetItem[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [listening, setListening] = useState(false);
+  const recognition = useRef<LocalRecognition | null>(null);
+  const Recognition = localSpeech();
+  const changeText = (text: string) => {
+    setInputText(text);
+    setEditedSets([]);
+    setParseResponse(null);
+    setErrorMsg(null);
+  };
+  const cancelVoice = () => {
+    const current = recognition.current;
+    recognition.current = null;
+    current?.abort();
+    setListening(false);
+  };
+  useEffect(() => {
+    if (!isOpen) setListening(false);
+    return () => {
+      const current = recognition.current;
+      recognition.current = null;
+      current?.abort();
+    };
+  }, [isOpen]);
+  const dictate = () => {
+    if (!Recognition || isLoading || recognition.current) return;
+    const unavailable = () => {
+      setErrorMsg(
+        'On-device dictation unavailable. Check microphone access and your English speech pack, or type the set.',
+      );
+      cancelVoice();
+    };
+    try {
+      const speech = new Recognition();
+      speech.processLocally = true;
+      speech.lang = 'en-US';
+      recognition.current = speech;
+      speech.onresult = (event) => {
+        if (recognition.current !== speech) return;
+        const words = event.results[0]?.[0]?.transcript.trim();
+        if (words) changeText([inputText.trim(), words].filter(Boolean).join('\n'));
+        cancelVoice();
+      };
+      speech.onerror = () => {
+        if (recognition.current === speech) unavailable();
+      };
+      speech.onend = () => {
+        if (recognition.current === speech) {
+          recognition.current = null;
+          setListening(false);
+        }
+      };
+      setErrorMsg(null);
+      setListening(true);
+      speech.start();
+    } catch {
+      unavailable();
+    }
+  };
 
   if (!isOpen) return null;
 
   const handleParse = async () => {
-    if (!inputText.trim()) return;
+    if (!inputText.trim() || listening || isLoading) return;
+    setEditedSets([]);
+    setParseResponse(null);
     setIsLoading(true);
     setErrorMsg(null);
 
@@ -43,8 +123,8 @@ export const QuickLogModal: React.FC<QuickLogModalProps> = ({
       if (response.sets.length === 0 && (response.warnings?.length ?? 0) === 0) {
         setErrorMsg('Could not detect any sets. Try: "incline 15kg 15, 14, 12 RIR 1"');
       }
-    } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to parse text with Gemini AI');
+    } catch {
+      setErrorMsg('Could not parse this workout. Check your connection and try again.');
     } finally {
       setIsLoading(false);
     }
@@ -56,8 +136,9 @@ export const QuickLogModal: React.FC<QuickLogModalProps> = ({
 
   const blocked = editedSets.find((s) => unavailable.includes(s.exerciseSlug));
   const handleConfirm = () => {
-    if (editedSets.length === 0 || blocked) return;
+    if (editedSets.length === 0 || blocked || listening || isLoading) return;
     onConfirmSets(editedSets);
+    changeText('');
     onClose();
   };
 
@@ -77,7 +158,7 @@ export const QuickLogModal: React.FC<QuickLogModalProps> = ({
                 id="quick-log-title"
                 className="text-sm font-semibold text-primary uppercase tracking-wider font-mono"
               >
-                Quick Log with Gemini
+                Quick Log with AI
               </h2>
             </div>
             <button
@@ -104,15 +185,31 @@ export const QuickLogModal: React.FC<QuickLogModalProps> = ({
                 rows={3}
                 placeholder="e.g. Incline 15kg 15, 14, 12 RIR 1 or Pullups 4x8"
                 value={inputText}
-                onChange={(e) => setInputText(e.target.value)}
+                disabled={listening || isLoading}
+                onChange={(e) => changeText(e.target.value)}
                 className="w-full text-base font-mono bg-surface-raised border border-border rounded-md p-3 text-primary focus:outline-none focus:border-primary placeholder:text-muted resize-none transition-colors"
               />
+              {Recognition ? (
+                <button
+                  type="button"
+                  className="min-h-11 text-sm text-primary"
+                  disabled={isLoading}
+                  onClick={listening ? cancelVoice : dictate}
+                >
+                  {listening ? 'Listening… Cancel' : 'Dictate on device'}
+                </button>
+              ) : (
+                <p className="text-xs text-muted">Type a set or use your keyboard’s microphone.</p>
+              )}
+              <p className="text-xs text-muted">
+                Check the text before sending it to AI for parsing. Review the sets before logging.
+              </p>
             </div>
 
             <button
               type="button"
               onClick={handleParse}
-              disabled={isLoading || !inputText.trim()}
+              disabled={listening || isLoading || !inputText.trim()}
               className="w-full min-h-[48px] py-2.5 px-4 bg-primary hover:opacity-90 active:scale-[0.98] disabled:opacity-50 text-on-primary text-xs font-semibold rounded-md transition-colors flex items-center justify-center gap-2"
             >
               {isLoading ? (
@@ -159,7 +256,7 @@ export const QuickLogModal: React.FC<QuickLogModalProps> = ({
                   {editedSets.map((set, idx) => (
                     <div
                       key={idx}
-                      className="flex items-center justify-between p-3 rounded-md bg-surface-raised border border-border text-xs font-mono"
+                      className="flex flex-wrap items-center justify-between p-3 rounded-md bg-surface-raised border border-border text-xs font-mono"
                     >
                       <div className="flex items-center gap-2">
                         <span className="font-semibold text-muted">#{idx + 1}</span>
@@ -168,9 +265,11 @@ export const QuickLogModal: React.FC<QuickLogModalProps> = ({
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-3">
+                      <div className="flex flex-wrap items-center gap-3">
                         <span className="font-mono text-primary font-bold tabular-nums">
-                          {set.load != null ? `${set.load}kg` : 'BW'}
+                          {set.load != null
+                            ? `${set.load} ${loadLabel(set.exerciseSlug, set.loadUnit)}`
+                            : 'No load given'}
                         </span>
                         <span className="font-mono text-primary tabular-nums">{set.reps} reps</span>
                         {set.rir != null && (
@@ -213,7 +312,7 @@ export const QuickLogModal: React.FC<QuickLogModalProps> = ({
               <button
                 type="button"
                 onClick={handleConfirm}
-                disabled={!!blocked}
+                disabled={!!blocked || listening || isLoading}
                 className="flex-1 min-h-[48px] py-2.5 text-xs font-semibold text-on-primary bg-primary hover:opacity-90 active:scale-[0.98] rounded-md transition-colors"
               >
                 {`Confirm & Log (${editedSets.length})`}

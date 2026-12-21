@@ -111,6 +111,7 @@ export class GeminiProvider implements LlmProvider {
         model: this.model,
         contents: toGeminiContents(history, budget.maxToolResultChars),
         config: {
+          abortSignal: params.signal,
           systemInstruction: systemPrompt,
           maxOutputTokens: budget.maxTokens,
         },
@@ -145,6 +146,7 @@ export class GeminiProvider implements LlmProvider {
         model: this.model,
         contents: toGeminiContents(history, budget.maxToolResultChars),
         config: {
+          abortSignal: params.signal,
           systemInstruction: systemPrompt,
           tools: [{ functionDeclarations }],
           maxOutputTokens: budget.maxTokens,
@@ -195,15 +197,39 @@ export class GeminiProvider implements LlmProvider {
   }
 
   // ─── stream ──────────────────────────────────────────────────────────────
-  // Gemini doesn't stream in the same way as OpenAI; simulate by emitting
-  // the full response as a single chunk (matches existing coach.ts behaviour).
-
   async stream(params: ChatParams, onDelta: (chunk: string) => void): Promise<ChatResult> {
-    const result = await this.chat(params);
-    if (result.text) {
-      onDelta(result.text);
+    const budget = applyBudget(params.budget);
+    try {
+      const chunks = await this.ai.models.generateContentStream({
+        model: this.model,
+        contents: toGeminiContents(
+          trimHistory(params.messages, budget.maxHistoryMessages),
+          budget.maxToolResultChars,
+        ),
+        config: {
+          systemInstruction: trimSystemPrompt(params.systemPrompt, budget.maxSystemPromptChars),
+          maxOutputTokens: budget.maxTokens,
+          abortSignal: params.signal,
+        },
+      });
+      let text = '';
+      let usage: UsageStats | undefined;
+      let complete = false;
+      for await (const chunk of chunks) {
+        const finish = chunk.candidates?.[0]?.finishReason;
+        if (finish && finish !== 'STOP') throw new LlmUnavailableError(this.name);
+        if (finish) complete = true;
+        if (chunk.text) {
+          text += chunk.text;
+          onDelta(chunk.text);
+        }
+        usage = this.extractUsage(chunk) ?? usage;
+      }
+      if (!text.trim() || !complete) throw new LlmUnavailableError(this.name);
+      return { text, usage };
+    } catch (err) {
+      throw classifyError(err);
     }
-    return result;
   }
 
   // ─── Helpers ─────────────────────────────────────────────────────────────

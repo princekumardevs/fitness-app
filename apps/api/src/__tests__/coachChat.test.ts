@@ -14,9 +14,11 @@ import { Exercise } from '../models/Exercise.js';
 
 // ── Mock LLM service layer ───────────────────────────────────────────────────
 const toolCallMock = vi.fn();
+const streamMock = vi.fn();
+const chatMock = vi.fn();
 
 vi.mock('../services/llm/index.js', () => ({
-  getLlmService: () => ({ toolCall: toolCallMock }),
+  getLlmService: () => ({ toolCall: toolCallMock, stream: streamMock, chat: chatMock }),
   resetLlmService: vi.fn(),
   setLlmService: vi.fn(),
   initLlmService: vi.fn().mockResolvedValue(undefined),
@@ -144,12 +146,106 @@ describe('Coach Chat API (POST /api/v1/coach/chat)', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     toolCallMock.mockReset();
+    streamMock.mockReset();
+    chatMock.mockReset();
     await Conversation.deleteMany({});
     await Message.deleteMany({});
     await DailyLog.deleteMany({});
     await Session.deleteMany({});
     await SetLog.deleteMany({});
     await Exercise.deleteMany({});
+  });
+
+  describe('Training shortcuts', () => {
+    const ask = (message: string) =>
+      request(app)
+        .post('/api/v1/coach/chat')
+        .set('Cookie', `token=${authToken}`)
+        .send({ message })
+        .expect(200);
+    async function workout() {
+      const session = await Session.create({
+        date: '2025-01-01',
+        planDayKey: 'D1',
+        status: 'completed',
+        notes: 'private notes',
+      });
+      await Session.create({ date: '2025-01-02', planDayKey: 'D2', status: 'skipped' });
+      await SetLog.create(
+        [false, true].map((isWarmup, i) => ({
+          exercise: 'incline-db-press',
+          sessionId: session._id,
+          setIndex: i + 1,
+          load: isWarmup ? 5 : 12.5,
+          loadUnit: 'perHand' as const,
+          reps: 10,
+          rir: 0,
+          clientId: `set-${i}`,
+          isWarmup,
+          updatedAt: new Date(),
+        })),
+      );
+    }
+
+    it('streams a verified report and screened coaching in one call without workout notes', async () => {
+      await workout();
+      streamMock.mockImplementationOnce(async (_params, delta) => {
+        delta('Hold the same load.\nTry 99');
+        delta('99 kcal.\nAllow enough rest.');
+      });
+      const res = await ask('Review my last workout');
+      expect(res.text.match(/event: delta/g)).toHaveLength(3);
+      expect(res.text).toContain('event: done');
+      expect(streamMock).toHaveBeenCalledOnce();
+      expect(toolCallMock).not.toHaveBeenCalled();
+      expect(JSON.stringify(streamMock.mock.calls[0])).not.toContain('private notes');
+      const saved = await Message.findOne({ role: 'assistant' }).orFail();
+      expect(saved.content).toContain('12.5 kg per hand × 10 reps @ RIR 0');
+      expect(saved.content).toContain('Hold the same load.');
+      expect(saved.content).toContain('Allow enough rest.');
+      expect(saved.content).not.toMatch(/9999|private notes|2025-01-02|: 5 kg/);
+    });
+    it('keeps computed workout details after a provider failure', async () => {
+      await workout();
+      streamMock.mockRejectedValueOnce(new Error('secret upstream message'));
+      const response = await ask('Review my last workout');
+      expect(response.text).toContain('12.5 kg per hand');
+      expect(response.text).toContain('event: done');
+      expect(response.text).not.toContain('secret upstream');
+    });
+    it('uses the latest explicit preference beyond the six messages until cleared', async () => {
+      await ask('Remember: old focus');
+      await ask('Remember: short workouts');
+      expect(toolCallMock).not.toHaveBeenCalled();
+      const conv = await Conversation.findOne().orFail();
+      await Message.insertMany(
+        Array.from({ length: 8 }, (_, i) => ({
+          conversationId: conv._id,
+          role: i % 2 ? 'assistant' : 'user',
+          content: `follow up ${i}`,
+        })),
+      );
+      toolCallMock.mockResolvedValue({ text: 'Answer' });
+      await ask('How should I train?');
+      expect(JSON.stringify(toolCallMock.mock.calls[0])).toContain('short workouts');
+      expect(JSON.stringify(toolCallMock.mock.calls[0])).not.toContain('old focus');
+      await request(app)
+        .delete('/api/v1/coach/history')
+        .set('Cookie', `token=${authToken}`)
+        .expect(200);
+      await ask('How should I train?');
+      expect(JSON.stringify(toolCallMock.mock.calls[1])).not.toContain('short workouts');
+    });
+    it('forces a final answer after two tool rounds', async () => {
+      toolCallMock.mockResolvedValue({
+        toolCalls: [{ id: 'read', name: 'get_readiness', args: {} }],
+      });
+      chatMock.mockResolvedValueOnce({ text: 'No recent sleep data.' });
+      const response = await ask('Check my recovery');
+      expect(response.text).toContain('No recent sleep data.');
+      expect(toolCallMock).toHaveBeenCalledTimes(2);
+      expect(chatMock).toHaveBeenCalledOnce();
+    });
   });
 
   describe('Validation & Security', () => {

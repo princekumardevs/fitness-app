@@ -69,6 +69,8 @@ export const DEFAULT_BUDGET: TokenBudget = {
 };
 
 export interface ChatParams {
+  quick?: boolean;
+  signal?: AbortSignal;
   systemPrompt: string;
   messages: LlmMessage[];
   budget?: Partial<TokenBudget>;

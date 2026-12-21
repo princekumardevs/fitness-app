@@ -1,5 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { api } from '../api/client.ts';
+import {
+  exerciseName,
+  shiftDateIST,
+  timed,
+  type IPlanDay,
+  type SessionStatus,
+} from '@fitness-app/shared';
+import { completedWorkout } from '../activity.ts';
+import { recordedWork } from '../workoutSummary.ts';
+import { fetchActivity } from '../db/activity.ts';
 
 export interface ToolCallItem {
   name: string;
@@ -17,10 +27,42 @@ export interface ChatMessage {
 }
 
 interface CoachChatViewProps {
+  today?: string;
+  plan?: IPlanDay;
+  dayStatus?: SessionStatus;
+  location?: string;
   program?: string;
   nutritionPhase?: string;
   initialPrompt?: string;
   onClearInitialPrompt?: () => void;
+}
+
+function OfflineWeek({ today }: { today: string }) {
+  const [summary, setSummary] = useState('Reading saved workouts…');
+  useEffect(() => {
+    let active = true;
+    fetchActivity({ scope: 'range', from: shiftDateIST(today, -6), to: today })
+      .then(({ sessions }) => {
+        if (!active) return;
+        const workouts = sessions
+          .filter(completedWorkout)
+          .sort((a, b) => b.date.localeCompare(a.date));
+        const last = workouts[0];
+        if (!last)
+          return setSummary('No finished workouts found in the last seven days on this device.');
+        const sets = last.sets.filter(recordedWork);
+        setSummary(
+          `Last seven days: ${workouts.length} finished. Latest: ${last.date} · ${sets.length} sets · ${[...new Set(sets.map((s) => exerciseName(s.exercise)))].join(', ')}.`,
+        );
+      })
+      .catch(() => {
+        if (active) setSummary('Could not read saved workouts.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [today]);
+  return <p className="text-sm mt-2">Partial history · {summary}</p>;
 }
 
 export const SUGGESTION_CHIPS = [
@@ -30,6 +72,10 @@ export const SUGGESTION_CHIPS = [
 ];
 
 export const CoachChatView: React.FC<CoachChatViewProps> = ({
+  today,
+  plan,
+  dayStatus,
+  location,
   program,
   nutritionPhase,
   initialPrompt,
@@ -41,6 +87,7 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
   const [streamingContent, setStreamingContent] = useState('');
   const [currentToolCalls, setCurrentToolCalls] = useState<ToolCallItem[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [warning, setWarning] = useState('');
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true,
@@ -52,12 +99,21 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
   // Monitor online / offline state
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
-    const handleOffline = () => setIsOnline(false);
+    const handleOffline = () => {
+      setIsOnline(false);
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+        abortControllerRef.current = null;
+        setIsStreaming(false);
+        setError('Connection lost. Reconnect to retry your question.');
+      }
+    };
 
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
 
     return () => {
+      abortControllerRef.current?.abort();
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
@@ -75,13 +131,18 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
   const [historyFailed, setHistoryFailed] = useState(false);
   // Load existing conversation on mount
   useEffect(() => {
+    if (!isOnline) {
+      setReady(true);
+      return;
+    }
     let isMounted = true;
+    setReady(false);
     api
       .getCoachConversation()
       .then((data) => {
         if (!isMounted) return;
         setConversationId(data.conversation.id);
-        if (data.messages && data.messages.length > 0) {
+        if (data.messages) {
           setMessages(
             data.messages.map((m) => ({
               id: m.id,
@@ -103,7 +164,7 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [historyAttempt]);
+  }, [historyAttempt, isOnline]);
 
   const composer = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -116,6 +177,10 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
   const handleSend = async (overrideText?: string) => {
     const textToSend = (overrideText ?? input).trim();
     if (!textToSend || isStreaming || abortControllerRef.current) return;
+    if (/^remember:$/i.test(textToSend)) {
+      setError('Add a training preference after “Remember:”.');
+      return;
+    }
 
     if (!isOnline) {
       setError('You are offline. Connect to the internet to talk to your coach.');
@@ -128,7 +193,7 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
     }
 
     setError(null);
-    setFailed('');
+    setFailed(textToSend);
     setInput('');
     setIsStreaming(true);
     setStreamingContent('');
@@ -175,6 +240,10 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
         setStreamingContent(accumulatedText);
       },
       onDone: (data) => {
+        if (abortController.signal.aborted) return;
+        setFailed('');
+        setWarning(data.usageWarning ?? '');
+        setConversationId(data.conversationId);
         setMessages((prev) => [
           ...prev,
           {
@@ -190,6 +259,7 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
         abortControllerRef.current = null;
       },
       onError: (err) => {
+        if (abortController.signal.aborted) return;
         setFailed(textToSend);
         setError(err);
         setIsStreaming(false);
@@ -199,6 +269,7 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
   };
 
   const handleStop = () => {
+    setFailed('');
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
@@ -248,6 +319,29 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
           </button>
         )}
       </div>
+
+      {today && (
+        <div className="coach-today shrink-0 max-h-[28dvh] overflow-y-auto rounded-lg bg-surface border border-border p-3 mb-3">
+          <p className="text-xs text-muted">
+            Today · {today} · {program}
+            {location && ` · ${location}`}
+          </p>
+          <details>
+            <summary className="font-semibold text-sm py-3">
+              {plan?.name ?? 'Plan unavailable'} · {dayStatus?.replace('_', ' ') ?? 'Planned'}
+            </summary>
+            {dayStatus !== 'skipped' &&
+              plan?.items.map((item) => (
+                <p key={item.exercise} className="text-sm">
+                  {exerciseName(item.exercise)} · {item.sets} × {item.repMin}–{item.repMax}{' '}
+                  {timed(item.exercise) ? 's' : 'reps'}
+                  {item.perSide ? ' per side' : ''}
+                </p>
+              ))}
+          </details>
+          {!isOnline && <OfflineWeek today={today} />}
+        </div>
+      )}
 
       {/* Offline Alert */}
       {!isOnline && (
@@ -301,7 +395,7 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
             History opens with the latest 50 messages in this conversation.
           </p>
         )}
-        {ready && !error && !historyFailed && messages.length === 0 && !isStreaming && (
+        {isOnline && ready && !error && !historyFailed && messages.length === 0 && !isStreaming && (
           <div className="h-full flex flex-col items-center justify-center text-center p-6 text-muted gap-2">
             <h3 className="font-semibold text-primary text-sm">Ask your strength coach anything</h3>
             <p className="text-xs max-w-xs leading-relaxed">
@@ -376,15 +470,32 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
         <div ref={messagesEndRef} />
       </div>
 
-      <p className="text-sm text-muted">Coach uses synced data only.</p>
-      {!isStreaming && (
+      {warning && (
+        <p role="status" className="text-xs text-muted">
+          {warning}
+        </p>
+      )}
+      {isOnline && (
+        <details className="text-sm text-muted">
+          <summary className="py-2">Coach uses synced data only.</summary>
+          <p>
+            Questions and relevant records may go to your configured AI provider. Send “Remember: I
+            train for strength” to save a preference for future questions. A new preference replaces
+            it. Clearing chat history removes it.
+          </p>
+        </details>
+      )}
+      {!isStreaming && isOnline && (
         <div className="flex shrink-0 items-center gap-2 overflow-x-auto py-2 no-scrollbar">
           {(program
             ? [
+                "Today's briefing",
                 'Review my last workout',
+                'Weekly training review',
+                'Check my lifts for plateaus',
                 program + ' progress',
                 'Weekly ' + nutritionPhase + ' nutrition review',
-                'Recovery and volume',
+                'Remember: ',
               ]
             : SUGGESTION_CHIPS
           ).map((chip) => (
@@ -396,7 +507,7 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
                 composer.current?.focus();
               }}
               disabled={!ready || !isOnline || isStreaming}
-              className="shrink-0 px-2.5 py-1 rounded-md text-sm bg-surface-raised hover:bg-surface border border-border text-muted hover:text-primary transition-colors disabled:opacity-50"
+              className="shrink-0 min-h-11 px-2.5 py-1 rounded-md text-sm bg-surface-raised hover:bg-surface border border-border text-muted hover:text-primary transition-colors disabled:opacity-50"
             >
               {chip}
             </button>
@@ -404,7 +515,7 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
         </div>
       )}
 
-      {failed && (
+      {failed && !isStreaming && (
         <button disabled={!isOnline || isStreaming} onClick={() => handleSend(failed)}>
           Reply failed · Retry
         </button>
@@ -450,7 +561,11 @@ export const CoachChatView: React.FC<CoachChatViewProps> = ({
         </div>
 
         <div className="flex items-center justify-between px-1 text-[10px] font-mono text-muted">
-          <span>Review your question before sending</span>
+          <span>
+            {/^remember:/i.test(input)
+              ? 'Saved with chat history'
+              : 'Review your question before sending'}
+          </span>
           <span>{input.length}/1000</span>
         </div>
       </form>

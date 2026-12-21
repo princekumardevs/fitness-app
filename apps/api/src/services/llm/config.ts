@@ -3,9 +3,11 @@
  * Never prints secret keys.
  */
 
+export type ProviderName = 'groq' | 'gemini' | 'cloudflare';
 export interface LlmConfig {
-  primaryProvider: 'groq' | 'gemini';
-  fallbackProvider: 'groq' | 'gemini' | 'none';
+  primaryProvider: ProviderName;
+  fallbackProvider: ProviderName | 'none';
+  cloudflare?: { apiKey: string; accountId: string };
   groq: {
     apiKey: string;
     modelChat: string;
@@ -22,12 +24,24 @@ export interface LlmConfig {
 
 /** Parse and return config from process.env */
 export function readLlmConfig(): LlmConfig {
-  const primary = (process.env['LLM_PROVIDER_PRIMARY'] ?? 'groq') as 'groq' | 'gemini';
-  const fallback = (process.env['LLM_PROVIDER_FALLBACK'] ?? 'gemini') as 'groq' | 'gemini' | 'none';
+  const primary =
+    process.env['LLM_PROVIDER_PRIMARY'] ??
+    (!process.env['GROQ_API_KEY']?.trim() && process.env['GEMINI_API_KEY']?.trim()
+      ? 'gemini'
+      : 'groq');
+  const fallback = process.env['LLM_PROVIDER_FALLBACK'];
+  const accountId = process.env['CLOUDFLARE_ACCOUNT_ID']?.trim() ?? '';
 
   return {
-    primaryProvider: primary,
-    fallbackProvider: fallback,
+    primaryProvider: primary === 'cloudflare' || primary === 'gemini' ? primary : 'groq',
+    fallbackProvider:
+      fallback === 'groq' || fallback === 'cloudflare' || fallback === 'gemini' ? fallback : 'none',
+    cloudflare: {
+      accountId,
+      apiKey: /^[a-f0-9]{32}$/i.test(accountId)
+        ? (process.env['CLOUDFLARE_AI_TOKEN']?.trim() ?? '')
+        : '',
+    },
     groq: {
       apiKey: process.env['GROQ_API_KEY'] ?? '',
       modelChat: process.env['GROQ_MODEL_CHAT'] ?? 'openai/gpt-oss-120b',
@@ -38,9 +52,16 @@ export function readLlmConfig(): LlmConfig {
       apiKey: process.env['GEMINI_API_KEY'] ?? '',
       model: process.env['GEMINI_MODEL'] ?? 'gemini-3.5-flash-lite',
     },
-    dailyRequestBudget: parseInt(process.env['LLM_DAILY_REQUEST_BUDGET'] ?? '200', 10),
+    dailyRequestBudget: parseInt(process.env['LLM_DAILY_REQUEST_BUDGET'] ?? '100', 10),
     dailyTokenBudget: parseInt(process.env['LLM_DAILY_TOKEN_BUDGET'] ?? '50000', 10),
   };
+}
+
+export function hasLlmProvider(cfg = readLlmConfig()) {
+  return Boolean(
+    cfg[cfg.primaryProvider]?.apiKey.trim() ||
+    (cfg.fallbackProvider !== 'none' && cfg[cfg.fallbackProvider]?.apiKey.trim()),
+  );
 }
 
 /**
@@ -50,9 +71,7 @@ export function readLlmConfig(): LlmConfig {
  */
 export async function verifyGroqModels(config: LlmConfig): Promise<void> {
   if (!config.groq.apiKey) {
-    console.warn(
-      '[LLM] GROQ_API_KEY is not set — Groq provider will be unavailable; falling back to Gemini.',
-    );
+    console.warn('[LLM] GROQ_API_KEY is not set — Groq provider will be unavailable.');
     return;
   }
 

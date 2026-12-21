@@ -137,7 +137,7 @@ export async function getTodayUsage(
   const maxPct = Math.max(requestBudgetPct, tokenBudgetPct);
   let warning: string | null = null;
   if (maxPct >= 100) {
-    warning = "You've reached today's AI usage limit. The coach will resume tomorrow.";
+    warning = "You've reached today's estimated AI budget. Provider limits may differ.";
   } else if (maxPct >= 80) {
     warning = `You've used ${maxPct}% of today's AI budget. The coach may become unavailable soon.`;
   }

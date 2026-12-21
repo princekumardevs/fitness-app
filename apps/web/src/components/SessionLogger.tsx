@@ -9,7 +9,7 @@ import {
 import { WarmupPreview, type LogWarmup } from './WarmupPreview.tsx';
 import { ReplacementPreview, type Replace } from './ReplacementPreview.tsx';
 import { createPortal } from 'react-dom';
-import { exerciseTarget, nextSet, targetDetails } from '../restPreview.ts';
+import { exerciseTarget, nextSet, targetDetails, restCue } from '../restPreview.ts';
 import { completedWork, summaryLabel, workoutSummary } from '../workoutSummary.ts';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useQueries } from '@tanstack/react-query';
@@ -241,13 +241,9 @@ function RestPreview({
   }
   const { item, number, rows } = next;
   const prior = history[item.exercise];
-  const details = targetDetails(
-    item,
-    number,
-    rows,
-    prior?.sessionDate && prior.sessionDate < date ? prior.sets : [],
-    advice,
-  );
+  const previousSets = prior?.sessionDate && prior.sessionDate < date ? prior.sets : [];
+  const cue = restCue(item, number, rows, advice, previousSets);
+  const details = targetDetails(item, number, rows, previousSets, advice);
   return (
     <details className="text-sm">
       <summary>
@@ -262,6 +258,7 @@ function RestPreview({
         </p>
         {details.suggestion && <p>Suggested: {details.suggestion}</p>}
         {details.result && <p className="text-muted">Last time: {details.result}</p>}
+        {cue && <p className="mt-1">Coach: {cue}</p>}
       </div>
     </details>
   );

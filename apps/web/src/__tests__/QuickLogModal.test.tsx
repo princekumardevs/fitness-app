@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { QuickLogModal } from '../components/QuickLogModal.tsx';
 import type { ParseLogResponse } from '@fitness-app/shared';
 
@@ -45,23 +45,53 @@ describe('QuickLogModal Component', () => {
 
   it('renders nothing when isOpen is false', () => {
     const { container } = render(
-      <QuickLogModal
-        isOpen={false}
-        onClose={vi.fn()}
-        onConfirmSets={vi.fn()}
-      />,
+      <QuickLogModal isOpen={false} onClose={vi.fn()} onConfirmSets={vi.fn()} />,
     );
     expect(container.firstChild).toBeNull();
   });
 
+  it('dictates locally into an editable draft and invalidates an older parse', async () => {
+    let deliver: () => void;
+    const abort = vi.fn();
+    class Speech {
+      get processLocally() {
+        return this.local;
+      }
+      set processLocally(value: boolean) {
+        this.local = value;
+      }
+      local = false;
+      abort = abort;
+      onresult = (_event: unknown) => {};
+      start() {
+        expect(this.local).toBe(true);
+        deliver = () => this.onresult({ results: [[{ transcript: 'Incline 12 kilos 10 reps' }]] });
+      }
+    }
+    vi.stubGlobal('SpeechRecognition', Speech);
+    const parse = vi.fn().mockResolvedValue(mockParseResponse);
+    const confirm = vi.fn();
+    try {
+      render(
+        <QuickLogModal isOpen onClose={vi.fn()} onConfirmSets={confirm} onParseText={parse} />,
+      );
+      fireEvent.click(screen.getByText('Dictate on device'));
+      act(() => deliver());
+      expect(abort).toHaveBeenCalledOnce();
+      expect(parse).not.toHaveBeenCalled();
+      expect(screen.getByDisplayValue('Incline 12 kilos 10 reps')).toBeDefined();
+      fireEvent.click(screen.getByText('Parse'));
+      await screen.findByText(/Confirm & Log/);
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Another set' } });
+      expect(screen.queryByText(/Confirm & Log/)).toBeNull();
+      expect(confirm).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('renders input textarea and parse button when open', () => {
-    render(
-      <QuickLogModal
-        isOpen={true}
-        onClose={vi.fn()}
-        onConfirmSets={vi.fn()}
-      />,
-    );
+    render(<QuickLogModal isOpen={true} onClose={vi.fn()} onConfirmSets={vi.fn()} />);
 
     expect(screen.getByPlaceholderText(/incline 15kg/i)).toBeDefined();
     expect(screen.getByRole('button', { name: /parse/i })).toBeDefined();

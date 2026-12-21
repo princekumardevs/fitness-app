@@ -3,6 +3,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { CoachChatView } from '../components/CoachChatView.tsx';
 import { api } from '../api/client.ts';
+import { fetchActivity } from '../db/activity.ts';
+vi.mock('../db/activity.ts', () => ({ fetchActivity: vi.fn() }));
 
 vi.mock('../api/client.ts', () => {
   return {
@@ -40,6 +42,35 @@ describe('CoachChatView Component', () => {
     vi.clearAllMocks();
   });
 
+  it('previews the scheduled plan and asks for confirmation before sending a review', async () => {
+    render(
+      <CoachChatView
+        program="Hybrid"
+        today="2026-12-21"
+        plan={{ key: 'D1', name: 'Upper A', kind: 'training', items: [] }}
+      />,
+    );
+    fireEvent.click(await screen.findByText('Weekly training review'));
+    expect(screen.getByText(/Upper A · Planned/)).toBeDefined();
+    expect(screen.getByDisplayValue('Weekly training review')).toBeDefined();
+    expect(api.streamCoachChat).not.toHaveBeenCalled();
+  });
+  it('shows partial cached activity without requesting chat history offline', async () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    vi.mocked(fetchActivity).mockResolvedValueOnce({ complete: false, sessions: [] });
+    try {
+      render(<CoachChatView today="2026-12-21" />);
+      expect(await screen.findByText(/No finished workouts found/)).toBeDefined();
+      expect(fetchActivity).toHaveBeenCalledWith({
+        scope: 'range',
+        from: '2026-12-15',
+        to: '2026-12-21',
+      });
+      expect(api.getCoachConversation).not.toHaveBeenCalled();
+    } finally {
+      online.mockRestore();
+    }
+  });
   it('renders coach header, existing messages, and suggestion chips', async () => {
     render(<CoachChatView />);
 

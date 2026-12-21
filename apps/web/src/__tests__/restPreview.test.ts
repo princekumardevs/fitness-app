@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { hybridDays, hybridTraining, type ISession, type ISetLog } from '@fitness-app/shared';
-import { nextSet, targetDetails } from '../restPreview.ts';
+import { nextSet, targetDetails, restCue } from '../restPreview.ts';
 
 const upper = hybridDays(hybridTraining, hybridTraining.start)[0]!;
 const [hold, pull, press, row] = upper.items;
@@ -23,6 +23,14 @@ const work = (setIndex: number, change: Partial<ISetLog> = {}): ISetLog => ({
   reps: 10,
   rir: 0,
   ...change,
+});
+
+it('bases rest cues on the previous working set and respects effort, load changes and skill work', () => {
+  expect(restCue(press!, 2, [work(1)])).toContain('full rest');
+  expect(restCue(press!, 2, [work(1, { rir: 2 })])).toContain('10 reps');
+  expect(restCue(press!, 2, [work(1, { rir: 2 }), work(2, { load: 15 })])).toBeUndefined();
+  expect(restCue(press!, 2, [work(1, { status: 'skipped' })])).toBeUndefined();
+  expect(restCue(hold!, 2, [work(1)])).toBeUndefined();
 });
 
 it('uses the first outstanding working slot even with out-of-order ratings and corrections', () => {

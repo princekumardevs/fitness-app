@@ -523,17 +523,27 @@ export const api = {
         error?: string;
       }) => void;
       onDelta?: (text: string) => void;
-      onDone?: (data: { messageId: string; conversationId: string; toolCalls: unknown[] }) => void;
+      onDone?: (data: {
+        messageId: string;
+        conversationId: string;
+        toolCalls: unknown[];
+        usageWarning?: string;
+      }) => void;
       onError?: (err: string) => void;
     },
   ) => {
+    const connectionError = () => {
+      if (!callbacks.signal?.aborted)
+        callbacks.onError?.('Coach connection interrupted. Check your connection and retry.');
+    };
     const res = await fetch(`${BASE_URL}/coach/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
       body: JSON.stringify({ message, conversationId: callbacks.conversationId }),
       signal: callbacks.signal,
-    });
+    }).catch(() => null);
+    if (!res) return connectionError();
 
     if (!res.ok) {
       let errText = `Request failed (${res.status})`;
@@ -557,16 +567,13 @@ export const api = {
     let buffer = '';
 
     try {
-      let isReading = true;
-      while (isReading) {
+      while (!callbacks.signal?.aborted) {
         const { value, done } = await reader.read();
-        if (done) {
-          isReading = false;
-          break;
-        }
+        if (done) return connectionError();
+        if (callbacks.signal?.aborted) return;
         buffer += decoder.decode(value, { stream: true });
 
-        const blocks = buffer.split('\n\n');
+        const blocks = buffer.split(/\r?\n\r?\n/);
         buffer = blocks.pop() ?? '';
 
         for (const block of blocks) {
@@ -593,20 +600,21 @@ export const api = {
                 callbacks.onDelta?.(parsed.text);
               } else if (event === 'done') {
                 callbacks.onDone?.(parsed);
+                return;
               } else if (event === 'error') {
                 callbacks.onError?.(parsed.error);
+                return;
               }
             } catch {
-              // ignore parse errors
+              return connectionError();
             }
           }
         }
       }
-    } catch (err: unknown) {
-      if (err instanceof Error && err.name === 'AbortError') {
-        return;
-      }
-      callbacks.onError?.(err instanceof Error ? err.message : String(err));
+    } catch {
+      connectionError();
+    } finally {
+      reader.releaseLock();
     }
   },
 };
