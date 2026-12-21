@@ -26,7 +26,16 @@ async function layout(page: Page) {
           });
           return [
             document.documentElement.scrollWidth - innerWidth,
-            ...bad.map((el) => el.textContent),
+            ...bad.map((el) => {
+              const { width, height, right } = el.getBoundingClientRect();
+              return {
+                label: el.textContent,
+                width,
+                height,
+                right,
+                overflow: el.scrollWidth - el.clientWidth,
+              };
+            }),
           ];
         }),
         `${width} ${colorScheme}`,
@@ -92,6 +101,11 @@ test('activity opens the selected History date and shows the same work in Skills
   await expect(page.getByText('Incline DB Press × 3')).toBeVisible();
   await expect(page.getByText('Days since last session: 1')).toBeVisible();
   await layout(page);
+  const effort = page.getByText('Effort and movement balance', { exact: true });
+  await effort.click();
+  await expect(page.getByRole('button', { name: 'How?', exact: true })).toHaveCount(2);
+  await layout(page);
+  await effort.click();
   await page.locator('[data-muscle=lats]').first().click();
   await expect(page.getByText('Last trained: Unknown')).toBeVisible();
   await page.getByRole('button', { name: /chest · 3/i }).click();

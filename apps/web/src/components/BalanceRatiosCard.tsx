@@ -66,7 +66,7 @@ export const BalanceRatiosCard: React.FC<BalanceRatiosCardProps> = ({ balanceRat
   return (
     <Card className="flex flex-col gap-4">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between">
         <div className="flex items-center gap-2">
           <h4 className="text-xs font-semibold uppercase tracking-wider text-muted font-mono">
             Movement Balance Ratios
@@ -75,7 +75,7 @@ export const BalanceRatiosCard: React.FC<BalanceRatiosCardProps> = ({ balanceRat
         <button
           type="button"
           onClick={() => setShowFormula((v) => !v)}
-          className="text-xs font-mono text-muted hover:text-primary transition-colors min-h-[44px] px-2 flex items-center"
+          className="text-xs font-mono text-muted hover:text-primary transition-colors min-h-11 min-w-12 shrink-0 px-2 flex items-center justify-center"
           aria-expanded={showFormula}
         >
           {showFormula ? 'Hide' : 'How?'}

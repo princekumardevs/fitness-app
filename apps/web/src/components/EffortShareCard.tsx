@@ -63,7 +63,7 @@ export const EffortShareCard: React.FC<EffortShareCardProps> = ({ effortShare })
             Hard sets (RIR 0–2)
           </h4>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span
             className={`inline-flex items-center gap-1.5 text-[10px] font-mono font-medium px-2 py-0.5 rounded-full border ${cfg.badge}`}
           >
@@ -73,7 +73,7 @@ export const EffortShareCard: React.FC<EffortShareCardProps> = ({ effortShare })
           <button
             type="button"
             onClick={() => setShowFormula((v) => !v)}
-            className="text-xs font-mono text-muted hover:text-primary transition-colors min-h-[44px] px-2 flex items-center"
+            className="text-xs font-mono text-muted hover:text-primary transition-colors min-h-11 min-w-12 shrink-0 px-2 flex items-center justify-center"
             aria-expanded={showFormula}
           >
             {showFormula ? 'Hide' : 'How?'}

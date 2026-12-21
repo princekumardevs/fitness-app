@@ -8,6 +8,8 @@ Approved addition: authenticated read-only `GET /api/v1/insights/activity`. Serv
 
 Node 24.24.0, synthetic data and disposable MongoDB 7.0.24: 932 distinct Vitest checks passed across full and focused runs (339 API, 313 web, 280 shared). Coverage thresholds, workspace and E2E typechecks, lint, formatting, production builds and diff checks passed. Chromium and WebKit passed 22 mobile checks and two focused built PWA checks, including 320–430 px in both themes, History corrections, delete/restore, offline restart and reconnect. Physical devices and live rollout remain unverified.
 
+CI on `bbaaf02` flagged a Volume help button at 320 px in Linux Chromium. The follow-up reserves 48 × 44 px for both help buttons, allows the headers to wrap and checks the expanded effort panel as well. Ten focused component checks and both mobile layout tests passed locally.
+
 ## OpenGym v2.4 · session replacements (2026-12-20)
 
 Proposal 8 is implemented locally on top of the first checkpoint. **Replace for today** supports all three approved pairs on Upper A and Upper B. Only untouched slots can change. The original prescription stays intact. History shows both choices and edits the performed exercise. [Usage, recovery and rollout](V2_4.md#replace-for-today).
