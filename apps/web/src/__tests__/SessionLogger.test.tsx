@@ -49,6 +49,49 @@ describe('SessionLogger Component', () => {
     defaultOptions: { queries: { retry: false } },
   });
 
+  it('uses the active inventory for legacy advice and waits for pending history edits', () => {
+    const exercise = 'incline-db-press';
+    const prior = mockLastSetsByExercise[exercise]!;
+    const draw = (perHand: number[], ready = true) => (
+      <QueryClientProvider client={qc}>
+        <SessionLogger
+          session={mockSession}
+          planDay={{ ...mockPlanDay, items: [{ ...mockPlanDay.items[0]!, sets: 1, repMax: 15 }] }}
+          sets={[]}
+          profile={{
+            perHand,
+            total: [],
+            added: [],
+            bench: true,
+            pullUpBar: false,
+            parallelBars: false,
+          }}
+          historyReady={ready}
+          lastSetsByExercise={{
+            [exercise]: { ...prior, increment: 2.5, completeForProgression: true },
+          }}
+          onAddSet={vi.fn()}
+          onUpdateSet={vi.fn()}
+          onDeleteSet={vi.fn()}
+          onFinishSession={vi.fn()}
+          onBackToToday={vi.fn()}
+          onTriggerTimer={vi.fn()}
+          onLogWarmup={vi.fn()}
+        />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(draw([5, 14, 14.5, 15]));
+    expect(screen.getByText(/14.5 kg per hand × 12 reps/)).toBeTruthy();
+    expect(screen.getByText('Preview warm-up')).toBeTruthy();
+    rerender(draw([14]));
+    expect(screen.getByText(/Try a pause/)).toBeTruthy();
+    expect(screen.queryByText('Preview warm-up')).toBeNull();
+    rerender(draw([5, 14, 15], false));
+    expect(screen.queryByText(/15 kg per hand ×/)).toBeNull();
+    expect(screen.queryByText('Preview warm-up')).toBeNull();
+    expect(prior.sets[0]?.load).toBe(14);
+  });
+
   it('keeps rest actions with their session and opens the recap without finishing', () => {
     const finish = vi.fn();
     const container = document.createElement('div');

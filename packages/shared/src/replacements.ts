@@ -1,0 +1,83 @@
+import { hybridAlternative } from './hybrid.js';
+import type { ISession, ReplacementState } from './types.js';
+
+type Plan = Pick<ISession, 'prescription' | 'replacements'>;
+type Workout = Plan &
+  Pick<ISession, 'planDayKey' | 'status' | 'exercises' | 'skipReason'> & {
+    deletedAt?: unknown;
+    finishedAt?: unknown;
+  };
+
+export function performedPlan(session?: Plan | null) {
+  const day = session?.prescription;
+  if (!day || !session?.replacements) return day;
+  const items = [...day.items];
+  for (const { index, item } of session.replacements.changes) {
+    const original = day.items[index];
+    if (original) items[index] = item ?? original;
+  }
+  return { ...day, items };
+}
+
+// Include the branch identity: two offline devices can produce revision 1.
+export function mappingKey(session?: Plan | null) {
+  const state = session?.replacements;
+  return state ? `${state.revision}:${state.changes.at(-1)!.id}` : undefined;
+}
+
+export function replacementChoice(session: Workout, index: number, locked: string[]) {
+  const day = session.prescription;
+  if (
+    !day ||
+    day.key !== session.planDayKey ||
+    session.status !== 'in_progress' ||
+    session.finishedAt ||
+    session.deletedAt ||
+    session.skipReason === 'injury_pain'
+  )
+    return;
+  const original = day.items[index];
+  const alternate = hybridAlternative(day, index);
+  if (!original || !alternate) return;
+  const slugs = new Set(day.items.map((i) => i.exercise));
+  if (slugs.size !== day.items.length || slugs.has(alternate.exercise)) return;
+  const pair = [original.exercise, alternate.exercise];
+  if (
+    locked.some((s) => pair.includes(s)) ||
+    session.exercises?.some((e) => pair.includes(e.exercise))
+  )
+    return;
+  const current = performedPlan(session)!.items[index]!;
+  const undo = current.exercise !== original.exercise;
+  return { original, current, target: undo ? original : alternate, undo };
+}
+
+export function changeReplacement(
+  session: Workout,
+  locked: string[],
+  id: string,
+  request: { index: number; original: string; target: string; mapping?: string },
+): ReplacementState | undefined {
+  const choice = replacementChoice(session, request.index, locked);
+  if (
+    !choice ||
+    request.mapping !== mappingKey(session) ||
+    request.original !== choice.original.exercise ||
+    request.target !== choice.target.exercise
+  )
+    return;
+  const changes = session.replacements?.changes ?? [];
+  if (changes.some((change) => change.id === id) || changes.length >= 256) return;
+  return {
+    revision: changes.length + 1,
+    changes: [
+      ...changes,
+      {
+        id,
+        index: request.index,
+        original: request.original,
+        item: choice.undo ? null : choice.target,
+      },
+    ],
+  };
+}

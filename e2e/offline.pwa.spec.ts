@@ -1,5 +1,7 @@
 import { expect, openToday, startWorkout, test, type Page } from './fixtures.js';
 import { drained, logFromToday, offline, queue, session } from './workout.js';
+import { equipmentPath, previousPress, setupHome } from './equipment.js';
+import { hybridDays, hybridTraining } from '@fitness-app/shared';
 
 async function controlledPage(page: Page) {
   await openToday(page);
@@ -9,6 +11,70 @@ async function controlledPage(page: Page) {
     })
     .toMatch(/\/sw\.js$/);
 }
+
+test('offline profiles and editable warm-ups resume and replay once without advancing work', async ({
+  page,
+  context,
+}) => {
+  await page.clock.setFixedTime(new Date('2026-12-19T06:00:00Z'));
+  await previousPress(page);
+  const response = await page.request.post('/api/v1/sessions', {
+    data: {
+      date: '2026-12-19',
+      startedAt: '2026-12-19T06:00:00Z',
+      planDayKey: 'D1',
+      prescription: hybridDays(hybridTraining, hybridTraining.start)[0],
+    },
+  });
+  expect(response.ok()).toBe(true);
+  const active = await response.json();
+  await controlledPage(page);
+  await page.getByRole('button', { name: 'Resume Workout' }).click();
+  await expect(page.getByText('Quick Log with AI')).toBeVisible();
+  await page.getByLabel('Back to Today').click();
+  await setupHome(page);
+  await context.setOffline(true);
+  await expect(page.getByText('Offline', { exact: true }).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Save and use Home' }).click();
+  await expect(page.getByText(/Waiting to sync/)).toBeVisible();
+  async function resume() {
+    await page.reload();
+    await expect(page.getByText('Offline', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'D1', exact: true }).click();
+    await page.getByRole('button', { name: 'Resume Workout' }).click();
+    await page.getByText('Preview warm-up').click();
+  }
+  await resume();
+  await page.getByLabel('Warm-up 1 kg per hand').selectOption('5.6');
+  await page.getByLabel('Warm-up 1 reps').fill('7');
+  expect(await queue(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Log warm-up 1' }).evaluate((button) => {
+    (button as HTMLButtonElement).click();
+    (button as HTMLButtonElement).click();
+  });
+  await expect(page.getByRole('button', { name: 'Log warm-up 2' })).toBeVisible();
+  expect(await queue(page)).toHaveLength(1);
+  await resume();
+  await expect(page.getByRole('button', { name: 'Log warm-up 1' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Log warm-up 2' }).click();
+  await expect(page.getByText('Preview warm-up')).toHaveCount(0);
+  expect(await queue(page)).toHaveLength(2);
+  await expect(page.getByText('0/27 sets', { exact: false })).toBeVisible();
+  await expect(page.getByRole('complementary', { name: 'Rest timer' })).toHaveCount(0);
+  await context.setOffline(false);
+  await drained(page);
+  await expect
+    .poll(async () => (await (await page.request.get(equipmentPath)).json()).settings.active)
+    .toBe('Home');
+  expect((await session(page, active._id)).sets).toMatchObject([
+    { setIndex: 1, isWarmup: true, load: 5.6, reps: 7 },
+    { setIndex: 2, isWarmup: true, load: 10, reps: 5 },
+  ]);
+  const card = page.getByTestId('exercise-card-incline-db-press');
+  await card.getByRole('button', { name: /Add Set/ }).click();
+  await expect(card.getByLabel('Load (kg)').last()).toHaveValue('15');
+  await expect(card.getByLabel('Reps', { exact: true }).last()).toHaveValue('');
+});
 
 test('offline recovery day keeps the planned preview and restores only the timer', async ({
   page,

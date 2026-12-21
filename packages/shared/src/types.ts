@@ -74,6 +74,8 @@ export interface ISessionExerciseEntry {
 
 export interface ISession {
   prescription?: IPlanDay;
+  replacements?: ReplacementState;
+  replacementAccess?: { enabled: boolean; locked: string[] };
   _id?: string;
   date: string; // YYYY-MM-DD
   planDayKey: string;
@@ -94,6 +96,11 @@ export interface ISession {
   multiDayEnd?: string; // YYYY-MM-DD optional end date for multi-day skips
   shiftRestOfWeek?: boolean;
   exercises?: ISessionExerciseEntry[];
+}
+
+export interface ReplacementState {
+  revision: number;
+  changes: { id: string; index: number; original: string; item: IPlanItem | null }[];
 }
 
 export interface ISetLog {

@@ -1,4 +1,10 @@
 import { prescriptionSchema } from './plan.js';
+import {
+  checkSessionEdit,
+  checkSetEdit,
+  insertWorkoutSet,
+  replaceExercise,
+} from '../services/replacements.js';
 import { withDailyWrite } from '../services/nutritionTransaction.js';
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
@@ -74,7 +80,7 @@ const syncDailyPayloadSchema = z.looseObject({
 
 const syncOperationSchema = z.object({
   id: z.string(),
-  entity: z.enum(['session', 'set', 'daily']),
+  entity: z.enum(['session', 'set', 'daily', 'replacement']),
   action: z.enum(['upsert', 'delete']),
   clientId: z.string(),
   updatedAt: z.string(),
@@ -153,7 +159,11 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
         $and: [notNewer, { $or: [{ deletedAt: null }, { deletedAt: { $lt: opDate } }] }],
       };
 
-      if (op.entity === 'session') {
+      if (op.entity === 'replacement') {
+        await replaceExercise(op);
+        results.push({ id: op.id, status: 'applied' });
+      } else if (op.entity === 'session') {
+        if ('replacements' in op.payload) throw new IdentityError('Use a replacement operation');
         let existing = await resolveSession(op.clientId);
         checkIdentity(op.clientId, op.payload, existing);
         if (existing && (op.action === 'delete' || op.payload.deletedAt === null)) {
@@ -215,6 +225,7 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
             if (!existing) throw new IdentityError('Session identity changed');
             checkIdentity(op.clientId, op.payload, existing);
           }
+          checkSessionEdit(existing, op.payload);
           if (
             (existing.updatedAt && existing.updatedAt > opDate) ||
             (existing.deletedAt && existing.deletedAt >= opDate)
@@ -316,10 +327,19 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
           }
           existing.markModified('updatedAt');
           const saved = await Session.updateOne(
-            { _id: existing._id, ...writable },
+            {
+              _id: existing._id,
+              'replacements.revision': existing.replacements?.revision ?? null,
+              ...writable,
+            },
             existing.$getChanges(),
             { timestamps: false, runValidators: true },
           );
+          if (!saved.matchedCount && existing.prescription?.program === 'hybrid') {
+            const latest = await Session.findById(existing._id).select('replacements').lean();
+            if (latest?.replacements?.revision !== existing.replacements?.revision)
+              throw new IdentityError('Exercise choice changed. Review this session.');
+          }
           if (saved.matchedCount && restoring) {
             await SetLog.updateMany(
               { sessionId: existing._id, deletedAt: restoring, ...notNewer },
@@ -421,7 +441,7 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
               .select('order')
               .lean();
             newSet.order = (last?.order ?? -1) + 1;
-            if (await insertIfAbsent(SetLog, { clientId: op.clientId }, newSet)) {
+            if (await insertWorkoutSet(parent, newSet, op.payload.mapping)) {
               results.push({ id: op.id, status: 'applied' });
               continue;
             }
@@ -438,6 +458,7 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
             continue;
           }
 
+          checkSetEdit(parent, existing.exercise, op.payload.exercise, op.payload.mapping);
           if ('exercise' in op.payload) existing.exercise = op.payload['exercise'] as string;
           if ('setIndex' in op.payload) existing.setIndex = op.payload['setIndex'] as number;
           if ('load' in op.payload) existing.load = validPayload.data.load ?? undefined;
@@ -653,7 +674,12 @@ syncRouter.post('/sync', requireAuth, async (req, res) => {
       results.push({
         id: op.id,
         status: 'conflict',
-        error: op.entity === 'daily' ? 'Daily write failed' : (err as Error).message,
+        error:
+          op.entity === 'daily'
+            ? 'Daily write failed'
+            : op.entity === 'replacement' && !(err instanceof IdentityError)
+              ? 'Could not save exercise choice'
+              : (err as Error).message,
       });
     } finally {
       lifecycle?.finish();

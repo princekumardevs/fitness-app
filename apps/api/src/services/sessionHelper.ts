@@ -1,9 +1,12 @@
 import { Types } from 'mongoose';
 import { isHardSet } from '@fitness-app/shared';
 import { Session, type ISession } from '../models/Session.js';
+import { Exercise } from '../models/Exercise.js';
 import { SetLog, type ISetLog } from '../models/SetLog.js';
 
 export interface PriorSessionSetsInfo {
+  completeForProgression?: boolean;
+  increment?: number;
   sessionDate: string | null;
   sets: Array<{
     _id?: unknown;
@@ -35,6 +38,9 @@ export async function computeLastSetsByExercise(
     _id: string;
     sessionId: ISetLog['sessionId'];
     date: string;
+    latestDate: string;
+    increment?: number;
+    parent: Pick<ISession, 'finishedAt' | 'status' | 'exercises' | 'prescription' | 'replacements'>;
   }>([
     {
       $match: {
@@ -47,7 +53,6 @@ export async function computeLastSetsByExercise(
             : {}),
       },
     },
-    { $sort: { _id: -1 } },
     {
       $lookup: {
         from: Session.collection.name,
@@ -61,30 +66,77 @@ export async function computeLastSetsByExercise(
       $match: {
         'parent.deletedAt': { $exists: false },
         'parent.status': { $nin: ['skipped', 'planned'] },
-        status: { $nin: ['skipped', 'planned'] },
       },
     },
+    // Keep the historical display order, but don't let a newer skipped
+    // or incomplete attempt make an older workout eligible for an increase.
+    { $set: { excluded: { $in: ['$status', ['skipped', 'planned']] } } },
     {
       $group: {
         _id: '$exercise',
-        sessionId: { $first: '$sessionId' },
-        date: { $first: '$parent.date' },
+        latestDate: { $max: '$parent.date' },
+        selected: {
+          $top: {
+            sortBy: { excluded: 1, _id: -1 },
+            output: {
+              sessionId: '$sessionId',
+              date: '$parent.date',
+              excluded: '$excluded',
+              parent: {
+                finishedAt: '$parent.finishedAt',
+                status: '$parent.status',
+                exercises: '$parent.exercises',
+                prescription: '$parent.prescription',
+                replacements: '$parent.replacements',
+              },
+            },
+          },
+        },
+      },
+    },
+    { $match: { 'selected.excluded': false } },
+    { $replaceWith: { $mergeObjects: ['$$ROOT', '$selected'] } },
+    {
+      $lookup: {
+        from: Exercise.collection.name,
+        localField: '_id',
+        foreignField: 'slug',
+        as: 'catalog',
+      },
+    },
+    {
+      $project: {
+        sessionId: 1,
+        date: 1,
+        latestDate: 1,
+        parent: 1,
+        increment: { $first: '$catalog.increment' },
       },
     },
   ]);
   if (!latest.length) return result;
   const sets = await SetLog.find({
-    status: { $nin: ['skipped', 'planned'] },
     $or: latest.map((row) => ({ exercise: row._id, sessionId: row.sessionId })),
     deletedAt: { $exists: false },
   })
     .sort({ setIndex: 1 })
     .lean();
   for (const row of latest) {
+    const rows = sets.filter((s) => s.exercise === row._id);
+    const work = rows.filter((s) => !s.isWarmup);
+    const target = performedPlan(row.parent)?.items?.find((i) => i.exercise === row._id);
     result[row._id] = {
       sessionDate: row.date ?? null,
-      sets: sets
-        .filter((s) => s.exercise === row._id)
+      increment: row.increment,
+      completeForProgression:
+        !sourceId &&
+        row.date === row.latestDate &&
+        (row.parent.status === 'completed' || (!row.parent.status && !!row.parent.finishedAt)) &&
+        !row.parent.exercises?.some((e) => e.exercise === row._id && e.status === 'skipped') &&
+        work.length >= (target?.sets ?? 1) &&
+        work.every((s) => (!s.status || s.status === 'done') && (s.reps ?? 0) > 0 && s.rir != null),
+      sets: rows
+        .filter((s) => s.status !== 'skipped' && s.status !== 'planned')
         .map((s) => ({
           _id: s._id ? String(s._id) : undefined,
           sessionId: String(s.sessionId),
@@ -169,3 +221,4 @@ export async function withSessionSummaries<T extends SummarySession>(
     return { ...session, durationMin, totalHardSets: current.length, hasPR };
   });
 }
+import { performedPlan } from '@fitness-app/shared';

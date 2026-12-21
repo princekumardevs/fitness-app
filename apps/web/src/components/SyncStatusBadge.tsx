@@ -4,12 +4,72 @@ import {
   getFailedSyncOperations,
   retryFailedOperation,
   dismissFailedOperation,
+  reviewReplacement,
+  discardReplacement,
   isSyncFlushing,
   subscribeToSyncStatus,
   flushSyncQueue,
   getLastSuccessfulSyncAt,
 } from '../db/syncManager.js';
 import type { SyncQueueItem } from '../db/index.js';
+import { exerciseName } from '@fitness-app/shared';
+
+function ReviewChoice({ op }: { op: SyncQueueItem }) {
+  const [rows, setRows] = useState<SyncQueueItem[]>();
+  const [error, setError] = useState(false);
+  return (
+    <div className="grid gap-2">
+      <p>
+        {exerciseName(String(op.payload.original))} → {exerciseName(String(op.payload.target))}.
+        Dependent work is held on this device.
+      </p>
+      {!rows ? (
+        <button
+          className="min-h-11 underline"
+          onClick={() =>
+            void reviewReplacement(op)
+              .then(setRows)
+              .catch(() => setError(true))
+          }
+        >
+          Review held work
+        </button>
+      ) : (
+        <>
+          <p>
+            Copy any values you want to keep. Discarding removes these queued changes permanently.
+            It leaves server records alone.
+          </p>
+          {rows.map((row) => (
+            <p key={row.id} className="break-words">
+              {row.entity === 'replacement'
+                ? exerciseName(String(row.payload.target))
+                : row.entity === 'session'
+                  ? 'Finish workout'
+                  : `${row.payload.isWarmup ? 'Warm-up' : 'Set'} ${row.payload.setIndex ?? ''} · ${row.payload.exercise ?? row.action} · ${row.payload.load ?? '—'} kg ${row.payload.loadUnit ?? ''} × ${row.payload.reps ?? '—'} · RIR ${row.payload.rir ?? '—'}`}
+            </p>
+          ))}
+          <button
+            className="min-h-11 text-danger underline"
+            disabled={!navigator.onLine}
+            onClick={async () => {
+              if (!(await discardReplacement(rows).catch(() => false))) {
+                setRows(undefined);
+                setError(true);
+              }
+            }}
+          >
+            Discard listed changes and reload from server
+          </button>
+          <button className="min-h-11" onClick={() => setRows(undefined)}>
+            Keep held work
+          </button>
+        </>
+      )}
+      {error && <p role="alert">Couldn’t apply that action. Review the latest changes.</p>}
+    </div>
+  );
+}
 
 interface SyncState {
   isOnline: boolean;
@@ -155,7 +215,7 @@ export const SyncStatusBadge: React.FC = () => {
         <div
           role="region"
           aria-label="Failed sync operations"
-          className="absolute right-0 top-full mt-2 w-72 rounded-md border border-border bg-surface p-3 shadow-lg z-50 flex flex-col gap-2"
+          className="fixed inset-x-3 top-16 sm:absolute sm:left-auto sm:right-0 sm:top-full mt-2 sm:w-72 max-h-[70vh] overflow-auto rounded-md border border-border bg-surface p-3 shadow-lg z-50 flex flex-col gap-2"
         >
           <div className="text-xs font-mono font-semibold text-primary">Failed Sync Operations</div>
           {state.failedOps.map((op) => (
@@ -177,18 +237,21 @@ export const SyncStatusBadge: React.FC = () => {
                       >
                         Retry
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => void dismissFailedOperation(op.id!)}
-                        className="text-muted underline"
-                      >
-                        Dismiss
-                      </button>
+                      {op.entity !== 'replacement' && (
+                        <button
+                          type="button"
+                          onClick={() => void dismissFailedOperation(op.id!)}
+                          className="text-muted underline"
+                        >
+                          Dismiss
+                        </button>
+                      )}
                     </>
                   )}
                 </div>
               </div>
               {op.lastError && <span className="text-danger">{op.lastError}</span>}
+              {op.entity === 'replacement' && <ReviewChoice op={op} />}
             </div>
           ))}
         </div>

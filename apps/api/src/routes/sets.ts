@@ -5,7 +5,8 @@ import { Types } from 'mongoose';
 import { requireAuth } from '../middleware/auth.js';
 import { SetLog } from '../models/SetLog.js';
 import { Session } from '../models/Session.js';
-import { IdentityError, insertIfAbsent, resolveSet } from '../services/recordIdentity.js';
+import { IdentityError, resolveSet } from '../services/recordIdentity.js';
+import { checkSetEdit, insertWorkoutSet } from '../services/replacements.js';
 
 export const setsRouter = Router();
 
@@ -85,7 +86,8 @@ setsRouter.post('/sessions/:id/sets', requireAuth, async (req, res) => {
   try {
     const { clientId } = parsed.data;
     const parent = new Types.ObjectId(sessionId);
-    if (!(await Session.exists({ _id: parent, deletedAt: { $exists: false } }))) {
+    const workout = await Session.findOne({ _id: parent, deletedAt: { $exists: false } }).lean();
+    if (!workout) {
       throw new IdentityError('Unknown parent session');
     }
     const updatedAt = parsed.data.updatedAt ? new Date(parsed.data.updatedAt) : new Date();
@@ -104,7 +106,7 @@ setsRouter.post('/sessions/:id/sets', requireAuth, async (req, res) => {
         updatedAt,
         order: (last?.order ?? -1) + 1,
       });
-      if (await insertIfAbsent(SetLog, { clientId }, candidate)) {
+      if (await insertWorkoutSet(workout, candidate, req.body.mapping)) {
         res.status(201).json(candidate);
         return;
       }
@@ -114,6 +116,7 @@ setsRouter.post('/sessions/:id/sets', requireAuth, async (req, res) => {
       throw new IdentityError('Set identity or parent mismatch');
     }
     // Preserve the existing POST-as-upsert behavior for the same parent.
+    checkSetEdit(workout, existing.exercise, parsed.data.exercise, req.body.mapping);
     const updated = await SetLog.findOneAndUpdate(
       { _id: existing._id, sessionId: parent, updatedAt: { $lte: updatedAt } },
       { $set: { ...parsed.data, updatedAt } },
@@ -176,6 +179,11 @@ setsRouter.patch('/sets/:id', requireAuth, async (req, res) => {
   }
 
   try {
+    const row = await SetLog.findById(id).lean();
+    if (row) {
+      const workout = await Session.findById(row.sessionId).lean();
+      if (workout) checkSetEdit(workout, row.exercise, parsed.data.exercise, req.body.mapping);
+    }
     const updated = await SetLog.findByIdAndUpdate(
       id,
       {
@@ -194,6 +202,10 @@ setsRouter.patch('/sets/:id', requireAuth, async (req, res) => {
 
     res.status(200).json(updated);
   } catch (err) {
+    if (err instanceof IdentityError) {
+      res.status(409).json({ error: err.message });
+      return;
+    }
     res.status(500).json({ error: (err as Error).message });
   }
 });

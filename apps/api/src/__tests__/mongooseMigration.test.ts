@@ -70,6 +70,7 @@ it('keeps every collection, nested schema path and ordered index definition', as
       Settings: { nutrition: 'Mixed', block: 'Mixed' },
       Session: {
         prescription: 'Mixed',
+        replacements: 'Mixed',
         beforeSkip: 'Embedded',
         'beforeSkip.status': 'String',
         'beforeSkip.finishedAt': 'Date',

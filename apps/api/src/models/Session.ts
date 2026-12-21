@@ -1,6 +1,7 @@
 import { Schema, model } from 'mongoose';
 import type {
   IPlanDay,
+  ReplacementState,
   SessionStatus,
   SkipReason,
   ISessionExerciseEntry,
@@ -10,6 +11,7 @@ export interface ISession {
   date: string; // YYYY-MM-DD
   planDayKey: string;
   prescription?: IPlanDay;
+  replacements?: ReplacementState;
   status?: SessionStatus;
   beforeSkip?: { status: SessionStatus; finishedAt?: Date };
   startedAt?: Date;
@@ -58,6 +60,7 @@ const SessionSchema = new Schema<ISession>(
   {
     date: { type: String, required: true },
     prescription: { type: Schema.Types.Mixed },
+    replacements: { type: Schema.Types.Mixed },
     planDayKey: { type: String, required: true },
     status: {
       type: String,

@@ -9,6 +9,8 @@ import {
 } from '@tanstack/react-query';
 import {
   validLogDate,
+  performedPlan,
+  mappingKey,
   getTodayDateIST,
   getDayKeyFromDate,
   type PlanDayKey,
@@ -24,6 +26,8 @@ import {
 import { api, ApiError } from './api/client.ts';
 import { nextSetIndex, summaryLabel, workoutSummary } from './workoutSummary.ts';
 import { useWorkoutRecords } from './workoutRecords.ts';
+import { useEquipment } from './db/equipment.ts';
+import { EquipmentPanel } from './components/EquipmentPanel.tsx';
 import { RecordList } from './components/RecordList.tsx';
 import { BlockPanel, blockKey } from './components/BlockPanel.tsx';
 import {
@@ -147,7 +151,7 @@ export default function App() {
 
 type ActiveSessionWithDetails = ISession & {
   sets: ISetLog[];
-  lastSetsByExercise?: Record<string, { sessionDate: string | null; sets: ISetLog[] }>;
+  lastSetsByExercise?: Record<string, import('@fitness-app/shared').PriorWork>;
 };
 
 function MainApp() {
@@ -200,6 +204,15 @@ function MainApp() {
   const [historyExercise, setHistoryExercise] = useState<string>('');
   const [historyDateRange, setHistoryDateRange] = useState<{ from?: string; to?: string }>({});
   const [selectedHistorySessionId, setSelectedHistorySessionId] = useState<string | null>(null);
+  const [heldWorkouts, setHeldWorkouts] = useState<string[]>([]);
+  useEffect(() => {
+    const sub = liveQuery(() =>
+      db.syncQueue
+        .filter((row) => row.entity === 'replacement' && row.status === 'failed')
+        .toArray(),
+    ).subscribe((rows) => setHeldWorkouts(rows.map((r) => r.clientId)));
+    return () => sub.unsubscribe();
+  }, []);
   const [showAddPastSession, setShowAddPastSession] = useState(false);
   const [isViewingRecycleBin, setIsViewingRecycleBin] = useState(false);
   const [sessionToDeleteId, setSessionToDeleteId] = useState<string | null>(null);
@@ -268,6 +281,9 @@ function MainApp() {
 
   // Auth state
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(true);
+  const equipment = useEquipment(isAuthenticated);
+  const inventory = equipment.local?.settings;
+  const profile = inventory?.active ? (inventory[inventory.active] ?? undefined) : undefined;
   useEffect(() => {
     if (isAuthenticated) return startSyncManager();
   }, [isAuthenticated]);
@@ -388,7 +404,7 @@ function MainApp() {
   const todaySessionForSelectedKey = scheduledSession(
     datedSessions.filter((s) => s.planDayKey === selectedKey),
   );
-  const savedPlan = todaySessionForSelectedKey?.prescription;
+  const savedPlan = performedPlan(todaySessionForSelectedKey);
   const todayPlans = savedPlan
     ? planDays.map((day) => (day.key === savedPlan.key ? savedPlan : day))
     : planDays;
@@ -442,9 +458,9 @@ function MainApp() {
   });
 
   const currentPlanDay =
-    activeSessionData?.prescription ??
+    performedPlan(activeSessionData) ??
     originalDays.find((d) => d.key === (activeSessionData?.planDayKey ?? selectedKey));
-  const { records, onConfirmed } = useWorkoutRecords(
+  const { records, onConfirmed, historyReady } = useWorkoutRecords(
     isAuthenticated &&
       view === 'session' &&
       activeSessionData &&
@@ -862,6 +878,7 @@ function MainApp() {
       data: SkipConfirmData;
     }) => {
       return api.skipExercise(sessionId, exerciseSlug, {
+        mapping: mappingKey(qc.getQueryData<ISession>(['session', sessionId])),
         skipReason: data.skipReason,
         skipNote: data.skipNote,
         bodyArea: data.bodyArea,
@@ -884,7 +901,11 @@ function MainApp() {
       sessionId: string;
       exerciseSlug: string;
     }) => {
-      return api.unskipExercise(sessionId, exerciseSlug);
+      return api.unskipExercise(
+        sessionId,
+        exerciseSlug,
+        mappingKey(qc.getQueryData<ISession>(['session', sessionId])),
+      );
     },
     onSuccess: (_session, vars) => {
       clearSavedRecords();
@@ -1380,6 +1401,7 @@ function MainApp() {
 
           <div className="grid gap-2">
             <p className="text-xs font-mono uppercase tracking-wide text-muted">Training plan</p>
+            <EquipmentPanel {...equipment} />
             {(blockQuery.isSuccess || !navigator.onLine) && (
               <BlockPanel
                 schedule={schedule}
@@ -1509,6 +1531,16 @@ function MainApp() {
               onRestore={(id) => restoreSessionMutation.mutate(id)}
               onBack={() => setIsViewingRecycleBin(false)}
             />
+          ) : selectedHistorySessionId && heldWorkouts.includes(selectedHistorySessionId) ? (
+            <div role="alert">
+              Exercise choice needs review. Open failed sync operations to review held work.
+              <button
+                className="min-h-11 px-3 underline"
+                onClick={() => setSelectedHistorySessionId(null)}
+              >
+                Back to History
+              </button>
+            </div>
           ) : selectedHistorySessionId ? (
             <SessionDetailView
               key={selectedHistorySessionId}
@@ -1904,6 +1936,13 @@ function MainApp() {
             />
           )}
         </div>
+      ) : activeSessionId && heldWorkouts.includes(activeSessionId) ? (
+        <div role="alert">
+          Exercise choice needs review. Open failed sync operations to review held work.
+          <button className="min-h-11 px-3 underline" onClick={() => setView('today')}>
+            Back to Today
+          </button>
+        </div>
       ) : loadingSession ? (
         <div role="status" className="text-center">
           Loading workout…
@@ -1935,6 +1974,34 @@ function MainApp() {
         >
           <div className="animate-fade-in w-full">
             <SessionLogger
+              onReplace={async (index, original, target) => {
+                if (!activeSessionId || activeSessionData._id !== activeSessionId)
+                  throw Error('Session changed');
+                const op = operation('replacement', activeSessionId, {
+                  index,
+                  original,
+                  target,
+                  mapping: mappingKey(activeSessionData),
+                });
+                op.opId = recordId('replace');
+                await write(qc, op, [], () => {
+                  clearSavedRecords();
+                  void qc.invalidateQueries({ queryKey: ['sessions'] });
+                });
+              }}
+              profile={profile}
+              historyReady={historyReady}
+              onLogWarmup={async (step) => {
+                if (!activeSessionId || activeSessionData._id !== activeSessionId)
+                  throw new Error('No active session');
+                const rows = activeSessionData.sets.filter((s) => s.exercise === step.exercise);
+                const op = newSet(activeSessionId, {
+                  ...step,
+                  isWarmup: true,
+                  setIndex: nextSetIndex(rows),
+                });
+                await write(qc, op);
+              }}
               records={records}
               session={activeSessionData}
               planDay={currentPlanDay}
@@ -1950,21 +2017,20 @@ function MainApp() {
                   onQueued(op.clientId);
                 });
               }}
-              onAddSet={(exerciseSlug) => {
+              onAddSet={(exerciseSlug, advice) => {
                 const exerciseSets = activeSessionData.sets.filter(
                   (s) => s.exercise === exerciseSlug,
                 );
-                const lastSet = exerciseSets[exerciseSets.length - 1];
-                const progression = qc.getQueryData<ProgressionSuggestion>([
-                  'progression',
-                  exerciseSlug,
-                ]);
+                const lastSet = exerciseSets.filter((s) => !s.isWarmup && !s.deletedAt).at(-1);
+                const progression = profile
+                  ? undefined
+                  : qc.getQueryData<ProgressionSuggestion>(['progression', exerciseSlug]);
                 const priorWorkingSet = activeSessionData.lastSetsByExercise?.[
                   exerciseSlug
                 ]?.sets?.find((s: ISetLog) => !s.isWarmup);
                 const unit =
                   lastSet?.loadUnit ??
-                  (currentPlanDay.program ? undefined : priorWorkingSet?.loadUnit) ??
+                  (currentPlanDay.program || profile ? undefined : priorWorkingSet?.loadUnit) ??
                   (totalLoad(exerciseSlug) ? 'total' : 'perHand');
                 const priorLoad =
                   priorWorkingSet?.loadUnit === unit ? priorWorkingSet.load : undefined;
@@ -1979,9 +2045,13 @@ function MainApp() {
                   lastSet?.reps ?? progression?.suggestedRepsMin ?? priorWorkingSet?.reps ?? 12;
                 addSetMutation.mutate({
                   exerciseSlug,
-                  load: bodyweight(exerciseSlug) ? (lastSet?.load ?? 0) : defaultLoad,
+                  load: bodyweight(exerciseSlug)
+                    ? (lastSet?.load ?? 0)
+                    : profile
+                      ? advice?.load
+                      : defaultLoad,
                   loadUnit: unit,
-                  reps: currentPlanDay.program ? undefined : defaultReps,
+                  reps: currentPlanDay.program || profile ? undefined : defaultReps,
                   setIndex: nextSetIndex(exerciseSets),
                 });
               }}

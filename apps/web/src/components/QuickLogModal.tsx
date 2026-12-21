@@ -9,6 +9,7 @@ export interface QuickLogModalProps {
   onConfirmSets: (sets: ParsedSetItem[]) => void;
   onParseText?: (text: string) => Promise<ParseLogResponse>;
   defaultText?: string;
+  unavailable?: string[];
 }
 
 export const QuickLogModal: React.FC<QuickLogModalProps> = ({
@@ -17,6 +18,7 @@ export const QuickLogModal: React.FC<QuickLogModalProps> = ({
   onConfirmSets,
   onParseText,
   defaultText = '',
+  unavailable = [],
 }) => {
   const [inputText, setInputText] = useState(defaultText);
   const [isLoading, setIsLoading] = useState(false);
@@ -52,8 +54,9 @@ export const QuickLogModal: React.FC<QuickLogModalProps> = ({
     setEditedSets((prev) => prev.filter((_, i) => i !== index));
   };
 
+  const blocked = editedSets.find((s) => unavailable.includes(s.exerciseSlug));
   const handleConfirm = () => {
-    if (editedSets.length === 0) return;
+    if (editedSets.length === 0 || blocked) return;
     onConfirmSets(editedSets);
     onClose();
   };
@@ -192,6 +195,12 @@ export const QuickLogModal: React.FC<QuickLogModalProps> = ({
           </div>
 
           {/* Footer Actions */}
+          {blocked && (
+            <p role="alert" className="px-4 py-2 text-sm text-danger">
+              {blocked.exerciseName || blocked.exerciseSlug} was replaced today. Remove that row or
+              correct the exercise and parse again.
+            </p>
+          )}
           <div className="p-4 border-t border-border bg-surface flex items-center gap-3">
             <button
               type="button"
@@ -204,6 +213,7 @@ export const QuickLogModal: React.FC<QuickLogModalProps> = ({
               <button
                 type="button"
                 onClick={handleConfirm}
+                disabled={!!blocked}
                 className="flex-1 min-h-[48px] py-2.5 text-xs font-semibold text-on-primary bg-primary hover:opacity-90 active:scale-[0.98] rounded-md transition-colors"
               >
                 {`Confirm & Log (${editedSets.length})`}

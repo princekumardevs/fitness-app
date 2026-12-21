@@ -73,12 +73,32 @@ export function planQueue(rows: SyncQueueItem[]): Planned[] {
     const previous = prior.get(key);
     prior.set(key, item);
     const parent =
-      item.entity === 'set' && typeof item.payload.sessionId === 'string'
-        ? parents.get(item.payload.sessionId)
-        : undefined;
+      item.entity === 'replacement'
+        ? parents.get(item.clientId)
+        : item.entity === 'set' && typeof item.payload.sessionId === 'string'
+          ? parents.get(item.payload.sessionId)
+          : undefined;
     const before: SyncQueueItem[] = [];
     if (parent) before.push(parent);
     if (previous) before.push(previous);
+    if (
+      item.entity === 'replacement' ||
+      item.payload.mapping !== undefined ||
+      item.payload.finishedAt
+    ) {
+      const sessionId = item.entity === 'set' ? item.payload.sessionId : item.clientId;
+      for (const row of rows) {
+        if (row.id! >= item.id!) continue;
+        if (row.entity === 'replacement' && row.clientId === sessionId) before.push(row);
+        if (
+          item.entity === 'replacement' &&
+          row.entity === 'set' &&
+          row.payload.mapping &&
+          row.payload.sessionId === sessionId
+        )
+          before.push(row);
+      }
+    }
     if (
       item.entity === 'session' &&
       item.payload.status === 'completed' &&

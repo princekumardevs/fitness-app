@@ -4,6 +4,8 @@ export * from './date.js';
 export * from './types.js';
 export * from './weightMath.js';
 export * from './progression.js';
+export * from './equipment.js';
+export * from './replacements.js';
 export * from './volume.js';
 export * from './deload.js';
 export * from './prs.js';

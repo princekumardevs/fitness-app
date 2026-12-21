@@ -1,10 +1,42 @@
 import type { ISession, IDailyLog, ISetLog } from '@fitness-app/shared';
+import { changeReplacement, mappingKey } from '@fitness-app/shared';
 import { apiClient, type SessionDetailResponse } from '../api/client.js';
 import { db, type SyncQueueItem } from './index.js';
 
 // A GET can start before an edit and finish after its acknowledgement.
 // Keep applied patches only for the lifetime of reads that could miss them.
 const activeReads = new Set<SyncQueueItem[]>();
+
+export function localChoice(
+  session: ISession & { sets?: ISetLog[] },
+  edit: Pick<SyncQueueItem, 'opId' | 'payload'>,
+  pending: string[] = [],
+) {
+  const { index, original, target, mapping } = edit.payload;
+  if (
+    !session.replacementAccess?.enabled ||
+    !session.sets ||
+    typeof index !== 'number' ||
+    typeof original !== 'string' ||
+    typeof target !== 'string' ||
+    (mapping !== undefined && typeof mapping !== 'string')
+  )
+    return;
+  const locked = [
+    ...session.replacementAccess.locked,
+    ...session.sets.map((s) => s.exercise),
+    ...pending,
+  ];
+  return changeReplacement(session, locked, edit.opId, { index, original, target, mapping });
+}
+
+function mergeChoice(session: ISession, cached: ISession | undefined, edit: SyncQueueItem) {
+  if (session.replacements?.changes.some((c) => c.id === edit.opId)) return;
+  // The queue and cached snapshot commit together. An in-flight GET may
+  // predate an entire sequence of offline replacements and reversals.
+  if (cached?.replacements?.changes.some((c) => c.id === edit.opId))
+    session.replacements = cached.replacements;
+}
 
 export function recordAppliedEdit(item: SyncQueueItem) {
   for (const edits of activeReads) edits.push(item);
@@ -24,7 +56,20 @@ async function readWithEdits<T, R>(
       db.cachedSessions,
       db.cachedDailyLogs,
       async () => {
-        const pending = await db.syncQueue.filter((item) => item.status !== 'failed').toArray();
+        const rows = await db.syncQueue.toArray();
+        const blocked = new Set(
+          rows
+            .filter((row) => row.entity === 'replacement' && row.status === 'failed')
+            .map((row) => row.clientId),
+        );
+        const pending = rows.filter(
+          (item) =>
+            item.status !== 'failed' &&
+            !(
+              (item.entity === 'replacement' || item.payload.mapping) &&
+              blocked.has(String(item.entity === 'set' ? item.payload.sessionId : item.clientId))
+            ),
+        );
         return reconcile(data, [...applied, ...pending]);
       },
     );
@@ -74,13 +119,33 @@ export function fetchDailyLog(date: string) {
 }
 
 export function applySetEdit(
-  session: Pick<SessionDetailResponse, 'sets' | '_id' | 'clientId'>,
+  session: Pick<
+    SessionDetailResponse,
+    'sets' | '_id' | 'clientId' | 'replacementAccess' | 'replacements'
+  >,
   edit: Omit<SyncQueueItem, 'createdAt'>,
 ) {
   const index = session.sets.findIndex(
     (set) => set.clientId === edit.clientId || set._id === edit.clientId,
   );
   const set = session.sets[index];
+  if (
+    edit.payload.mapping &&
+    mappingKey(session) !== edit.payload.mapping &&
+    !session.replacements?.changes.some((c, i) => `${i + 1}:${c.id}` === edit.payload.mapping)
+  )
+    return;
+  const slug = set?.exercise ?? edit.payload.exercise;
+  if (
+    session.replacementAccess &&
+    typeof slug === 'string' &&
+    (set || edit.payload.sessionId === session._id) &&
+    !session.replacementAccess.locked.includes(slug)
+  )
+    session.replacementAccess = {
+      ...session.replacementAccess,
+      locked: [...session.replacementAccess.locked, slug],
+    };
   if (edit.action === 'delete') {
     if (set) session.sets.splice(index, 1);
   } else if (set) {
@@ -126,11 +191,19 @@ export function fetchWorkoutList(date: string, through?: string) {
       );
     },
     async (rows, edits) => {
+      const choices = new Map<string, ISession>();
+      for (const edit of edits)
+        if (edit.entity === 'replacement') {
+          const cached = await db.cachedSessions.get(edit.clientId);
+          if (cached) choices.set(edit.clientId, cached);
+        }
       return rows
         .map((row) => {
           const result = { ...row };
           for (const edit of edits)
-            if (
+            if (edit.entity === 'replacement' && edit.clientId === row._id) {
+              mergeChoice(result, choices.get(edit.clientId), edit);
+            } else if (
               edit.entity === 'session' &&
               (edit.clientId === row._id || edit.clientId === row.clientId)
             ) {
@@ -163,7 +236,9 @@ export function fetchSession(id: string) {
       const session = { ...data, sets: [...data.sets] };
       let deleted = Boolean(data.deletedAt);
       for (const edit of edits) {
-        if (
+        if (edit.entity === 'replacement' && edit.clientId === id) {
+          mergeChoice(session, await db.cachedSessions.get(id), edit);
+        } else if (
           edit.entity === 'session' &&
           (edit.clientId === id || edit.clientId === data.clientId)
         ) {

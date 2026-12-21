@@ -1,4 +1,6 @@
 import type {
+  EquipmentSnapshot,
+  PriorWork,
   Block,
   IPlanDay,
   ISession,
@@ -45,7 +47,7 @@ export interface HistoryResponse {
 
 export type SessionDetailResponse = ISession & {
   sets: ISetLog[];
-  lastSetsByExercise?: Record<string, { sessionDate: string | null; sets: ISetLog[] }>;
+  lastSetsByExercise?: Record<string, PriorWork>;
   previousSession?: (ISession & { sets: ISetLog[] }) | null;
 };
 
@@ -99,6 +101,12 @@ export const api = {
     }),
 
   // Plan
+  getEquipment: () => request<EquipmentSnapshot>('/settings/equipment'),
+  saveEquipment: (value: EquipmentSnapshot) =>
+    request<EquipmentSnapshot>('/settings/equipment', {
+      method: 'PUT',
+      body: JSON.stringify(value),
+    }),
   getBlock: () => request<Block | null>('/settings/block'),
   setBlock: (
     data:
@@ -171,7 +179,7 @@ export const api = {
     request<
       ISession & {
         sets?: ISetLog[];
-        lastSetsByExercise?: Record<string, { sessionDate: string | null; sets: ISetLog[] }>;
+        lastSetsByExercise?: Record<string, PriorWork>;
       }
     >('/sessions', {
       method: 'POST',
@@ -214,6 +222,7 @@ export const api = {
     sessionId: string,
     exerciseSlug: string,
     data: {
+      mapping?: string;
       skipReason: SkipReason;
       skipNote?: string;
       bodyArea?: string;
@@ -225,10 +234,10 @@ export const api = {
       body: JSON.stringify({ ...data, status: 'skipped' }),
     }),
 
-  unskipExercise: (sessionId: string, exerciseSlug: string) =>
+  unskipExercise: (sessionId: string, exerciseSlug: string, mapping?: string) =>
     request<ISession>(`/sessions/${sessionId}/exercises/${exerciseSlug}`, {
       method: 'PATCH',
-      body: JSON.stringify({ status: 'done' }),
+      body: JSON.stringify({ status: 'done', mapping }),
     }),
 
   skipSet: (
@@ -433,7 +442,7 @@ export const api = {
   sync: (
     operations: Array<{
       id: string;
-      entity: 'session' | 'set' | 'daily';
+      entity: 'session' | 'set' | 'daily' | 'replacement';
       action: 'upsert' | 'delete';
       clientId: string;
       updatedAt: string;

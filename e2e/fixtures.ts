@@ -127,7 +127,8 @@ export const test = base.extend<object, { stack: Stack; transactions: boolean }>
     for (const collection of Object.values(mongoose.connection.collections)) {
       await collection.deleteMany({});
     }
-    // The decision ledger uses the native driver, outside Mongoose's model registry.
+    // These collections use the native driver, outside Mongoose's model registry.
+    await mongoose.connection.db!.collection('equipment').deleteMany({});
     if (transactions) await mongoose.connection.db!.collection('nutritiondecisions').deleteMany({});
     await initializePlan();
     await context.routeWebSocket(/.*/, (socket) => socket.close());

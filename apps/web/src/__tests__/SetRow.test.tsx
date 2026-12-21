@@ -40,6 +40,16 @@ describe('SetRow', () => {
     expect(screen.getByDisplayValue('15')).toBeTruthy();
   });
 
+  it('preserves irregular inventory loads when checking the prefilled field', () => {
+    const onUpdate = vi.fn();
+    render(<SetRow set={{ ...defaultSet, load: 6.25 }} onUpdate={onUpdate} onDelete={vi.fn()} />);
+    const field = screen.getByLabelText('Load (kg)');
+    fireEvent.focus(field);
+    fireEvent.blur(field);
+    expect(onUpdate).not.toHaveBeenCalled();
+    expect(field).toHaveProperty('value', '6.25');
+  });
+
   it('increments and decrements load by 2.5 kg via steppers', () => {
     const onUpdate = vi.fn();
     render(<SetRow set={defaultSet} onUpdate={onUpdate} onDelete={vi.fn()} />);

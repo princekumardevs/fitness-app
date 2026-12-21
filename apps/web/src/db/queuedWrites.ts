@@ -1,7 +1,8 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { IDailyLog, ISetLog } from '@fitness-app/shared';
 import type { SessionDetailResponse } from '../api/client.js';
-import { applyDailyEdit, applySetEdit } from './syncCache.js';
+import { applyDailyEdit, applySetEdit, localChoice } from './syncCache.js';
+import { mappingKey, performedPlan } from '@fitness-app/shared';
 import { submitOperations, subscribeToSyncResults, type Mutation } from './syncManager.js';
 
 let lastWrite = 0;
@@ -51,6 +52,20 @@ export function write(
   children: Mutation[] = [],
   onQueued?: () => void,
 ) {
+  const sessionId = op.entity === 'set' ? op.payload.sessionId : op.clientId;
+  const detail = qc.getQueryData<SessionDetailResponse>(['session', sessionId]);
+  if (op.entity === 'set' && detail?.replacements) {
+    const slug =
+      op.payload.exercise ??
+      detail.sets.find((s) => s.clientId === op.clientId || s._id === op.clientId)?.exercise;
+    if (detail.replacements.changes.some((c) => c.original === slug || c.item?.exercise === slug)) {
+      if (!performedPlan(detail)?.items.some((i) => i.exercise === slug))
+        throw Error('Exercise was replaced');
+      op.payload.mapping = mappingKey(detail);
+    }
+  }
+  if (op.entity === 'session' && op.payload.finishedAt && detail?.replacements)
+    op.payload.mapping = mappingKey(detail);
   return submitOperations([op, ...children], () => {
     const { payload, clientId, updatedAt } = op;
     if (op.entity === 'daily') {
@@ -75,10 +90,14 @@ export function write(
       );
     }
     if (op.isNew && op.entity === 'session') return onQueued?.();
-    const key = ['session', op.entity === 'session' ? clientId : payload.sessionId];
+    const key = ['session', sessionId];
     void qc.cancelQueries({ queryKey: key }, { revert: false });
     qc.setQueryData<SessionDetailResponse | null>(key, (old) => {
       if (!old) return old;
+      if (op.entity === 'replacement') {
+        const replacements = localChoice(old, op);
+        return replacements ? { ...old, replacements } : old;
+      }
       if (op.entity === 'session')
         return op.action === 'delete' ? old : { ...old, ...payload, updatedAt };
       const session = { ...old, sets: [...old.sets] };
@@ -102,7 +121,7 @@ export function refreshAfterSync(qc: QueryClient) {
         days.add(String(item.payload.date ?? item.clientId.replace(/^daily-/, '')));
       } else {
         history = true;
-        const id = item.entity === 'session' ? item.clientId : item.payload.sessionId;
+        const id = item.entity === 'set' ? item.payload.sessionId : item.clientId;
         if (typeof id === 'string') sessions.add(id);
       }
     }

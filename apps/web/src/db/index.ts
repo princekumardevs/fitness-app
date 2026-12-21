@@ -6,6 +6,7 @@ import type {
   SetStatus,
   SkipReason,
   ISessionExerciseEntry,
+  ISession,
 } from '@fitness-app/shared';
 
 export interface SyncQueueItem {
@@ -13,7 +14,7 @@ export interface SyncQueueItem {
   opId: string;
   // Local only. Older queue entries start at version zero, without a migration.
   revision?: number;
-  entity: 'session' | 'set' | 'daily';
+  entity: 'session' | 'set' | 'daily' | 'replacement';
   action: 'upsert' | 'delete';
   clientId: string;
   updatedAt: string;
@@ -26,7 +27,10 @@ export interface SyncQueueItem {
   lastError?: string;
 }
 
-export interface CachedSession {
+export interface CachedSession extends Pick<
+  ISession,
+  'prescription' | 'replacements' | 'replacementAccess'
+> {
   clientId: string;
   id?: string;
   _id?: string;

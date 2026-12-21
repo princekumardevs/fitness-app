@@ -8,7 +8,8 @@ import {
   wireOperation,
   type Batch,
 } from './syncBatch.js';
-import { applyDailyEdit, applySetEdit, recordAppliedEdit } from './syncCache.js';
+import { applyDailyEdit, applySetEdit, recordAppliedEdit, localChoice } from './syncCache.js';
+import { mappingKey, performedPlan } from '@fitness-app/shared';
 
 const MAX_RETRIES = 5;
 
@@ -70,6 +71,7 @@ export async function dismissFailedOperation(id: number): Promise<void> {
   await db.transaction('rw', db.syncQueue, db.cachedDailyLogs, async () => {
     const item = await db.syncQueue.get(id);
     if (item?.status !== 'failed') return;
+    if (item.entity === 'replacement') return;
     if (item.entity === 'daily' && 'caloriesComplete' in item.payload) {
       // A discarded optimistic confirmation cannot become a saved one offline.
       const date = String(item.payload.date);
@@ -85,6 +87,63 @@ export async function dismissFailedOperation(id: number): Promise<void> {
   });
   notifyListeners();
   wake();
+}
+
+// Only rows that are still waiting behind this choice can be discarded
+// together. Compare the whole review again so another tab cannot add work
+// between preview and confirmation.
+export async function reviewReplacement(item: SyncQueueItem) {
+  const rows = await db.syncQueue.toArray();
+  const branch = new Set<string>();
+  return rows.filter((row) => {
+    if (row.id! < item.id!) return false;
+    if (row.entity === 'replacement' && row.clientId === item.clientId) {
+      branch.add(row.opId);
+      return true;
+    }
+    return (
+      (row.entity === 'set' ? row.payload.sessionId : row.clientId) === item.clientId &&
+      typeof row.payload.mapping === 'string' &&
+      branch.has(row.payload.mapping.slice(row.payload.mapping.indexOf(':') + 1))
+    );
+  });
+}
+
+export async function discardReplacement(review: SyncQueueItem[]) {
+  const item = review[0];
+  if (!item || item.entity !== 'replacement' || item.status !== 'failed') return false;
+  const server = await apiClient.getSession(item.clientId).catch((error) => {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  });
+  const discarded = await db.transaction(
+    'rw',
+    db.syncQueue,
+    db.cachedSessions,
+    db.cachedSets,
+    async () => {
+      if (JSON.stringify(await reviewReplacement(item)) !== JSON.stringify(review)) return false;
+      await db.syncQueue.bulkDelete(review.map((r) => r.id!));
+      await db.cachedSets.bulkDelete(
+        review.filter((r) => r.entity === 'set').map((r) => r.clientId),
+      );
+      if (server)
+        await db.cachedSessions.put({
+          ...server,
+          clientId: item.clientId,
+          id: item.clientId,
+          updatedAt: new Date().toISOString(),
+        });
+      else await db.cachedSessions.delete(item.clientId);
+      return true;
+    },
+  );
+  if (discarded) {
+    for (const observer of observers) observer([{ item, status: 'conflict' }]);
+    notifyListeners();
+    wake();
+  }
+  return discarded;
 }
 
 export type Mutation = Omit<SyncQueueItem, 'id' | 'createdAt' | 'revision'>;
@@ -114,6 +173,8 @@ async function coalesce(op: Mutation): Promise<void> {
   // A confirmation must never inherit a pending calorie write or its timestamp.
   if (
     current?.id === undefined ||
+    op.entity === 'replacement' ||
+    current.payload.mapping !== op.payload.mapping ||
     (op.entity === 'session' && (op.payload.finishedAt || current.payload.finishedAt)) ||
     (op.entity === 'daily' &&
       Object.hasOwn(current.payload, 'caloriesComplete') !==
@@ -193,8 +254,12 @@ async function updateCache(op: Mutation): Promise<void> {
     if (typeof payload.sessionId === 'string') {
       const parent = await db.cachedSessions.get(payload.sessionId);
       if (parent?.sets) {
-        applySetEdit({ ...parent, sets: parent.sets }, op);
-        await db.cachedSessions.update(payload.sessionId, { sets: parent.sets });
+        const detail = { ...parent, sets: parent.sets };
+        applySetEdit(detail, op);
+        await db.cachedSessions.update(payload.sessionId, {
+          sets: detail.sets,
+          replacementAccess: detail.replacementAccess,
+        });
       }
     }
     if (op.action === 'delete') return db.cachedSets.delete(clientId);
@@ -214,10 +279,48 @@ async function persistOperations(inputs: Mutation[]) {
       for (const input of inputs) {
         const op =
           input.entity === 'set' ? { ...input, payload: reKeyPullUpSlug(input.payload) } : input;
+        if (op.entity === 'replacement') {
+          const session = await db.cachedSessions.get(op.clientId);
+          const pending = await db.syncQueue
+            .filter((row) => row.entity === 'set' && row.payload.sessionId === op.clientId)
+            .toArray();
+          const replacements =
+            session &&
+            localChoice(
+              session,
+              op,
+              pending
+                .map((row) => row.payload.exercise)
+                .filter((s): s is string => typeof s === 'string'),
+            );
+          if (!replacements) throw Error('Exercise choice changed');
+          await db.cachedSessions.update(op.clientId, { replacements });
+          await coalesce(op);
+          continue;
+        }
+        if (
+          op.entity === 'set' &&
+          typeof op.payload.sessionId === 'string' &&
+          (op.payload.mapping || op.payload.exercise)
+        ) {
+          const parent = await db.cachedSessions.get(op.payload.sessionId);
+          const slug = op.payload.exercise;
+          if (
+            (op.payload.mapping && op.payload.mapping !== mappingKey(parent)) ||
+            (slug &&
+              parent?.replacements?.changes.some(
+                (c) => c.original === slug || c.item?.exercise === slug,
+              ) &&
+              (!op.payload.mapping ||
+                !performedPlan(parent)?.items.some((i) => i.exercise === slug)))
+          )
+            throw Error('Exercise choice changed');
+        }
         await coalesce(op);
         try {
           await updateCache(op);
-        } catch {
+        } catch (error) {
+          if (op.payload.mapping) throw error;
           // A cache failure must not discard a queued mutation.
         }
       }
@@ -441,7 +544,10 @@ async function reconcile(
       const id = item.id!;
       if (!matches(item, await db.syncQueue.get(id))) continue;
       const result = results.get(item.opId);
-      if (result?.status === 'applied' || result?.status === 'skipped') {
+      if (
+        result?.status === 'applied' ||
+        (result?.status === 'skipped' && item.entity !== 'replacement')
+      ) {
         await db.syncQueue.delete(id);
         outcomes.push({ item, status: result.status });
         continue;

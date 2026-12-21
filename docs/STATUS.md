@@ -1,5 +1,21 @@
 # FitTrack status
 
+## OpenGym v2.4 · session replacements (2026-12-20)
+
+Proposal 8 is implemented locally on top of the first checkpoint. **Replace for today** supports all three approved pairs on Upper A and Upper B. Only untouched slots can change. The original prescription stays intact. History shows both choices and edits the performed exercise. [Usage, recovery and rollout](V2_4.md#replace-for-today).
+
+Approved additions: `replacement` operations on `/sync`, optional session `replacements` metadata and session detail `replacementAccess`. Reuses IndexedDB v5. Requires a compatible server with MongoDB transactions; standalone keeps ordinary logging. Preserve the compatible API writers during rollback. No dependency, migration, index, live service or deployment changes.
+
+Node 24.24.0 with synthetic data and disposable MongoDB 7.0.24: 921 Vitest checks passed (336 API, 305 web, 280 shared), including a follow-up test on 2026-12-21 for both Upper B swaps and a set edited between revisions. All 20 built PWA tests and 14 focused mobile equipment and workout sync tests passed across Chromium and WebKit. Covered conflict review, offline undo/reload, Finish, History editing, delete/restore and two-tab replay. Coverage thresholds, workspace and E2E typechecks, production builds, lint, formatting and diff checks passed. Physical phone testing and deployment verification remain outstanding.
+
+## OpenGym v2.4 · first checkpoint (2026-12-20)
+
+Local changes on `abd66bf` implement proposals 5–7. Under **More → Equipment**, confirm Home or Park before profile suggestions apply. The card, rest preview and Add Set share the chosen load. Optional warm-ups use the normal set queue. Profile changes leave saved workouts and training block choices intact.
+
+Approved additions: authenticated `GET/PUT /api/v1/settings/equipment`, MongoDB `equipment` singleton, separate `FitTrackEquipment` IndexedDB cache and optional `lastSetsByExercise` readiness metadata. Include `equipment` in server backup and restore checks. The existing partial exports omit it. No dependency change, migration, live access or deployment. [Operation and recovery](V2_4.md).
+
+Node 24.24.0, synthetic data and disposable MongoDB 7.0.24: 908 Vitest checks passed (331 API, 301 web, 276 shared), plus 8 focused mobile and 16 built PWA checks on Chromium and WebKit. Covered 320, 360, 390 and 430 px in both themes, competing saves, offline restart and warm-up replay. Coverage thresholds, typechecks, lint, formatting, builds and diff checks passed. Existing localhost warnings appeared in web tests. Physical phone lock/unlock and real-device sync remain unverified.
+
 ## OpenGym v2.3 (2026-12-20)
 
 All four workout proposals are implemented based on `4476a14`: next-set rest guidance, read-only next-workout previews, editable set copies and live personal records. No deployment, API or schema changes, migrations, dependency updates or live data access.

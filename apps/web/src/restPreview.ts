@@ -3,6 +3,7 @@ import {
   loadLabel,
   timed,
   totalLoad,
+  type EquipmentAdvice,
   type IPlanItem,
   type ISession,
   type ISetLog,
@@ -67,11 +68,17 @@ function suggestedLoad(slug: string, set?: ISetLog) {
   return `${set.load} ${loadLabel(slug, set.loadUnit)}`;
 }
 
-export function targetDetails(item: IPlanItem, number: number, rows: ISetLog[], prior: ISetLog[]) {
+export function targetDetails(
+  item: IPlanItem,
+  number: number,
+  rows: ISetLog[],
+  prior: ISetLog[],
+  advice?: EquipmentAdvice,
+) {
   const target = exerciseTarget(item, rows, prior);
   const slug = item.exercise;
   const hold = timed(slug);
-  const range = `${target.repMin}–${target.repMax} ${hold ? 'seconds' : 'reps'}${item.perSide ? ' per side' : ''}`;
+  const range = `${advice?.repMin ?? target.repMin}–${advice?.repMax ?? target.repMax} ${hold ? 'seconds' : 'reps'}${item.perSide ? ' per side' : ''}`;
   const previous = prior.filter((s) => s.exercise === slug && !s.isWarmup && !s.deletedAt)[
     number - 1
   ];
@@ -81,10 +88,12 @@ export function targetDetails(item: IPlanItem, number: number, rows: ISetLog[], 
   // a previous load in the unit the new exercise expects.
   const unit = totalLoad(slug) ? 'total' : 'perHand';
   const source = current ?? (last?.loadUnit === unit ? last : undefined);
-  const suggestion = suggestedLoad(slug, source);
+  const suggestion = advice?.message ?? suggestedLoad(slug, source);
   const amount = hold ? last?.seconds : last?.reps;
   const comparable =
     last &&
+    (!advice ||
+      (advice.load != null && last.load === advice.load && last.loadUnit === advice.unit)) &&
     amount &&
     amount > 0 &&
     last.assistance === current?.assistance &&

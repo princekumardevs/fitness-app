@@ -190,6 +190,40 @@ function item(
   ].includes(exercise);
   return { exercise, sets, repMin, repMax, restSec, rir, perSide, skill: isSkill(exercise) };
 }
+// The two variants in each slot share the same set count and easy-week
+// modifier. A saved prescription supplies those modifiers, never today's block.
+const upperPairs = [
+  ['D1', item('weighted-pull-up', 3, 4, 6, 180), item('db-pullover', 3, 12, 20, 180)],
+  ['D4', item('pull-up-bw', 3, 6, 12, 150), item('lat-focused-db-row', 3, 12, 20, 150)],
+  ['D4', item('seated-db-shoulder-press', 3, 8, 15, 120), item('pike-push-up', 3, 6, 12, 120)],
+] as const;
+
+export function hybridAlternative(day: IPlanDay, index: number) {
+  const source = day.items[index];
+  if (
+    !source ||
+    source.skill ||
+    day.program !== 'hybrid' ||
+    day.kind !== 'training' ||
+    day.sourceId
+  )
+    return;
+  for (const [key, a, b] of upperPairs) {
+    if (day.key !== key) continue;
+    const target =
+      source.exercise === a.exercise ? b : source.exercise === b.exercise ? a : undefined;
+    if (!target) continue;
+    const easy = source.rir === '3–4';
+    const rir = easy ? source.rir : target.rir;
+    return {
+      ...target,
+      sets: easy ? Math.min(2, source.sets) : target.sets,
+      rir,
+      notes: (target.perSide ? 'Per side · pair counts once · ' : '') + 'RIR ' + rir,
+    };
+  }
+}
+
 export function hybridDays(block: TrainingSchedule, date: string, o: Options = {}): IPlanDay[] {
   const week = trainingWeek(block.start, date);
   if (week < 1) return [];
@@ -235,15 +269,11 @@ export function hybridDays(block: TrainingSchedule, date: string, o: Options = {
   const calf = (n: number, min: number, max: number) =>
     item('single-leg-calf-raise', n, min, max, 75);
   const minimum = (b = false) => [b && o.rdl ? rdl() : goblet(3), curl(2, 10, 15), calf(2, 12, 20)];
-  const verticalPress = () =>
-    block.pike
-      ? item('pike-push-up', 3, 6, 12, 120)
-      : item('seated-db-shoulder-press', 3, 8, 15, 120);
   const saturday = week <= 2 || (week <= 4 && !o.consistent) ? 'Rest' : (o.saturday ?? 'Rest');
   return [
     day('D1', 'Upper A', [
       hand(),
-      block.bars ? item('weighted-pull-up', 3, 4, 6, 180) : item('db-pullover', 3, 12, 20, 180),
+      { ...upperPairs[0][block.bars ? 1 : 2] },
       item('incline-db-press', 3, o.cap ? 12 : 8, o.cap ? 20 : 15, 150),
       item('one-arm-db-row', 3, 10, 20, 120),
       item('deficit-push-up', 3, 10, 20, 120),
@@ -270,10 +300,10 @@ export function hybridDays(block: TrainingSchedule, date: string, o: Options = {
     day('D3', 'Recovery'),
     day('D4', 'Upper B', [
       hand(),
-      block.bars ? item('pull-up-bw', 3, 6, 12, 150) : item('lat-focused-db-row', 3, 12, 20, 150),
+      { ...upperPairs[1][block.bars ? 1 : 2] },
       item('low-incline-db-press', 4, 12, 20, 150),
       item('two-arm-bent-over-db-row', 3, 10, 20, 120),
-      verticalPress(),
+      { ...upperPairs[2][block.pike ? 2 : 1] },
       item('lateral-raise', 4, 15, 25, 75, '0–2'),
       item('rear-delt-fly', 3, 15, 25, 75),
       item('hammer-curl', 3, 10, 15, 90),
@@ -300,7 +330,7 @@ export function hybridDays(block: TrainingSchedule, date: string, o: Options = {
       saturday === 'Home'
         ? [
             hand(),
-            verticalPress(),
+            { ...upperPairs[2][block.pike ? 2 : 1] },
             sit(),
             item('seated-compression-lifts', 3, 8, 15, 60),
             item('lateral-raise', 3, 15, 25, 75),
@@ -317,17 +347,15 @@ export function hybridDays(block: TrainingSchedule, date: string, o: Options = {
     day('D7', 'Rest'),
   ];
 }
-export function hybridCue(i: IPlanItem, prior: ISetLog[]) {
+export function hybridLoadReady(i: IPlanItem, prior: ISetLog[]) {
   const sets = prior.filter(
     (s) => !s.isWarmup && !s.deletedAt && (!s.status || s.status === 'done'),
   );
-  if (i.skill) return 'Practice first. Stop before technique breaks.';
-  if (bodyweight(i.exercise)) return 'Progress clean reps, pauses or difficulty.';
   const load = sets[0]?.load;
-  const cap = ['weighted-pull-up', 'db-hip-thrust'].includes(i.exercise) ? 30 : 15;
   const [min, max] = i.rir?.split('–').map(Number) ?? [];
-  const ready =
+  return (
     load != null &&
+    !prior.some((s) => !s.deletedAt && !s.isWarmup && s.status && s.status !== 'done') &&
     sets.length >= i.sets &&
     sets.every(
       (s) =>
@@ -337,8 +365,20 @@ export function hybridCue(i: IPlanItem, prior: ISetLog[]) {
         s.rir != null &&
         s.rir >= (min ?? 1) &&
         s.rir <= (max ?? min ?? 2),
-    );
-  return ready && load < cap
+    )
+  );
+}
+
+export const hybridLoadCap = (slug: string) =>
+  ['weighted-pull-up', 'db-hip-thrust'].includes(slug) ? 30 : 15;
+
+export function hybridCue(i: IPlanItem, prior: ISetLog[]) {
+  if (i.skill) return 'Practice first. Stop before technique breaks.';
+  if (bodyweight(i.exercise)) return 'Progress clean reps, pauses or difficulty.';
+  const load = prior.find(
+    (s) => !s.isWarmup && !s.deletedAt && (!s.status || s.status === 'done'),
+  )?.load;
+  return hybridLoadReady(i, prior) && load != null && load < hybridLoadCap(i.exercise)
     ? 'Increase only if equipment permits. Stay within 15 kg per hand.'
     : 'Build reps, add pauses or choose a harder variation.';
 }

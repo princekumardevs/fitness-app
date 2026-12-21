@@ -11,6 +11,9 @@ import { SetRow } from './SetRow.tsx';
 import { SkipBottomSheet, type SkipConfirmData, REASON_CONFIG } from './SkipBottomSheet.tsx';
 
 interface ExerciseCardProps {
+  advice?: string;
+  warmup?: React.ReactNode;
+  replacement?: React.ReactNode;
   messages?: Map<string, string>;
   exerciseSlug: string;
   targetSets: number;
@@ -83,6 +86,9 @@ SetRowItemComponent.displayName = 'SetRowItem';
 const SetRowItem = React.memo(SetRowItemComponent);
 
 const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
+  advice,
+  warmup,
+  replacement,
   messages,
   exerciseSlug,
   targetSets,
@@ -117,9 +123,8 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
 
   // Format last session's numbers: e.g. "12.5kg × 15, 14, 13 @ RIR 1"
   let lastSessionSummary = 'No prior session';
-  if (lastSetsInfo && lastSetsInfo.sets.length > 0) {
-    const workingSets = lastSetsInfo.sets.filter((s) => !s.isWarmup);
-    const setsToShow = workingSets.length > 0 ? workingSets : lastSetsInfo.sets;
+  const setsToShow = lastSetsInfo?.sets.filter((s) => !s.isWarmup) ?? [];
+  if (setsToShow.length > 0) {
     const sameLoad = setsToShow.every(
       (s) => s.load === setsToShow[0]?.load && s.loadUnit === setsToShow[0]?.loadUnit,
     );
@@ -152,9 +157,9 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
     }
   }
 
-  if (lastSetsInfo?.sets.length) {
+  if (setsToShow.length) {
     if (isSkill(exerciseSlug))
-      lastSessionSummary = lastSetsInfo.sets
+      lastSessionSummary = setsToShow
         .map(
           (s) =>
             (timed(exerciseSlug) ? (s.seconds ?? '—') + 's' : (s.reps ?? '—') + ' reps') +
@@ -346,28 +351,41 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
               <span>{alternativeSuggestion.message}</span>
             </div>
             <div className="flex flex-wrap gap-1.5 pt-0.5">
-              {alternativeSuggestion.suggestedExercises.map((alt) => (
-                <button
-                  key={alt.slug}
-                  type="button"
-                  onClick={() => onSelectAlternative?.(alt.slug)}
-                  className="min-h-[var(--tap-min)] px-3 py-1 rounded-md border font-semibold transition-opacity flex items-center gap-1.5 active:scale-98"
-                  style={{
-                    fontSize: 'var(--text-sm)',
-                    background: 'var(--color-surface)',
-                    borderColor: 'var(--color-border)',
-                    color: 'var(--color-text)',
-                    transitionDuration: 'var(--duration-fast)',
-                  }}
-                >
-                  <span className="capitalize">{alt.name}</span>
-                </button>
-              ))}
+              {alternativeSuggestion.suggestedExercises.map((alt) =>
+                onSelectAlternative ? (
+                  <button
+                    key={alt.slug}
+                    type="button"
+                    onClick={() => onSelectAlternative?.(alt.slug)}
+                    className="min-h-[var(--tap-min)] px-3 py-1 rounded-md border font-semibold transition-opacity flex items-center gap-1.5 active:scale-98"
+                    style={{
+                      fontSize: 'var(--text-sm)',
+                      background: 'var(--color-surface)',
+                      borderColor: 'var(--color-border)',
+                      color: 'var(--color-text)',
+                      transitionDuration: 'var(--duration-fast)',
+                    }}
+                  >
+                    <span className="capitalize">{alt.name}</span>
+                  </button>
+                ) : (
+                  <span key={alt.slug} className="text-sm font-semibold">
+                    {alt.name}
+                  </span>
+                ),
+              )}
             </div>
           </div>
         )}
 
         {/* Suggestion line */}
+        {replacement}
+        {advice && !isExerciseSkipped && (
+          <p className="text-sm rounded-md bg-surface-raised p-2">
+            <strong>Suggested: </strong>
+            {advice}
+          </p>
+        )}
         {progression && !isExerciseSkipped && (
           <div
             role="status"
@@ -421,6 +439,7 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
       {/* Set rows */}
       {!isExerciseSkipped && (
         <>
+          {warmup}
           <div className="flex flex-col gap-2.5">
             {sets.map((set) => (
               <SetRowItem

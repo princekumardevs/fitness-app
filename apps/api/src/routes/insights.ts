@@ -484,9 +484,9 @@ insightsRouter.get('/insights/exercise-detail', requireAuth, async (req, res) =>
       date: session.date,
       sets: setsBySession[String(session._id)] ?? [],
     }));
-    const latestPrescription = sessions
-      .at(-1)
-      ?.prescription?.items.find((i) => i.exercise === exerciseSlug);
+    const latestPrescription = performedPlan(sessions.at(-1))?.items.find(
+      (i) => i.exercise === exerciseSlug,
+    );
     if (latestPrescription) prescribedRestSec = latestPrescription.restSec;
     const detail = calculateExerciseDetail({
       exerciseSlug,
@@ -948,3 +948,4 @@ insightsRouter.get('/insights/adherence', requireAuth, async (req, res) => {
     res.status(500).json({ error: (err as Error).message });
   }
 });
+import { performedPlan } from '@fitness-app/shared';

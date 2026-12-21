@@ -186,5 +186,5 @@ export function useWorkoutRecords(session: SessionDetailResponse | null, plan?: 
       return next;
     });
   }
-  return { records, onConfirmed };
+  return { records, onConfirmed, historyReady: !!id && ready === id };
 }

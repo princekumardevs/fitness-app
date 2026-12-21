@@ -1,5 +1,5 @@
 import { Settings } from '../models/Settings.js';
-import { scheduledDays } from '@fitness-app/shared';
+import { scheduledDays, performedPlan } from '@fitness-app/shared';
 import { completedFilter, workingSetFilter } from '../services/workoutHistory.js';
 import { Router } from 'express';
 import { requireAuth } from '../middleware/auth.js';
@@ -45,7 +45,7 @@ todayRouter.get('/today', requireAuth, async (req, res) => {
     const currentDayKey = ongoingSession?.planDayKey ?? planKey;
     const planDays = scheduledDays(settings?.block, dateQuery) ?? original;
     const currentDay =
-      ongoingSession?.prescription ??
+      performedPlan(ongoingSession) ??
       (ongoingSession ? original : planDays).find((d) => d.key === currentDayKey);
     const exerciseItems = currentDay?.items ?? [];
 

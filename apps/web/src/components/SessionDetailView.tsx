@@ -3,6 +3,8 @@ import type { SessionDetailResponse } from '../api/client.ts';
 import type { IPlanDay, ISetLog } from '@fitness-app/shared';
 import {
   timed,
+  performedPlan,
+  exerciseName,
   loadLabel,
   isHardSet,
   isValidWorkingSet,
@@ -359,14 +361,14 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
       }
       list.push(s);
     }
-    const order = new Map(session.prescription?.items.map((i, n) => [i.exercise, n]));
+    const order = new Map(performedPlan(session)?.items.map((i, n) => [i.exercise, n]));
     return Array.from(map.entries())
       .sort(([a], [b]) => (order.get(a) ?? Infinity) - (order.get(b) ?? Infinity))
       .map(([exerciseSlug, sets]) => ({
         exerciseSlug,
         sets: sets.sort((a, b) => (a.order ?? a.setIndex) - (b.order ?? b.setIndex)),
       }));
-  }, [session?.sets, session?.prescription]);
+  }, [session]);
 
   // Comparison metrics vs previous session of same plan day
   const comparison = useMemo(() => {
@@ -501,6 +503,18 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
       : null;
 
   const usedSlugs = new Set(groupedSets.map((g) => g.exerciseSlug));
+  const performed = performedPlan(session);
+  for (const change of session.replacements?.changes ?? []) {
+    if (change.item && !performed?.items.some((i) => i.exercise === change.item!.exercise))
+      usedSlugs.add(change.item.exercise);
+  }
+  const choices =
+    performed?.items.flatMap((item, index) => {
+      const original = session.prescription?.items[index];
+      if (!original || original.exercise === item.exercise) return [];
+      usedSlugs.add(original.exercise);
+      return [{ item, original }];
+    }) ?? [];
 
   const handleHeaderSave = (data: {
     date: string;
@@ -979,6 +993,13 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
           </Card>
         )}
 
+        {choices.map(({ item, original }) => (
+          <p key={item.exercise} className="text-sm text-muted">
+            {exerciseName(item.exercise)} · {item.sets} × {item.repMin}–{item.repMax} · replaced{' '}
+            {exerciseName(original.exercise)} ({original.sets} × {original.repMin}–{original.repMax}
+            )
+          </p>
+        ))}
         {!isEditingHeader && (
           <button
             className="text-sm font-semibold text-left"

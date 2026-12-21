@@ -1,4 +1,10 @@
 import { Settings } from '../models/Settings.js';
+import {
+  alternatives,
+  checkExercise,
+  checkSessionEdit,
+  replacementAccess,
+} from '../services/replacements.js';
 import { scheduledDays, shiftDateIST } from '@fitness-app/shared';
 import { prescriptionSchema } from './plan.js';
 import { Router } from 'express';
@@ -457,7 +463,7 @@ sessionsRouter.get('/sessions/:id', requireAuth, async (req, res) => {
     const planDay = session.prescription ?? (key ? await PlanDay.findOne({ key }).lean() : null);
     const planSlugs = planDay?.items.map((i) => i.exercise) ?? [];
     const setSlugs = sets.map((s) => s.exercise);
-    const targetSlugs = Array.from(new Set([...planSlugs, ...setSlugs]));
+    const targetSlugs = Array.from(new Set([...planSlugs, ...setSlugs, ...alternatives(session)]));
 
     const lastSetsByExercise = await computeLastSetsByExercise(
       session._id,
@@ -491,6 +497,7 @@ sessionsRouter.get('/sessions/:id', requireAuth, async (req, res) => {
 
     res.status(200).json({
       ...session,
+      replacementAccess: await replacementAccess(session),
       sets,
       lastSetsByExercise,
       previousSession: previousSession ? { ...previousSession, sets: previousSessionSets } : null,
@@ -538,6 +545,7 @@ sessionsRouter.patch('/sessions/:id', requireAuth, async (req, res) => {
       res.status(400).json({ error: 'Invalid session date' });
       return;
     }
+    checkSessionEdit(previous, { ...parsed.data, mapping: req.body.mapping });
     const unset: Record<string, 1> = {};
     delete updateData.undoSkip;
     if (parsed.data.undoSkip) {
@@ -580,7 +588,12 @@ sessionsRouter.patch('/sessions/:id', requireAuth, async (req, res) => {
       }
     }
     const updated = await Session.findOneAndUpdate(
-      { _id: id, deletedAt: { $exists: false }, updatedAt: previous.updatedAt ?? null },
+      {
+        _id: id,
+        deletedAt: { $exists: false },
+        updatedAt: previous.updatedAt ?? null,
+        'replacements.revision': previous.replacements?.revision ?? null,
+      },
       { $set: updateData, $unset: unset },
       { returnDocument: 'after' },
     );
@@ -604,6 +617,10 @@ sessionsRouter.patch('/sessions/:id', requireAuth, async (req, res) => {
 
     res.status(200).json(updated);
   } catch (err) {
+    if (err instanceof IdentityError) {
+      res.status(409).json({ error: err.message });
+      return;
+    }
     res.status(500).json({ error: (err as Error).message });
   }
 });
@@ -639,6 +656,7 @@ sessionsRouter.patch('/sessions/:id/exercises/:slug', requireAuth, async (req, r
       return;
     }
 
+    checkExercise(session, slug, req.body.mapping);
     const exercises = session.exercises ? [...session.exercises] : [];
     const existingIndex = exercises.findIndex((e) => e.exercise === slug);
 
@@ -665,13 +683,23 @@ sessionsRouter.patch('/sessions/:id/exercises/:slug', requireAuth, async (req, r
       }
     }
 
-    session.exercises = exercises;
-    session.markModified('exercises');
-    session.editedAt = new Date();
-    await session.save();
-
-    res.status(200).json(session);
+    const saved = await Session.findOneAndUpdate(
+      {
+        _id: session._id,
+        deletedAt: null,
+        updatedAt: session.updatedAt ?? null,
+        'replacements.revision': session.replacements?.revision ?? null,
+      },
+      { $set: { exercises, editedAt: new Date() } },
+      { returnDocument: 'after', runValidators: true },
+    );
+    if (!saved) throw new IdentityError('Session changed. Refresh before skipping.');
+    res.status(200).json(saved);
   } catch (err) {
+    if (err instanceof IdentityError) {
+      res.status(409).json({ error: err.message });
+      return;
+    }
     res.status(500).json({ error: (err as Error).message });
   }
 });
@@ -694,7 +722,10 @@ sessionsRouter.delete('/sessions/:id', requireAuth, async (req, res) => {
 
     const now = new Date();
     await Session.updateOne({ _id: session._id }, { $set: { deletedAt: now } });
-    await SetLog.updateMany({ sessionId: session._id }, { $set: { deletedAt: now } });
+    await SetLog.updateMany(
+      { sessionId: session._id, deletedAt: null },
+      { $set: { deletedAt: now } },
+    );
 
     res.status(200).json({ ok: true });
   } catch (err) {
@@ -784,7 +815,10 @@ sessionsRouter.post('/sessions/:id/restore', requireAuth, async (req, res) => {
     }
 
     await Session.updateOne({ _id: session._id }, { $unset: { deletedAt: '' } });
-    await SetLog.updateMany({ sessionId: session._id }, { $unset: { deletedAt: '' } });
+    await SetLog.updateMany(
+      { sessionId: session._id, deletedAt: session.deletedAt },
+      { $unset: { deletedAt: '' } },
+    );
 
     const restored = await Session.findById(id).lean();
     res.status(200).json(restored);

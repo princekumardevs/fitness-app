@@ -47,6 +47,14 @@ With Playwright approval, run `npm run test:e2e -- qa-regressions.spec.ts` in th
 
 Use the `skipApi`, `SkipBottomSheet`, `syncManager` and `workoutSummary` Vitest suites for conflicting skip options, upload timestamps and the distinction between recorded and completed sets.
 
+### Equipment and warm-ups
+
+Run the `equipment` Vitest files in shared, API and web. Include `today` for the read budget and `mongooseMigration` for historical compatibility. With Playwright approval, `npm run test:e2e -- equipment.spec.ts` covers both mobile engines, profile conflicts, reset, four widths, both themes and the shared card/timer recommendation. `npm run test:e2e:pwa` includes offline profile selection and warm-up replay. Use matching IST workout dates and start times when fixing the browser clock.
+
+### Session replacements
+
+Run the `replacements` tests in shared, API and web, plus `equipment` on standalone MongoDB. Use a disposable replica set for concurrent writes. With approval, `npm run test:e2e:pwa` includes `replacements.pwa.spec.ts` for offline replay, competing work, History editing and delete/restore on both mobile engines.
+
 ### Adaptive nutrition
 
 Run `npm run test:e2e -- nutrition.spec.ts` to isolate the two standard scenarios on both mobile engines. The default full run includes them. The PWA suite remains separate. Use the default one worker locally to limit contention during cold starts.

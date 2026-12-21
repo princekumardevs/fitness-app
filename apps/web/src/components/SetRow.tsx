@@ -76,7 +76,7 @@ const SetRowComponent: React.FC<SetRowProps> = ({
   const max = hold ? 3600 : 100;
   const amountPatch = (n?: number) => (hold ? { seconds: n } : { reps: n });
   const [invalid, setInvalid] = useState('');
-  const isCompleted = isSkill(set.exercise) ? !!amount : set.rir != null;
+  const isCompleted = set.isWarmup || isSkill(set.exercise) ? !!amount : set.rir != null;
   const isSkipped = set.status === 'skipped';
   const reasonConfig = set.skipReason ? REASON_CONFIG[set.skipReason] : null;
 
@@ -119,7 +119,7 @@ const SetRowComponent: React.FC<SetRowProps> = ({
 
   const parseLoad = (raw: string) => {
     const value = parseFloat(raw);
-    return Number.isFinite(value) ? Math.max(0, Math.round(value * 10) / 10) : undefined;
+    return Number.isFinite(value) ? Math.max(0, value) : undefined;
   };
   const parseReps = (raw: string) => {
     const value = Number(raw);
@@ -159,7 +159,7 @@ const SetRowComponent: React.FC<SetRowProps> = ({
     if (reps !== amount) onUpdate(amountPatch(reps));
   };
   const handleStepLoad = (delta: number) => {
-    const load = parseLoad(String(Math.min(200, (set.load ?? 0) + delta)));
+    const load = parseLoad(Math.min(200, (set.load ?? 0) + delta).toFixed(10));
     setLocalLoad(String(load));
     if (load !== set.load) onUpdate({ load });
   };
@@ -503,7 +503,7 @@ const SetRowComponent: React.FC<SetRowProps> = ({
           className="font-semibold tracking-[0.08em] uppercase"
           style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)' }}
         >
-          RIR · Tap to confirm set
+          {set.isWarmup ? 'RIR · Optional for warm-ups' : 'RIR · Tap to confirm set'}
         </label>
         <div className="flex items-center gap-1.5 sm:gap-2">
           {RIR_OPTIONS.filter((rir) => set.exercise !== 'assisted-pistol-squat' || rir >= 3).map(

@@ -19,6 +19,16 @@
 - `syncManager.ts` schedules persisted retries at 2/4/8/16 seconds, retaining failure five for manual recovery. Authentication failures pause automatic attempts without spending retries.
 - `syncBatch.ts` counts UTF-8 JSON bytes, including the envelope. Group up to 100 operations and 45 KiB. A singleton can use 50 KiB. Split rejected batches, retain invalid singletons and wait for confirmed parent creation/restoration before children.
 
+## Equipment preferences
+
+- [Equipment](V2_4.md) syncs both profiles and the active location as one revision. Compare the server revision on writes and the local pending change on acknowledgments. Require explicit resolution of competing edits. A reset advances the revision.
+- Keep `FitTrackEquipment` separate from `FitnessAppDB` v5. Equipment availability never changes a saved prescription, block choice or recorded set. Warm-ups use the existing set queue. Include the `equipment` collection in database backup and recovery checks.
+
+## Session replacements
+
+- Keep the saved Hybrid prescription immutable. Derive the performed plan from the session’s optional `replacements` history. Any set, tombstone or skip locks the pair. A reversal advances the revision. Credit work to the performed slug.
+- Only enable replacements with [transaction support](V2_4.md#storage-and-replay). Serialize first sets and replacement writes on the session document. Preserve operation receipts, guard dependent writes and hold conflicts for explicit review. Keep all server writers compatible with existing mappings.
+
 ## Adaptive nutrition
 
 - Keep versioned nutrition settings optional on the existing Settings singleton. Missing means disabled. Update only the nutrition field with a revision predicate. Concurrent first inserts use the same reserved ObjectId and the existing primary key. Existing settings retain their IDs and other fields.
