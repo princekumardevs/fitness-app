@@ -253,6 +253,38 @@ describe('GET /api/v1/insights/most-skipped-exercises', () => {
 // ─── GET /api/v1/insights/planned-vs-completed-sets ──────────────────────────
 
 describe('GET /api/v1/insights/planned-vs-completed-sets', () => {
+  legacyDates();
+
+  it('defaults to the Hybrid schedule during its first training week', async () => {
+    vi.setSystemTime(new Date('2026-12-22T07:00:00Z'));
+    await seedExercise('squat', 'Squat', 'quads');
+    await seedExercise('heel-elevated-goblet-squat', 'Heel-Elevated Goblet Squat', 'quads');
+    await PlanDay.create({
+      key: 'D1',
+      name: 'Day 1 – Lower',
+      kind: 'training',
+      items: [{ exercise: 'squat', sets: 4, repMin: 5, repMax: 8, restSec: 180 }],
+    });
+    const session = await seedSession({
+      planDayKey: 'D2',
+      prescription: scheduledDays(null, '2026-12-22')![1],
+    });
+    await seedSet(session._id, { exercise: 'heel-elevated-goblet-squat' });
+    await seedSet(session._id, { exercise: 'heel-elevated-goblet-squat' });
+    await seedSet(session._id, { exercise: 'db-reverse-lunge' });
+    const res = await request(app)
+      .get('/api/v1/insights/planned-vs-completed-sets')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    expect(res.body.weekStart).toBe('2026-12-21');
+    expect(res.body.muscles).toContainEqual({
+      muscle: 'quads',
+      planned: 6, // Two goblet sets on each lower day, plus two reverse lunges.
+      completed: 3,
+      completionRate: 50,
+    });
+  });
+
   it('returns completion rate = 0 when all sets are skipped', async () => {
     await seedExercise('squat', 'Squat', 'quads');
     await PlanDay.create({
