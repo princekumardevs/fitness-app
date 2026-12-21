@@ -84,6 +84,9 @@ const SessionLogger = lazyView(
 const VolumeView = lazyView(
   async () => (await import('./components/VolumeView.tsx')).ActivityVolume,
 );
+const BlockReportView = lazyView(
+  async () => (await import('./components/BlockReportView.tsx')).BlockReportView,
+);
 const ActivityCalendar = lazyView(
   async () => (await import('./components/ActivityCalendar.tsx')).ActivityCalendar,
 );
@@ -177,8 +180,13 @@ function MainApp() {
   }, []);
   const [manualKey, setSelectedKey] = useState<PlanDayKey>();
   const [mainTab, setMainTab] = useState<
-    'training' | 'volume' | 'progress' | 'daily' | 'history' | 'coach' | 'more'
+    'training' | 'volume' | 'progress' | 'daily' | 'history' | 'coach' | 'more' | 'report'
   >('training');
+  const [reportOrigin, setReportOrigin] = useState<'more' | 'training'>('more');
+  const reviewBlock = () => {
+    setReportOrigin(mainTab === 'training' ? 'training' : 'more');
+    setMainTab('report');
+  };
   const [progressSection, setProgressSection] = useState('Strength');
   const [coachPrefill, setCoachPrefill] = useState<string | undefined>(undefined);
 
@@ -1391,7 +1399,16 @@ function MainApp() {
           </div>
         </header>
       )}
-      {mainTab === 'more' ? (
+      {mainTab === 'report' ? (
+        <section className="max-w-xl mx-auto grid gap-3">
+          <button className="min-h-11 text-left text-sm" onClick={() => setMainTab(reportOrigin)}>
+            ‹ Back to {reportOrigin === 'more' ? 'training plan' : 'Today'}
+          </button>
+          <React.Suspense fallback={<p role="status">Loading block report…</p>}>
+            <BlockReportView start={schedule.start} today={todayDate} saved={!!savedSchedule} />
+          </React.Suspense>
+        </section>
+      ) : mainTab === 'more' ? (
         <section className="settings max-w-xl mx-auto grid gap-4">
           <h1>More</h1>
 
@@ -1412,6 +1429,7 @@ function MainApp() {
               <BlockPanel
                 schedule={schedule}
                 preview
+                onReview={reviewBlock}
                 readOnly={!blockQuery.isSuccess}
                 key={block?.start ?? 'preview'}
                 block={block}
@@ -1955,6 +1973,7 @@ function MainApp() {
                     : 'Partial'
             }
             onPlan={() => setMainTab('more')}
+            onReview={reviewBlock}
             onCoach={() => handleAskCoach()}
           />
           {!savedPlan && (blockQuery.isSuccess || !navigator.onLine) && (
@@ -2198,7 +2217,7 @@ function MainApp() {
         activeTab={
           view === 'session'
             ? 'training'
-            : mainTab === 'coach'
+            : mainTab === 'coach' || mainTab === 'report'
               ? 'more'
               : mainTab === 'history'
                 ? 'history'

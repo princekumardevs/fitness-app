@@ -59,6 +59,12 @@ Run the `replacements` tests in shared, API and web, plus `equipment` on standal
 
 Run `activity` in API and web Vitest, plus `VolumeView` and `ProgressView` in web. With approval, use `npm run test:e2e -- activity.spec.ts` for mobile layouts, date navigation, skill milestones and the muscle map. Use `npm run test:e2e:pwa -- activity.pwa.spec.ts` for cached workouts, offline restart and reconnect. See [v2.5](V2_5.md) for counting rules and coverage limits.
 
+### Training block report
+
+After building shared, run `npm run test -w apps/web -- blockReport BlockReportView activity` with fake IndexedDB and mocked requests. The synthetic 12-week fixture crosses New Year and covers a moved workout, multiple workouts in a day, missing weeks, unit changes, deleted work, saved per-side conventions and independently dated measurements. Component tests cover both entry points, corrections in the queue, partial offline data, retries and read-only behavior.
+
+With Playwright approval, run `npm run test:e2e -- block-report.spec.ts` and then `npm run test:e2e:pwa -- block-report.pwa.spec.ts`. The first checks both entry points, partial and completed weeks, keyboard interaction, 320–430 px layouts in both themes, agreement with History, Progress and Health, and unchanged settings and queue. The built PWA test caches one workout and one weigh-in, reloads offline, opens the report for the first time, then verifies that workouts, weights and measurements all refresh on reconnect.
+
 ### Adaptive nutrition
 
 Run `npm run test:e2e -- nutrition.spec.ts` to isolate the two standard scenarios on both mobile engines. The default full run includes them. The PWA suite remains separate. Use the default one worker locally to limit contention during cold starts.

@@ -36,6 +36,7 @@ export function useBlockSave() {
 }
 type Props = {
   preview?: boolean;
+  onReview?: () => void;
   readOnly?: boolean;
   schedule: TrainingSchedule;
   block: Block | null;
@@ -46,6 +47,7 @@ type Props = {
 };
 export function BlockPanel({
   preview,
+  onReview,
   readOnly,
   schedule,
   block,
@@ -85,6 +87,7 @@ export function BlockPanel({
                 : 'Hybrid · Week ' + week + ' of 12'}
           </summary>
           <div className="grid gap-2 pt-2">
+            {onReview && week > 0 && <Button onClick={onReview}>Review block</Button>}
             <label>
               Program week{' '}
               <select value={selectedWeek} onChange={(e) => setWeek(Number(e.target.value))}>

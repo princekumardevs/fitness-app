@@ -1,45 +1,24 @@
 import {
   type IPlanDay,
   getTodayDateIST,
-  extraMuscles,
   isSkill,
   getWeekRange,
   shiftDateIST,
   exerciseName,
   type MuscleVolume,
 } from '@fitness-app/shared';
-import { CATALOG_EXERCISES } from '../constants/exercises.ts';
 import React, { useState } from 'react';
 import type { VolumeSummary, EffortAndBalanceSummary } from '@fitness-app/shared';
 import { CardSkeleton } from './ui/index.ts';
 import { EffortShareCard } from './EffortShareCard.tsx';
 import { BalanceRatiosCard } from './BalanceRatiosCard.tsx';
 import { useActivity } from '../db/activity.ts';
-import { muscleActivity, type MuscleActivity } from '../muscleActivity.ts';
+import {
+  fallbackMuscles as fallback,
+  muscleActivity,
+  type MuscleActivity,
+} from '../muscleActivity.ts';
 import { MuscleMap } from './MuscleMap.tsx';
-
-// Saved PPL exercises outside the selectable catalog. Match the plan's primary muscles.
-const planMuscles: Record<string, string> = {
-  'deficit-push-up': 'chest',
-  'db-skullcrusher': 'triceps',
-  'one-arm-db-row': 'lats',
-  'db-pullover': 'lats',
-  'rear-delt-raise': 'rear delts',
-  'incline-style-db-curl': 'biceps',
-  'two-arm-bent-over-db-row': 'lats',
-  'paused-single-arm-row': 'lats',
-  'db-shrug': 'traps',
-  'standing-db-curl': 'biceps',
-  'reverse-curl': 'forearms',
-  'heel-elevated-goblet-squat': 'quads',
-  'sissy-squat': 'quads',
-  'single-leg-calf-raise': 'calves',
-  'lying-leg-raise': 'abs',
-  'weighted-crunch': 'abs',
-  'staggered-rdl': 'hamstrings',
-  'sliding-leg-curl': 'hamstrings',
-  'db-hip-thrust': 'glutes',
-};
 
 interface VolumeViewProps {
   activity?: MuscleActivity;
@@ -54,12 +33,6 @@ interface VolumeViewProps {
   effortAndBalance?: EffortAndBalanceSummary | null;
   onNavigateToCoach?: (prefill?: string) => void;
 }
-
-const fallback = {
-  ...planMuscles,
-  ...extraMuscles,
-  ...Object.fromEntries(CATALOG_EXERCISES.map((e) => [e.slug, e.primaryMuscle])),
-};
 
 export function ActivityVolume({
   today,

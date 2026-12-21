@@ -1,12 +1,39 @@
 import {
   calculateWeeklyVolume,
+  extraMuscles,
   getWeekRange,
   isHardSet,
   isValidWorkingSet,
   type ISetLog,
 } from '@fitness-app/shared';
 import { finished } from './activity.ts';
+import { CATALOG_EXERCISES } from './constants/exercises.ts';
 import type { Activity } from './db/activity.ts';
+
+// Saved PPL exercises outside the selectable catalog. Match the plan's primary muscles.
+export const fallbackMuscles: Record<string, string> = {
+  'deficit-push-up': 'chest',
+  'db-skullcrusher': 'triceps',
+  'one-arm-db-row': 'lats',
+  'db-pullover': 'lats',
+  'rear-delt-raise': 'rear delts',
+  'incline-style-db-curl': 'biceps',
+  'two-arm-bent-over-db-row': 'lats',
+  'paused-single-arm-row': 'lats',
+  'db-shrug': 'traps',
+  'standing-db-curl': 'biceps',
+  'reverse-curl': 'forearms',
+  'heel-elevated-goblet-squat': 'quads',
+  'sissy-squat': 'quads',
+  'single-leg-calf-raise': 'calves',
+  'lying-leg-raise': 'abs',
+  'weighted-crunch': 'abs',
+  'staggered-rdl': 'hamstrings',
+  'sliding-leg-curl': 'hamstrings',
+  'db-hip-thrust': 'glutes',
+  ...extraMuscles,
+  ...Object.fromEntries(CATALOG_EXERCISES.map((e) => [e.slug, e.primaryMuscle])),
+};
 
 export interface MuscleDetail {
   contributors: Map<string, number>;

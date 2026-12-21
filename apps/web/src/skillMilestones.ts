@@ -84,6 +84,8 @@ export function skillMilestones(sessions: ActivitySession[], slug: string) {
       first: attempts[0]!,
       latest: attempts.at(-1)!,
       best,
+      bestDate: attempts.find((attempt) => attempt.value === best)?.date,
+      sessions: bests.size,
       recent: group.comparable ? [...bests.values()].slice(-3) : [],
     };
   });

@@ -20,6 +20,7 @@ interface TodayViewProps {
   dailyStatus?: string;
   onCoach?: () => void;
   onPlan?: () => void;
+  onReview?: () => void;
   blockTitle?: string;
   loading?: boolean;
   unavailable?: boolean;
@@ -72,6 +73,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
   dailyStatus,
   onCoach,
   onPlan,
+  onReview,
   blockTitle,
   isSkipped = false,
   skipReason,
@@ -362,6 +364,11 @@ export const TodayView: React.FC<TodayViewProps> = ({
             </p>
           </div>
 
+          {currentPlan.name === 'Review training' && onReview && (
+            <Button onClick={onReview} className="w-full">
+              Review block
+            </Button>
+          )}
           {onNavigateToDaily && (
             <Button variant="primary" size="lg" onClick={onNavigateToDaily} className="w-full">
               <span>Log Weight &amp; Daily Metrics</span>

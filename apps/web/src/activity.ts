@@ -12,6 +12,10 @@ export function finished(session: ActivitySession) {
   );
 }
 
+export function completedWorkout(session: ActivitySession) {
+  return finished(session) && session.sets.some(recordedWork);
+}
+
 export function calendarDays(
   sessions: ActivitySession[],
   year: number,
@@ -37,8 +41,7 @@ export function calendarDays(
   const last = recentOnly || (current && weekEnd > end) ? weekEnd : end;
   for (let date = first; date <= last; date = shiftDateIST(date, 1)) {
     const rows = byDate.get(date) ?? [];
-    const count =
-      date > today ? 0 : rows.filter((s) => finished(s) && s.sets.some(recordedWork)).length;
+    const count = date > today ? 0 : rows.filter(completedWorkout).length;
     const skipped = rows.some((s) => s.status === 'skipped');
     let state = 'No workout';
     if (date > today) state = 'Future';

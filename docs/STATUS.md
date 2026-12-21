@@ -1,5 +1,15 @@
 # FitTrack status
 
+## OpenGym v2.6 · Read-only block report (2026-12-21)
+
+Proposal 13 is implemented locally. Open **More → Training plan → Review block** once Hybrid starts, or **Review block** on Today after week 12. The report uses the saved start or the labeled Hybrid default through today in IST, capped at 84 days. It reuses the v2.5 activity endpoint, daily logs and measurements. Opening it leaves nutrition and the next block unchanged. No API, storage or dependency changes. Private progress photos (proposal 14) still need separate approval.
+
+Counts follow Activity and use the date trained. The report includes only finished workouts with recorded work, so Volume can include additional sets during a live workout. Weekly targets use current settings. Incomplete history and the current week are labeled; neither receives a target rating. Historical adherence is omitted because the original schedule cannot be reconstructed. Offline results depend on cached workouts and weigh-ins. Measurements require a connection.
+
+Node 24.24.0: 323 web and 280 shared Vitest checks passed, plus two activity API checks on disposable MongoDB. Lint, shared and web production builds, and changed-file formatting passed. The web suite emitted known local connection warnings.
+
+Four focused [Playwright checks](TESTING.md#training-block-report) passed in Chromium and WebKit. Both entry points, 320–430 px layouts, light and dark themes, keyboard controls and read-only behavior were checked against synthetic History, Progress and Health records. The built PWA checks caught stale weight and measurements on reconnect. Both reads now explicitly refresh on reconnect. Offline reload, first opening of the report offline and reconnect passed after the fix, along with web and E2E typechecks and six focused component checks. Physical devices and deployment remain unverified.
+
 ## OpenGym v2.5 · Render deployment (2026-12-21)
 
 The owner reported deploying `b87d4a7` after [CI passed](https://github.com/princekumardevs/fitness-app/actions/runs/50740943750), including both browser and built PWA suites. Render’s live commit, the activity endpoint and installed-device updates have not been independently verified.
