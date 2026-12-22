@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, cleanup } from '@testing-library/react';
+import { act, fireEvent, render, screen, cleanup } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { evaluateNutrition, type NutritionGoal, shiftDateIST } from '@fitness-app/shared';
 import { db } from '../db/index.ts';
@@ -260,8 +260,10 @@ describe('saved Daily preview', () => {
       createdAt: 1,
       payload: {},
     });
-    fireEvent.click(button);
-    await pending;
+    await act(async () => {
+      fireEvent.click(button);
+      await pending;
+    });
     await screen.findByText(/Resolve pending/);
     expect(decide).not.toHaveBeenCalled();
   });

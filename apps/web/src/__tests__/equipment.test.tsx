@@ -88,7 +88,7 @@ it('rebases a deliberate keep-device choice on the reviewed server revision', as
   expect((await readEquipment()).pending).toBeUndefined();
 });
 
-it('leaves examples inactive until a valid confirmation, including empty inventory', () => {
+it('leaves examples inactive until a valid confirmation, including empty inventory', async () => {
   const save = vi.fn();
   render(
     <EquipmentPanel
@@ -113,6 +113,7 @@ it('leaves examples inactive until a valid confirmation, including empty invento
     ...settings,
     Home: { ...profile, perHand: [], bench: false },
   });
+  expect(await screen.findByText('Set up Home')).toBeTruthy();
 });
 
 it('keeps an editable warm-up on failure, guards rapid taps and excludes logged steps', async () => {

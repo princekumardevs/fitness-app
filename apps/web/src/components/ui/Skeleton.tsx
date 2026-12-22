@@ -1,25 +1,5 @@
 import React from 'react';
 
-export interface SkeletonProps {
-  className?: string;
-  count?: number;
-}
-
-/**
- * Skeleton loader — surface-raised color with 1.2s shimmer.
- * Shimmer is disabled automatically when prefers-reduced-motion is set
- * (handled in index.css .skeleton-shimmer rule).
- */
-export const Skeleton: React.FC<SkeletonProps> = ({ className = 'h-12 w-full', count = 1 }) => {
-  return (
-    <>
-      {Array.from({ length: count }).map((_, i) => (
-        <div key={i} className={`rounded-md skeleton-shimmer animate-pulse ${className}`} />
-      ))}
-    </>
-  );
-};
-
 /** Pre-composed card-shaped skeleton — reserves space to avoid layout shift. */
 export const CardSkeleton: React.FC<{ className?: string }> = ({ className = '' }) => {
   return (

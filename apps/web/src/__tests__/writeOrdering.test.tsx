@@ -43,13 +43,24 @@ vi.mock('../components/HistoryView.tsx', () => ({
   HistoryView: ({
     onSelectSession,
     onAddPastSession,
+    sessions,
+    onSelectPlanDay,
+    onFetchNextPage,
+    hasNextPage,
   }: {
     onSelectSession: (id: string) => void;
     onAddPastSession: () => void;
+    sessions: { _id?: string; hasPR: boolean }[];
+    onSelectPlanDay: (key: string) => void;
+    onFetchNextPage: () => void;
+    hasNextPage: boolean;
   }) => (
     <>
       <button onClick={() => onSelectSession('parent')}>Open detail</button>
       <button onClick={onAddPastSession}>Past</button>
+      <button onClick={() => onSelectPlanDay('D2')}>Filter D2</button>
+      {hasNextPage && <button onClick={() => onFetchNextPage()}>Next page</button>}
+      <output>{sessions.map((s) => s._id + (s.hasPR ? '*' : '')).join(',')}</output>
     </>
   ),
 }));
@@ -134,6 +145,19 @@ vi.mock('../components/DailyView.tsx', () => ({
   }) => (
     <>
       <output>Steps {dailyLog?.steps}</output>
+      <button
+        onClick={() =>
+          onSaveDailyLog({
+            date,
+            steps: 5,
+            calories: 2100,
+            caloriesComplete: true,
+            confirmedCalories: 2100,
+          })
+        }
+      >
+        Confirm intake
+      </button>
       <DailyLogForm
         date={date}
         initialData={dailyLog}
@@ -279,9 +303,11 @@ it.each(['set', 'session', 'daily'] as const)(
       await click(labels[entity][1]);
       await waitFor(() => expect(sent).toHaveLength(2));
     } finally {
-      await act(async () => late.release());
+      await act(async () => {
+        late.release();
+        await waitForMutations();
+      });
     }
-    await waitForMutations();
     expect([detail.sets[0]?.reps, detail.notes, daily.steps]).toEqual([
       entity === 'set' ? 15 : 5,
       entity === 'session' ? 'latest' : undefined,
@@ -295,9 +321,35 @@ it.each(['set', 'session', 'daily'] as const)(
           ? /Detail parent 15/
           : /Detail parent latest 5/,
     );
-    expect(await db.syncQueue.count()).toBe(0);
+    await act(async () => {
+      expect(await db.syncQueue.count()).toBe(0);
+    });
   },
 );
+
+it('keeps history page order and restarts pagination when the plan filter changes', async () => {
+  const row = { ...parent, durationMin: null, totalHardSets: 1, hasPR: true };
+  vi.mocked(api.getHistory)
+    .mockResolvedValueOnce({ sessions: [row], nextCursor: 'next' })
+    .mockResolvedValueOnce({ sessions: [{ ...row, _id: 'second' }], nextCursor: null })
+    .mockResolvedValueOnce({
+      sessions: [{ ...row, _id: 'filtered', planDayKey: 'D2' }],
+      nextCursor: null,
+    });
+  render(<App />);
+  await screen.findByText('Start');
+  expect(api.getHistory).not.toHaveBeenCalled();
+  await click('History');
+  await click('Next page');
+  await screen.findByText('parent,second');
+  await click('Filter D2');
+  await screen.findByText('filtered');
+  expect(vi.mocked(api.getHistory).mock.calls.map(([params]) => params)).toMatchObject([
+    { planDay: undefined, cursor: undefined, limit: 50 },
+    { planDay: undefined, cursor: 'next', limit: 50 },
+    { planDay: 'D2', cursor: undefined, limit: 50 },
+  ]);
+});
 
 it('keeps a newer optimistic edit and independent notes through an older failure', async () => {
   const first = gate();
@@ -513,18 +565,18 @@ it('retains an offline session edit through queued deletion and undo', async () 
   await screen.findByText('Workout deletion queued');
   await act(async () => {
     fireEvent.click(screen.getByText('Undo'));
-    await idle();
+    await waitForMutations();
+    const pending = await db.syncQueue.toArray();
+    expect(pending.some((row) => row.payload.notes === 'latest')).toBe(true);
+    expect(pending.at(-1)?.payload.deletedAt).toBeNull();
   });
-  const pending = await db.syncQueue.toArray();
-  expect(pending.some((row) => row.payload.notes === 'latest')).toBe(true);
-  expect(pending.at(-1)?.payload.deletedAt).toBeNull();
   expect(api.sync).not.toHaveBeenCalled();
   online = true;
   await act(async () => {
     await flushSyncQueue();
+    expect(await db.syncQueue.count()).toBe(0);
   });
   expect(detail.notes).toBe('latest');
-  expect(await db.syncQueue.count()).toBe(0);
 });
 
 it('edits and removes an active set through one writer while its creation is in flight', async () => {
@@ -560,6 +612,21 @@ it('edits and removes an active set through one writer while its creation is in 
   expect(detail.sets).toHaveLength(0);
   expect(create).not.toHaveBeenCalled();
   expect(remove).not.toHaveBeenCalled();
+});
+
+it('sends changed calories before their confirmation without replaying unchanged steps', async () => {
+  render(<App />);
+  await screen.findByText('Start');
+  await click('Health');
+  await screen.findByText('Steps 5');
+  await click('Confirm intake');
+  await idle();
+  const calorieRevision = sent[0]?.payload.calorieRevision;
+  expect(calorieRevision).toEqual(expect.any(String));
+  expect(sent.map((op) => op.payload)).toEqual([
+    { date, calories: 2100, calorieRevision },
+    { date, caloriesComplete: true, confirmedCalories: 2100, calorieRevision },
+  ]);
 });
 
 it('does not show Saved while a daily change is pending or rejected', async () => {
@@ -625,8 +692,10 @@ it('aborts the whole local prefill when a child cannot be persisted', async () =
     if (item.entity === 'set') throw new Error('storage full');
     return add(item);
   });
-  await expect(write(qc, parentOp, [childOp])).rejects.toThrow('storage full');
-  expect(await db.syncQueue.count()).toBe(0);
-  expect(await db.cachedSessions.get('new-parent')).toBeUndefined();
+  await act(async () => {
+    await expect(write(qc, parentOp, [childOp])).rejects.toThrow('storage full');
+    expect(await db.syncQueue.count()).toBe(0);
+    expect(await db.cachedSessions.get('new-parent')).toBeUndefined();
+  });
   expect(api.sync).not.toHaveBeenCalled();
 });

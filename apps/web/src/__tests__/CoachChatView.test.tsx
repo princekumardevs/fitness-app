@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { CoachChatView } from '../components/CoachChatView.tsx';
 import { api } from '../api/client.ts';
 import { fetchActivity } from '../db/activity.ts';
@@ -50,7 +50,9 @@ describe('CoachChatView Component', () => {
         plan={{ key: 'D1', name: 'Upper A', kind: 'training', items: [] }}
       />,
     );
-    fireEvent.click(await screen.findByText('Weekly training review'));
+    const review = screen.getByRole('button', { name: 'Weekly training review' });
+    await waitFor(() => expect(review).toHaveProperty('disabled', false));
+    fireEvent.click(review);
     expect(screen.getByText(/Upper A · Planned/)).toBeDefined();
     expect(screen.getByDisplayValue('Weekly training review')).toBeDefined();
     expect(api.streamCoachChat).not.toHaveBeenCalled();
@@ -159,16 +161,18 @@ describe('CoachChatView Component', () => {
     );
 
     // Simulate streaming delta
-    onDeltaCb?.('Your last session was Push A.');
+    act(() => onDeltaCb?.('Your last session was Push A.'));
     await waitFor(() => {
       expect(screen.getByText(/Your last session was Push A/i)).toBeDefined();
     });
 
     // Simulate done
-    onDoneCb?.({
-      messageId: 'm3',
-      conversationId: 'c1',
-      toolCalls: [],
+    act(() => {
+      onDoneCb?.({
+        messageId: 'm3',
+        conversationId: 'c1',
+        toolCalls: [],
+      });
     });
 
     await waitFor(() => {

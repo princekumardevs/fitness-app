@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { HistoryView } from '../components/HistoryView.tsx';
 import type { HistorySessionItem } from '../api/client.ts';
 import type { IPlanDay } from '@fitness-app/shared';
@@ -203,7 +203,7 @@ describe('HistoryView', () => {
     expect(onChangeDateRange).toHaveBeenCalledWith({ from: '2026-11-01', to: '' });
   });
 
-  it('checks the remaining history pages when filters open and stops on failure', () => {
+  it('checks the remaining history pages when filters open and stops on failure', async () => {
     const onFetchNextPage = vi.fn();
     const props = {
       planDays: mockPlanDays,
@@ -213,10 +213,8 @@ describe('HistoryView', () => {
       onFetchNextPage,
     };
     const { rerender } = render(<HistoryView {...props} />);
-    const panel = screen.getByText('Filter').closest('details')!;
-    panel.open = true;
-    fireEvent(panel, new Event('toggle'));
-    expect(onFetchNextPage).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByText('Filter'));
+    await waitFor(() => expect(onFetchNextPage).toHaveBeenCalledTimes(1));
     rerender(<HistoryView {...props} pageError />);
     expect(onFetchNextPage).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('alert').textContent).toContain('Incomplete');

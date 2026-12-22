@@ -2,16 +2,7 @@ import { WeightChart } from './WeightChart.tsx';
 import { HistoricalReview } from './HistoricalReview.tsx';
 import { defaultStart } from '@fitness-app/shared';
 import React from 'react';
-import type {
-  IDailyLog,
-  WeightTrendPoint,
-  IMeasurement,
-  TrendBandPoint,
-  ProjectionPoint,
-  WeeklyRow,
-  MaintenanceEstimate,
-  WeeklyReviewMetrics,
-} from '@fitness-app/shared';
+import type { IDailyLog, WeightTrendPoint, IMeasurement, WeeklyRow } from '@fitness-app/shared';
 import { getTodayDateIST, formatDisplayDate } from '@fitness-app/shared';
 import { phase, type Block } from '@fitness-app/shared';
 import { CutPanel } from './BlockPanel.tsx';
@@ -37,22 +28,13 @@ interface DailyViewProps {
   onSaveDailyLog: (data: Partial<IDailyLog>) => void;
   isSaving?: boolean;
   weightPoints: WeightTrendPoint[];
-  latestWeightInfo: WeightTrendPoint | null;
   currentMeasurement?: IMeasurement | null;
   measurementHistory?: IMeasurement[];
   onSaveMeasurement?: (data: Partial<IMeasurement>) => void;
   isSavingMeasurement?: boolean;
   measurementSaveFailed?: boolean;
-  /** Trend band points (MA ± 0.125 kg corridor). */
-  trendBand?: TrendBandPoint[];
-  /** 4-week projection from the last moving average. */
-  projection4?: ProjectionPoint[] | null;
   /** Weekly summary table rows. */
   weeklyRows?: WeeklyRow[];
-  /** Adaptive maintenance estimate (requires ≥3 qualifying weeks). */
-  maintenance?: MaintenanceEstimate | null;
-  weeklyReview?: { metrics: WeeklyReviewMetrics; summary: string } | null;
-  isReviewLoading?: boolean;
   onAskCoach?: (question: string) => void;
 }
 

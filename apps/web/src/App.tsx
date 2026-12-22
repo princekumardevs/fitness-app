@@ -5,7 +5,6 @@ import {
   useQuery,
   useMutation,
   useQueryClient,
-  useInfiniteQuery,
 } from '@tanstack/react-query';
 import {
   validLogDate,
@@ -16,7 +15,6 @@ import {
   type PlanDayKey,
   type ISession,
   type ISetLog,
-  type IDailyLog,
   type ProgressionSuggestion,
   type IMeasurement,
   checkPainSkipWarnings,
@@ -56,7 +54,9 @@ import { db } from './db/index.ts';
 import { liveQuery } from 'dexie';
 import { startSyncManager } from './db/syncManager.ts';
 import { newSet, operation, recordId, refreshAfterSync, write } from './db/queuedWrites.ts';
-import { fetchWorkoutList, fetchDailyLog, fetchSession } from './db/syncCache.ts';
+import { fetchWorkoutList, fetchSession } from './db/syncCache.ts';
+import { useDailyLog } from './hooks/useDailyLog.ts';
+import { useWorkoutHistory } from './hooks/useWorkoutHistory.ts';
 import { usePWAInstall } from './hooks/usePWAInstall.ts';
 
 function ViewUnavailable() {
@@ -215,10 +215,6 @@ function MainApp() {
     window.scrollTo(0, 0);
   }, [mainTab, view]);
 
-  // History state & filters
-  const [historyPlanDay, setHistoryPlanDay] = useState<string>('');
-  const [historyExercise, setHistoryExercise] = useState<string>('');
-  const [historyDateRange, setHistoryDateRange] = useState<{ from?: string; to?: string }>({});
   const [selectedHistorySessionId, setSelectedHistorySessionId] = useState<string | null>(null);
   const [heldWorkouts, setHeldWorkouts] = useState<string[]>([]);
   useEffect(() => {
@@ -260,24 +256,6 @@ function MainApp() {
 
   // Daily log state
   const [selectedDailyDate, setSelectedDailyDate] = useState<string>(() => todayDate);
-  const [dailySyncState, setDailySyncState] = useState<'pending' | 'failed'>();
-  useEffect(() => {
-    let hadFailure = false;
-    const subscription = liveQuery(() =>
-      db.syncQueue
-        .where('clientId')
-        .equals('daily-' + selectedDailyDate)
-        .toArray(),
-    ).subscribe((rows) => {
-      const daily = rows.filter((row) => row.entity === 'daily');
-      const failed = daily.some((row) => row.status === 'failed');
-      if (hadFailure && !failed)
-        void qc.invalidateQueries({ queryKey: ['daily', selectedDailyDate] });
-      hadFailure = failed;
-      setDailySyncState(failed ? 'failed' : daily.length ? 'pending' : undefined);
-    });
-    return () => subscription.unsubscribe();
-  }, [selectedDailyDate, qc]);
 
   // Weekly volume state
   const [selectedVolumeWeek, setSelectedVolumeWeek] = useState<string>(() => todayDate);
@@ -489,31 +467,14 @@ function MainApp() {
     currentPlanDay,
   );
 
-  // Fetch daily log for selected date — falls back to IndexedDB if offline
-  const {
-    data: dailyLogs = [],
-    isLoading: dailyLoading,
-    isError: dailyError,
-    refetch: retryDaily,
-  } = useQuery({
-    queryKey: ['daily', selectedDailyDate],
-    staleTime: 0,
-    queryFn: async () => {
-      if (!navigator.onLine) {
-        const cached = await db.cachedDailyLogs.get(selectedDailyDate);
-        return cached ? [cached] : [];
-      }
-      return fetchDailyLog(selectedDailyDate);
-    },
-    enabled:
-      isAuthenticated &&
+  const daily = useDailyLog(
+    selectedDailyDate,
+    isAuthenticated &&
       (mainTab === 'daily' || (mainTab === 'training' && selectedDailyDate === todayDate)),
-  });
-
-  const currentDailyLog = dailyLogs.find((l) => l.date === selectedDailyDate) ?? null;
+  );
 
   // Fetch weight insights
-  const { data: weightInsights = { points: [], latest: null } } = useQuery({
+  const { data: weightInsights = { points: [] } } = useQuery({
     queryKey: ['insights', 'weight'],
     queryFn: () => api.getWeightInsights(),
     enabled: isAuthenticated && mainTab === 'daily',
@@ -571,74 +532,13 @@ function MainApp() {
         (mainTab === 'progress' && (progressSection === 'PRs' || progressSection === 'Strength'))),
   });
 
-  // Fetch paginated workout history
-  const {
-    data: historyData,
-    isLoading: isHistoryLoading,
-    isLoadingError: historyError,
-    error: historyFailure,
-    isFetchNextPageError: historyPageError,
-    isFetching: fetchingHistory,
-    refetch: refetchHistory,
-    fetchNextPage: fetchNextHistoryPage,
-    hasNextPage: hasNextHistoryPage,
-    isFetchingNextPage: isFetchingNextHistoryPage,
-  } = useInfiniteQuery({
-    queryKey: [
-      'history',
-      historyPlanDay,
-      historyExercise,
-      historyDateRange.from,
-      historyDateRange.to,
-    ],
-    queryFn: ({ pageParam }) =>
-      api.getHistory({
-        planDay: historyPlanDay || undefined,
-        exercise: historyExercise || undefined,
-        from: historyDateRange.from || undefined,
-        to: historyDateRange.to || undefined,
-        cursor: pageParam as string | undefined,
-        limit: 50,
-      }),
-    initialPageParam: undefined as string | undefined,
-    refetchOnReconnect: true,
-    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
-    enabled:
-      isAuthenticated &&
-      mainTab === 'history' &&
-      !(
-        historyDateRange.from &&
-        historyDateRange.to &&
-        historyDateRange.from > historyDateRange.to
-      ),
-  });
-
-  const historySessions = useMemo(() => {
-    const records = new Set(
-      prTimelineData?.events
-        ?.filter((e) => !e.baseline && e.type !== 'first_recorded')
-        .map((e) => e.sessionId),
-    );
-    return (
-      historyData?.pages.flatMap((page) =>
-        page.sessions.map((s) => ({ ...s, hasPR: !!s._id && records.has(s._id) })),
-      ) ?? []
-    );
-  }, [historyData, prTimelineData]);
-
-  // Fetch individual session detail when inspected in history view
-  const { data: historySessionDetail = null, isLoading: isHistoryDetailLoading } = useQuery({
-    queryKey: ['session', selectedHistorySessionId],
-    queryFn: () => fetchSession(selectedHistorySessionId!),
-    enabled: isAuthenticated && mainTab === 'history' && Boolean(selectedHistorySessionId),
-  });
-
-  // Fetch soft-deleted sessions in recycle bin (30-day retention)
-  const { data: recycleBinSessions = [], isLoading: isRecycleBinLoading } = useQuery({
-    queryKey: ['recycle-bin'],
-    queryFn: () => api.getRecycleBin(),
-    enabled: isAuthenticated && mainTab === 'history',
-  });
+  const history = useWorkoutHistory(
+    isAuthenticated && mainTab === 'history',
+    selectedHistorySessionId,
+    prTimelineData?.events,
+  );
+  const historySessionDetail = history.detail.data ?? null;
+  const recycleBinSessions = history.recycleBin.data ?? [];
 
   // Available exercises derived from plan and catalog
   const availableExercises = useMemo(() => {
@@ -1183,37 +1083,6 @@ function MainApp() {
     },
   });
 
-  const saveDailyMutation = useMutation({
-    mutationFn: (data: Partial<IDailyLog>) => {
-      const date = data.date ?? selectedDailyDate;
-      if (!validLogDate(date)) throw new Error('Invalid date');
-      const patch = { ...data, date };
-      // A save of other metrics must not replay an unchanged calorie value.
-      if (
-        patch.calories === undefined ||
-        (currentDailyLog?.date === date && patch.calories === currentDailyLog.calories)
-      )
-        delete patch.calories;
-      else patch.calorieRevision = crypto.randomUUID();
-      for (const key of ['weightKg', 'steps', 'sleepHours', 'proteinG', 'note'] as const) {
-        if (patch[key] === undefined || patch[key] === currentDailyLog?.[key]) delete patch[key];
-      }
-      const id = 'daily-' + date;
-      if ('caloriesComplete' in patch && 'calories' in data) {
-        const { caloriesComplete, confirmedCalories, ...metrics } = patch;
-        return write(qc, operation('daily', id, metrics), [
-          operation('daily', id, {
-            date,
-            caloriesComplete,
-            confirmedCalories,
-            calorieRevision: patch.calorieRevision ?? currentDailyLog?.calorieRevision,
-          }),
-        ]);
-      }
-      return write(qc, operation('daily', id, patch));
-    },
-  });
-
   // Body measurements
   const {
     data: measurements = [],
@@ -1528,9 +1397,7 @@ function MainApp() {
                 planFor(date).find((day) => day.key === getDayKeyFromDate(date))?.kind === 'rest'
               }
               open={(date) => {
-                setHistoryPlanDay('');
-                setHistoryExercise('');
-                setHistoryDateRange({ from: date, to: date });
+                history.filterByDate(date);
                 setSelectedHistorySessionId(null);
                 setIsViewingRecycleBin(false);
                 setMainTab('history');
@@ -1567,7 +1434,7 @@ function MainApp() {
             <RecycleBinView
               items={recycleBinSessions}
               planDays={originalDays}
-              isLoading={isRecycleBinLoading}
+              isLoading={history.recycleBin.isLoading}
               isRestoring={restoreSessionMutation.isPending}
               restoringId={restoringSessionId}
               onRestore={(id) => restoreSessionMutation.mutate(id)}
@@ -1596,7 +1463,7 @@ function MainApp() {
                 slug: ex.slug,
                 name: ex.label,
               }))}
-              isLoading={isHistoryDetailLoading}
+              isLoading={history.detail.isLoading}
               onBack={() => setSelectedHistorySessionId(null)}
               onDuplicate={
                 duplicateSessionMutation.isPending
@@ -1671,44 +1538,44 @@ function MainApp() {
               onSkipSet={(setId, data) => skipSetMutation.mutate({ setId, data })}
               onUnskipSet={(setId) => unskipSetMutation.mutate(setId)}
             />
-          ) : historyError &&
-            historyFailure instanceof TypeError &&
+          ) : history.list.isLoadingError &&
+            history.list.error instanceof TypeError &&
             !navigator.onLine &&
-            historyDateRange.from &&
-            historyDateRange.from === historyDateRange.to &&
-            !historyExercise &&
-            !historyPlanDay ? (
+            history.singleDate ? (
             <CachedDay
-              date={historyDateRange.from}
+              date={history.singleDate}
               select={setSelectedHistorySessionId}
-              retry={() => void refetchHistory()}
+              retry={() => void history.list.refetch()}
             />
-          ) : historyError ? (
+          ) : history.list.isLoadingError ? (
             <div role="alert" className="text-center">
               Couldn’t load workout history.{' '}
-              <button className="min-h-[44px] underline" onClick={() => void refetchHistory()}>
+              <button
+                className="min-h-[44px] underline"
+                onClick={() => void history.list.refetch()}
+              >
                 Retry
               </button>
             </div>
           ) : (
             <HistoryView
-              sessions={historySessions}
+              sessions={history.sessions}
               planDays={originalDays}
               exercises={availableExercises.map((ex) => ({
                 slug: ex.slug,
                 name: ex.label,
               }))}
-              isLoading={isHistoryLoading}
-              hasNextPage={hasNextHistoryPage}
-              isFetchingNextPage={isFetchingNextHistoryPage || fetchingHistory}
-              pageError={historyPageError}
-              onFetchNextPage={fetchNextHistoryPage}
-              selectedPlanDay={historyPlanDay}
-              onSelectPlanDay={setHistoryPlanDay}
-              selectedExercise={historyExercise}
-              onSelectExercise={setHistoryExercise}
-              dateRange={historyDateRange}
-              onChangeDateRange={setHistoryDateRange}
+              isLoading={history.list.isLoading}
+              hasNextPage={history.list.hasNextPage}
+              isFetchingNextPage={history.list.isFetchingNextPage || history.list.isFetching}
+              pageError={history.list.isFetchNextPageError}
+              onFetchNextPage={history.list.fetchNextPage}
+              selectedPlanDay={history.planDay}
+              onSelectPlanDay={history.setPlanDay}
+              selectedExercise={history.exercise}
+              onSelectExercise={history.setExercise}
+              dateRange={history.dateRange}
+              onChangeDateRange={history.setDateRange}
               onSelectSession={(sessionId) => setSelectedHistorySessionId(sessionId)}
               onAddPastSession={() => setShowAddPastSession(true)}
               onOpenRecycleBin={() => setIsViewingRecycleBin(true)}
@@ -1724,7 +1591,7 @@ function MainApp() {
               onClose={() => setShowAddPastSession(false)}
               planDays={planDays}
               plansForDate={planFor}
-              existingSessionDates={historySessions.map((s) => s.date).filter(Boolean) as string[]}
+              existingSessionDates={history.sessions.map((s) => s.date).filter(Boolean) as string[]}
               onSubmit={async (data) => {
                 await createPastSessionMutation.mutateAsync(data);
               }}
@@ -1795,19 +1662,14 @@ function MainApp() {
             today={todayDate}
             selectedDate={selectedDailyDate}
             onSelectDate={setSelectedDailyDate}
-            loading={dailyLoading}
-            error={dailyError}
-            retry={() => void retryDaily()}
-            dailyLog={currentDailyLog}
-            dailySyncState={
-              saveDailyMutation.isError && saveDailyMutation.variables?.date === selectedDailyDate
-                ? 'failed'
-                : dailySyncState
-            }
-            onSaveDailyLog={(data) => saveDailyMutation.mutate(data)}
-            isSaving={saveDailyMutation.isPending}
+            loading={daily.loading}
+            error={daily.error}
+            retry={() => void daily.retry()}
+            dailyLog={daily.log}
+            dailySyncState={daily.syncState}
+            onSaveDailyLog={(data) => daily.save(data)}
+            isSaving={daily.saving}
             weightPoints={weightInsights.points}
-            latestWeightInfo={weightInsights.latest}
             measurementsLoading={measurementsLoading}
             measurementsError={measurementsError}
             currentMeasurement={failedMeasurement ?? currentMeasurement}
@@ -1817,10 +1679,7 @@ function MainApp() {
               saveMeasurementMutation.mutate({ ...data, date: selectedDailyDate })
             }
             isSavingMeasurement={saveMeasurementMutation.isPending}
-            trendBand={weeklyStats?.trendBand}
-            projection4={weeklyStats?.projection4}
             weeklyRows={weeklyStats?.rows}
-            maintenance={weeklyStats?.maintenance}
             onAskCoach={handleAskCoach}
           />
         </React.Suspense>
@@ -1970,13 +1829,13 @@ function MainApp() {
                       : 'PPL'
             }
             dailyStatus={
-              selectedDailyDate !== todayDate || dailyError || dailyLoading
+              selectedDailyDate !== todayDate || daily.error || daily.loading
                 ? 'View'
-                : !currentDailyLog
+                : !daily.log
                   ? 'Not logged'
-                  : currentDailyLog.weightKg != null &&
-                      currentDailyLog.caloriesComplete &&
-                      currentDailyLog.proteinG != null
+                  : daily.log.weightKg != null &&
+                      daily.log.caloriesComplete &&
+                      daily.log.proteinG != null
                     ? 'Logged'
                     : 'Partial'
             }

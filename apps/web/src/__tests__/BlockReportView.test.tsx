@@ -78,7 +78,7 @@ it('opens the saved block from Today and the plan without activating nutrition o
   const save = vi.spyOn(api, 'setBlock');
   const nutrition = vi.spyOn(api, 'saveNutritionGoal');
   const decision = vi.spyOn(api, 'decideNutrition');
-  render(<App />);
+  const { unmount } = render(<App />);
   const review = await screen.findByRole('button', { name: 'Review block' });
   expect(api.getActivity).not.toHaveBeenCalled();
   fireEvent.click(review);
@@ -99,6 +99,7 @@ it('opens the saved block from Today and the plan without activating nutrition o
   expect(save).not.toHaveBeenCalled();
   expect(nutrition).not.toHaveBeenCalled();
   expect(decision).not.toHaveBeenCalled();
+  unmount();
   expect(await db.syncQueue.count()).toBe(0);
 });
 
