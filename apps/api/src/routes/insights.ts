@@ -1,4 +1,3 @@
-import { weightsFor } from '../services/workoutHistory.js';
 import { z } from 'zod';
 import {
   DEFAULT_VOLUME_BANDS,
@@ -14,38 +13,29 @@ import {
   completedFilter,
   liveSessionFilter,
   workingSetFilter,
-  loadDeloadSessions,
+  loadDeload,
+  loadEffortBalance,
+  loadReadiness,
+  loadWeeklyVolume,
+  weightsFor,
 } from '../services/workoutHistory.js';
 import { loadAdherence } from '../services/adherence.js';
+import { loadWeeklyStats, loadWeightTrend } from '../services/dailyStats.js';
 import { Router } from 'express';
 import {
-  computeWeightTrend,
   suggestNext,
-  calculateWeeklyVolume,
-  evaluateDeload,
   calculateLiftProgress,
-  computeWeeklyRows,
   computeTrendBand,
-  computeWeeklyRateHistory,
   computeProjection,
   computeAdaptiveMaintenance,
   calculateExerciseDetail,
-  calculateEffortAndBalance,
-  calculateReadinessScore,
-  evaluateStructuredDeload,
   calculatePRTimeline,
   computeWeeklyReviewMetrics,
   generateWeeklyReviewSummary,
   getWeekRange,
-  getTodayDateIST,
-  type DailyWeightEntry,
-  type DeloadSession,
   type LiftSessionInput,
-  type DailyLogEntry,
   type ExerciseSessionInput,
   type PRTimelineSession,
-  type SessionStatus,
-  type SkipReason,
   type SetStatus,
 } from '@fitness-app/shared';
 import { requireAuth } from '../middleware/auth.js';
@@ -136,15 +126,7 @@ insightsRouter.get('/insights/weight', requireAuth, async (req, res) => {
   try {
     const { from, to } = req.query;
 
-    // Fetch all logs to compute accurate sliding moving averages
-    const allLogs = await DailyLog.find().sort({ date: 1 });
-
-    const entries: DailyWeightEntry[] = allLogs.map((log) => ({
-      date: log.date,
-      weightKg: log.weightKg,
-    }));
-
-    const allPoints = computeWeightTrend(entries);
+    const allPoints = await loadWeightTrend();
 
     // Filter points if from / to were specified
     let filteredPoints = allPoints;
@@ -161,8 +143,8 @@ insightsRouter.get('/insights/weight', requireAuth, async (req, res) => {
       points: filteredPoints,
       latest,
     });
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+  } catch {
+    res.status(500).json({ error: 'Could not load insights' });
   }
 });
 
@@ -257,8 +239,8 @@ insightsRouter.get('/insights/progression', requireAuth, async (req, res) => {
     });
 
     res.status(200).json(suggestion);
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+  } catch {
+    res.status(500).json({ error: 'Could not load insights' });
   }
 });
 
@@ -266,95 +248,16 @@ insightsRouter.get('/insights/progression', requireAuth, async (req, res) => {
 insightsRouter.get('/insights/volume', requireAuth, async (req, res) => {
   try {
     const weekParam = typeof req.query['week'] === 'string' ? req.query['week'] : undefined;
-    const { weekStart, weekEnd } = calculateWeeklyVolume([], {}, undefined, weekParam);
-
-    // Find only active (completed or in_progress) sessions in this Monday–Sunday week
-    const sessions = await Session.find({
-      date: { $gte: weekStart, $lte: weekEnd },
-      ...liveSessionFilter,
-    });
-
-    const sessionIds = sessions.map((s) => s._id);
-
-    // Find all non-deleted sets for these sessions
-    const sets =
-      sessionIds.length > 0
-        ? await SetLog.find({ sessionId: { $in: sessionIds }, deletedAt: { $exists: false } })
-        : [];
-
-    // Build exercise slug -> primaryMuscle mapping
-    const exercises = await Exercise.find();
-    const muscleMap: Record<string, string> = {};
-    for (const ex of exercises) {
-      muscleMap[ex.slug] = ex.primaryMuscle;
-    }
-    for (const [slug, muscle] of Object.entries(extraMuscles)) muscleMap[slug] ??= muscle;
-
-    // Load user-defined target bands (falls back to defaults inside calculateWeeklyVolume)
-    const settings = await Settings.findOne();
-    const customBands = settings?.targets ?? undefined;
-
-    const summary = calculateWeeklyVolume(
-      sets.map((s) => ({
-        exercise: s.exercise,
-        reps: s.reps,
-        rir: s.rir,
-        isWarmup: s.isWarmup,
-        status: s.status as SetStatus | undefined,
-        deletedAt: s.deletedAt ? s.deletedAt.toISOString() : undefined,
-      })),
-      muscleMap,
-      customBands,
-      weekParam,
-    );
-
-    res.status(200).json(summary);
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+    res.status(200).json(await loadWeeklyVolume(weekParam));
+  } catch {
+    res.status(500).json({ error: 'Could not load insights' });
   }
 });
 
 // GET /insights/deload — evaluates consecutive session performance & fatigue/sleep indicators
 insightsRouter.get('/insights/deload', requireAuth, async (_req, res) => {
   try {
-    const deloadSessions = await loadDeloadSessions();
-
-    // Find skipped sessions in the current week (sick/injury) for easy-return suggestion
-    const { weekStart, weekEnd } = getWeekRange();
-    const skippedThisWeek = await Session.find({
-      date: { $gte: weekStart, $lte: weekEnd },
-      deletedAt: { $exists: false },
-      status: 'skipped',
-      skipReason: { $in: ['sick', 'injury_pain'] },
-    });
-    const skippedDaysInWeek: DeloadSession[] = skippedThisWeek.map((s) => ({
-      date: s.date,
-      exerciseReps: {},
-      status: 'skipped' as SessionStatus,
-      skipReason: s.skipReason as SkipReason | undefined,
-    }));
-
-    // Recent sleep average from last 7 days of daily logs
-    const dailyLogs = await DailyLog.find().sort({ date: -1 }).limit(7);
-    const sleeps = dailyLogs
-      .map((l) => l.sleepHours)
-      .filter((s): s is number => typeof s === 'number' && s > 0);
-
-    const recentAvgSleep =
-      sleeps.length > 0
-        ? Math.round((sleeps.reduce((a, b) => a + b, 0) / sleeps.length) * 10) / 10
-        : undefined;
-
-    const recommendation = evaluateDeload({
-      recentSessions: deloadSessions,
-      recentAvgSleep,
-      skippedDaysInWeek,
-    });
-
-    const structured = evaluateStructuredDeload({
-      recentSessions: deloadSessions,
-      recentAvgSleep,
-    });
+    const { recommendation, structured } = await loadDeload();
 
     res.status(200).json({
       ...recommendation,
@@ -363,8 +266,8 @@ insightsRouter.get('/insights/deload', requireAuth, async (_req, res) => {
       overallSeverity: structured.overallSeverity,
       formula: structured.formula,
     });
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+  } catch {
+    res.status(500).json({ error: 'Could not load insights' });
   }
 });
 
@@ -422,8 +325,8 @@ insightsRouter.get('/insights/lifts', requireAuth, async (req, res) => {
     }));
     const progress = calculateLiftProgress(liftSessions, exerciseSlug);
     res.status(200).json(progress);
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+  } catch {
+    res.status(500).json({ error: 'Could not load insights' });
   }
 });
 
@@ -434,37 +337,13 @@ insightsRouter.get('/insights/lifts', requireAuth, async (req, res) => {
 // The UI shows a ⚠️ next to any week row where qualityFlag === true.
 insightsRouter.get('/insights/weekly-stats', requireAuth, async (_req, res) => {
   try {
-    // ── 1. Fetch all daily logs ───────────────────────────────────────────────
-    const allLogs = await DailyLog.find().sort({ date: 1 });
-
-    const logEntries: DailyLogEntry[] = allLogs.map((l) => ({
-      date: l.date,
-      weightKg: l.weightKg ?? null,
-      calories: l.calories ?? null,
-      proteinG: l.proteinG ?? null,
-      steps: l.steps ?? null,
-      sleepHours: l.sleepHours ?? null,
-    }));
-
-    // ── 2. Weekly summary rows ────────────────────────────────────────────────
-    const rows = computeWeeklyRows(logEntries);
-
-    // ── 3. Weight trend, trend band, rate history ────────────────────────────
-    const weightEntries: DailyWeightEntry[] = logEntries.map((l) => ({
-      date: l.date,
-      weightKg: l.weightKg,
-    }));
-    const trendPoints = computeWeightTrend(weightEntries);
+    const { rows, trendPoints, rateHistory } = await loadWeeklyStats();
     const trendBand = computeTrendBand(trendPoints);
-    const rateHistory = computeWeeklyRateHistory(trendPoints);
-
-    // ── 4. Projection (4 and 8 weeks forward) ────────────────────────────────
     const latestWithMA = [...trendPoints].reverse().find((p) => p.movingAverage !== null);
     const lastMA = latestWithMA?.movingAverage ?? null;
     const projection4 = computeProjection(lastMA, rateHistory, 4);
     const projection8 = computeProjection(lastMA, rateHistory, 8);
 
-    // ── 5. Adaptive maintenance estimate ─────────────────────────────────────
     // Requires ≥3 qualifying weeks (non-null calAvg, weightAvg, daysLogged ≥ 4)
     const maintenance = computeAdaptiveMaintenance(rows);
 
@@ -476,8 +355,8 @@ insightsRouter.get('/insights/weekly-stats', requireAuth, async (_req, res) => {
       projection8,
       maintenance,
     });
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+  } catch {
+    res.status(500).json({ error: 'Could not load insights' });
   }
 });
 
@@ -573,8 +452,8 @@ insightsRouter.get('/insights/exercise-detail', requireAuth, async (req, res) =>
     });
 
     res.status(200).json(detail);
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+  } catch {
+    res.status(500).json({ error: 'Could not load insights' });
   }
 });
 
@@ -586,102 +465,18 @@ insightsRouter.get('/insights/effort-balance', requireAuth, async (req, res) => 
   try {
     const weekParam = typeof req.query['week'] === 'string' ? req.query['week'] : undefined;
 
-    // Lookup all exercises to map exercise slug -> primaryMuscle
-    const exercises = await Exercise.find();
-    const muscleMap: Record<string, string> = {};
-    for (const ex of exercises) {
-      muscleMap[ex.slug] = ex.primaryMuscle;
-    }
-    for (const [slug, muscle] of Object.entries(extraMuscles)) muscleMap[slug] ??= muscle;
-
-    // Determine 4-week window ending on the reference week
-    const refDateStr = weekParam ?? getTodayDateIST();
-    const { windowStart, windowEnd } = calculateEffortAndBalance({
-      sets: [],
-      exerciseMuscleMap: muscleMap,
-      referenceDate: refDateStr,
-    }).fourWeekVolume;
-
-    // Find all active sessions in this 4-week window
-    const sessions = await Session.find({
-      date: { $gte: windowStart, $lte: windowEnd },
-      ...liveSessionFilter,
-    });
-
-    const sessionIds = sessions.map((s) => s._id);
-    const sessionDateMap = new Map<string, string>();
-    for (const s of sessions) {
-      sessionDateMap.set(String(s._id), s.date);
-    }
-
-    // Find all non-deleted sets for these sessions
-    const sets =
-      sessionIds.length > 0
-        ? await SetLog.find({ sessionId: { $in: sessionIds }, deletedAt: { $exists: false } })
-        : [];
-
-    const timedSets = sets.map((s) => ({
-      date: sessionDateMap.get(String(s.sessionId)) ?? '',
-      exercise: s.exercise,
-      rir: s.rir,
-      isWarmup: s.isWarmup,
-      reps: s.reps ?? 0,
-      status: s.status as SetStatus | undefined,
-    }));
-
-    const result = calculateEffortAndBalance({
-      customBands: (await Settings.findOne())?.targets,
-      sets: timedSets,
-      exerciseMuscleMap: muscleMap,
-      referenceDate: refDateStr,
-    });
-
-    res.status(200).json(result);
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+    res.status(200).json(await loadEffortBalance(weekParam));
+  } catch {
+    res.status(500).json({ error: 'Could not load insights' });
   }
 });
 
 // GET /insights/readiness — calculates transparent readiness score with component breakdown
 insightsRouter.get('/insights/readiness', requireAuth, async (_req, res) => {
   try {
-    const todayStr = getTodayDateIST();
-
-    // Latest daily logs (up to 7 days for rolling sleep average)
-    const dailyLogs = await DailyLog.find().sort({ date: -1 }).limit(7);
-    const latestLog = dailyLogs[0];
-    const sleepHours = latestLog?.sleepHours ?? null;
-
-    const sleeps = dailyLogs
-      .map((l) => l.sleepHours)
-      .filter((s): s is number => typeof s === 'number' && s > 0);
-    const recentAvgSleep =
-      sleeps.length > 0
-        ? Math.round((sleeps.reduce((a, b) => a + b, 0) / sleeps.length) * 10) / 10
-        : null;
-
-    // Most recent completed session
-    const lastSession = await Session.findOne(completedFilter).sort({ date: -1, startedAt: -1 });
-    const lastSessionFatigue = lastSession?.fatigue ?? null;
-
-    let daysSinceLastSession: number | null = null;
-    if (lastSession?.date) {
-      const todayDate = new Date(todayStr + 'T12:00:00Z');
-      const sessionDate = new Date(lastSession.date + 'T12:00:00Z');
-      const diffMs = todayDate.getTime() - sessionDate.getTime();
-      daysSinceLastSession = Math.max(0, Math.floor(diffMs / (1000 * 60 * 60 * 24)));
-    }
-
-    const readiness = calculateReadinessScore({
-      sleepHours,
-      recentAvgSleep,
-      lastSessionFatigue,
-      daysSinceLastSession,
-    });
-
-    res.status(200).json({ readiness });
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+    res.status(200).json({ readiness: await loadReadiness() });
+  } catch {
+    res.status(500).json({ error: 'Could not load insights' });
   }
 });
 
@@ -743,8 +538,8 @@ insightsRouter.get('/insights/pr-timeline', requireAuth, async (_req, res) => {
 
     const events = await loadPRTimeline(exerciseMap);
     res.status(200).json({ events });
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+  } catch {
+    res.status(500).json({ error: 'Could not load insights' });
   }
 });
 
@@ -837,8 +632,8 @@ insightsRouter.get('/insights/weekly-review', requireAuth, async (req, res) => {
       metrics,
       summary,
     });
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+  } catch {
+    res.status(500).json({ error: 'Could not load insights' });
   }
 });
 
@@ -891,8 +686,8 @@ insightsRouter.get('/insights/skip-reasons', requireAuth, async (req, res) => {
     breakdown.sort((a, b) => b.count - a.count);
 
     res.status(200).json({ weekStart, weekEnd, breakdown });
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+  } catch {
+    res.status(500).json({ error: 'Could not load insights' });
   }
 });
 
@@ -937,8 +732,8 @@ insightsRouter.get('/insights/most-skipped-exercises', requireAuth, async (_req,
       .sort((a, b) => b.count - a.count);
 
     res.status(200).json({ exercises: result });
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+  } catch {
+    res.status(500).json({ error: 'Could not load insights' });
   }
 });
 
@@ -1006,8 +801,8 @@ insightsRouter.get('/insights/planned-vs-completed-sets', requireAuth, async (re
     result.sort((a, b) => a.muscle.localeCompare(b.muscle));
 
     res.status(200).json({ weekStart, weekEnd, muscles: result });
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+  } catch {
+    res.status(500).json({ error: 'Could not load insights' });
   }
 });
 
@@ -1020,8 +815,8 @@ insightsRouter.get('/insights/adherence', requireAuth, async (req, res) => {
 
     const { adherence, weeklyBreakdown } = await loadAdherence(weeks);
     res.status(200).json({ ...adherence, weeklyBreakdown });
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+  } catch {
+    res.status(500).json({ error: 'Could not load insights' });
   }
 });
 import { performedPlan } from '@fitness-app/shared';

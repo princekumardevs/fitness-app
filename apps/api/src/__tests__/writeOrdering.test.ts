@@ -230,6 +230,52 @@ function barrier() {
   return { signal, reached };
 }
 
+it('preserves omitted skip fields and clears explicit nulls on both sessions and sets', async () => {
+  const key = 'skip-fields';
+  const child = 'skip-fields-set';
+  const skip = { skipReason: 'injury_pain', skipNote: 'rest', bodyArea: 'wrist', severity: 3 };
+  await sync(
+    ordered('session', key, 0, session),
+    ordered('set', child, 1, { ...set, sessionId: key }),
+    ordered('session', key, 2, skip),
+    ordered('set', child, 3, skip),
+  );
+  const read = () =>
+    Promise.all([
+      Session.findOne({ clientId: key }).lean().orFail(),
+      SetLog.findOne({ clientId: child }).lean().orFail(),
+    ]);
+  expect(await read()).toMatchObject([skip, skip]);
+  const clear = { skipNote: null, severity: null };
+  await sync(ordered('session', key, 4, clear), ordered('set', child, 5, clear));
+  for (const row of await read()) {
+    expect(row).toMatchObject({ skipReason: 'injury_pain', bodyArea: 'wrist' });
+    expect(row.skipNote).toBeUndefined();
+    expect(row.severity).toBeUndefined();
+  }
+});
+
+it('releases the session lock after a rejected restore and continues with its child', async () => {
+  const key = 'restore-after-conflict';
+  const child = 'restored-child';
+  await sync(
+    ordered('session', key, 0, session),
+    ordered('set', child, 1, { ...set, sessionId: key }),
+    ordered('session', key, 2, {}, 'delete'),
+  );
+  const invalid = ordered('session', key, 3, { deletedAt: null, fatigue: 6 });
+  const restore = ordered('session', key, 4, { deletedAt: null });
+  const edit = ordered('set', child, 5, { sessionId: key, reps: 12 });
+  expect(await sync(invalid, restore, edit)).toMatchObject([
+    { id: invalid.id, status: 'conflict' },
+    { id: restore.id, status: 'applied' },
+    { id: edit.id, status: 'applied' },
+  ]);
+  const saved = await SetLog.findOne({ clientId: child }).orFail();
+  expect(saved.deletedAt).toBeUndefined();
+  expect(saved.reps).toBe(12);
+});
+
 it('serializes a restore that read the parent before an overlapping delete committed', async () => {
   const key = 'race-parent';
   await sync(
@@ -285,6 +331,23 @@ it('keeps a REST set undo newer than the acknowledged deletion on replay', async
   const newer = ordered('set', key, 5, {}, 'delete');
   expect(await sync(newer)).toMatchObject([{ status: 'applied' }]);
   expect((await SetLog.findById(key))?.deletedAt?.toISOString()).toBe(newer.updatedAt);
+});
+
+it('keeps daily results ordered across invalid edits, stale deletes and delete replay', async () => {
+  const date = '2023-03-19';
+  const id = 'daily-' + date;
+  const newer = ordered('daily', id, 2, { date, steps: 300 });
+  const stale = ordered('daily', id, 1, {}, 'delete');
+  const invalid = ordered('daily', id, 3, { date, steps: -1 });
+  const remove = ordered('daily', id, 4, {}, 'delete');
+  expect(await sync(newer, stale, invalid, remove)).toMatchObject([
+    { id: newer.id, status: 'applied' },
+    { id: stale.id, status: 'skipped' },
+    { id: invalid.id, status: 'conflict' },
+    { id: remove.id, status: 'applied' },
+  ]);
+  expect(await DailyLog.exists({ date })).toBeNull();
+  expect(await sync(remove)).toEqual([{ id: remove.id, status: 'applied' }]);
 });
 
 it('binds confirmation to saved intake without replaying other fields or blocking concurrent edits', async () => {

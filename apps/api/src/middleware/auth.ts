@@ -25,7 +25,7 @@ export function requireAuth(req: Request, res: Response, next: NextFunction): vo
 
   const secret = process.env['JWT_SECRET'];
   if (!secret) {
-    res.status(500).json({ error: 'JWT_SECRET is not configured' });
+    res.status(500).json({ error: 'Authentication unavailable' });
     return;
   }
 

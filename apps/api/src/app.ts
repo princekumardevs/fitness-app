@@ -80,6 +80,18 @@ app.use('/api/v1', measurementsRouter);
 app.use('/api/v1', exportRouter);
 app.use('/api/v1', coachRouter);
 
+// Express's default error page can include parser details and stack traces.
+const apiErrorHandler: express.ErrorRequestHandler = (err, _req, res, next) => {
+  if (res.headersSent) return next(err);
+  const status = err?.status ?? err?.statusCode;
+  if (Number.isInteger(status) && status >= 400 && status < 500) {
+    res.status(status).json({ error: status === 413 ? 'Request too large' : 'Invalid request' });
+    return;
+  }
+  res.status(500).json({ error: 'Internal server error' });
+};
+app.use('/api/v1', apiErrorHandler);
+
 // Serve frontend in production / single-service deployment if built
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

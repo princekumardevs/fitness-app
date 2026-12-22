@@ -143,7 +143,7 @@ todayRouter.get('/today', requireAuth, async (req, res) => {
       activeSession: activeSessionWithSets,
       suggestions,
     });
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+  } catch {
+    res.status(500).json({ error: 'Could not load today’s workout' });
   }
 });

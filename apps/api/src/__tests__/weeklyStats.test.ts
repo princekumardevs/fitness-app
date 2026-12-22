@@ -1,10 +1,11 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterAll } from 'vitest';
 import request from 'supertest';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import jwt from 'jsonwebtoken';
 import { app } from '../app.js';
 import { connectDb, disconnectDb } from '../db.js';
 import { DailyLog } from '../models/DailyLog.js';
+import { get_weekly_stats } from '../services/coachTools.js';
 
 describe('Weekly Stats Insights API (GET /api/v1/insights/weekly-stats)', () => {
   let mongod: MongoMemoryServer;
@@ -16,6 +17,10 @@ describe('Weekly Stats Insights API (GET /api/v1/insights/weekly-stats)', () => 
 
     mongod = await MongoMemoryServer.create();
     await connectDb(mongod.getUri());
+  });
+
+  beforeEach(async () => {
+    await DailyLog.deleteMany({});
   });
 
   afterAll(async () => {
@@ -42,6 +47,7 @@ describe('Weekly Stats Insights API (GET /api/v1/insights/weekly-stats)', () => 
       projection8: null,
       maintenance: null,
     });
+    expect(await get_weekly_stats()).toEqual({ ...res.body, message: 'No daily logs found.' });
   });
 
   it('returns weekly rows, trend band, and flags sparse weeks', async () => {
@@ -78,5 +84,25 @@ describe('Weekly Stats Insights API (GET /api/v1/insights/weekly-stats)', () => 
     expect(res.body.rows[0].calAvg).toBe(2550);
     expect(res.body.trendBand).toHaveLength(2);
     expect(res.body.maintenance).toBeNull(); // < 3 weeks
+  });
+
+  it('limits Coach to the last eight weeks of Insights after computing the full trend', async () => {
+    await DailyLog.insertMany(
+      Array.from({ length: 70 }, (_, day) => ({
+        date: new Date(Date.UTC(2026, 0, 5 + day)).toISOString().slice(0, 10),
+        weightKg: day % 6 ? 65 + day / 20 : null,
+        calories: 2400 + day,
+      })),
+    );
+    const { body } = await request(app)
+      .get('/api/v1/insights/weekly-stats')
+      .set('Cookie', [`token=${authToken}`])
+      .expect(200);
+    expect(body.rows).toHaveLength(10);
+    expect(body.rateHistory.length).toBeGreaterThan(8);
+    expect(await get_weekly_stats()).toEqual({
+      rows: body.rows.slice(-8),
+      rateHistory: body.rateHistory.slice(-8),
+    });
   });
 });

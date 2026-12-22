@@ -47,9 +47,8 @@ measurementsRouter.put(
       );
 
       res.status(200).json(updated);
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Failed to save measurement';
-      res.status(500).json({ error: message });
+    } catch {
+      res.status(500).json({ error: 'Failed to save measurement' });
     }
   },
 );
@@ -72,9 +71,8 @@ measurementsRouter.get(
     try {
       const list = await Measurement.find(query).sort({ date: 1 }).lean();
       res.status(200).json(list);
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Failed to fetch measurements';
-      res.status(500).json({ error: message });
+    } catch {
+      res.status(500).json({ error: 'Failed to fetch measurements' });
     }
   },
 );

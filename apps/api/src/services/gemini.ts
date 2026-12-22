@@ -114,7 +114,7 @@ export async function parseWorkoutTextWithGemini(
       return {
         raw: text,
         sets: [],
-        warnings: ['AI response failed validation: ' + zodResult.error.message],
+        warnings: ['AI response failed validation'],
       };
     }
 

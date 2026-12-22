@@ -127,7 +127,7 @@ describe('LLM Service — parseWorkoutTextWithGemini', () => {
     const result = await parseWorkoutTextWithGemini('incline 15kg', catalog);
 
     expect(result.sets).toHaveLength(0);
-    expect(result.warnings?.[0]).toContain('AI response failed validation');
+    expect(result.warnings).toEqual(['AI response failed validation']);
   });
 
   it('flags unknown exercise not found in catalog', async () => {

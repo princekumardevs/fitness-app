@@ -7,6 +7,7 @@ import { connectDb, disconnectDb } from '../db.js';
 import { Exercise } from '../models/Exercise.js';
 import { Session } from '../models/Session.js';
 import { SetLog } from '../models/SetLog.js';
+import { get_effort_balance } from '../services/coachTools.js';
 
 describe('Effort & Balance API (GET /api/v1/insights/effort-balance)', () => {
   let mongod: MongoMemoryServer;
@@ -273,5 +274,9 @@ describe('Effort & Balance API (GET /api/v1/insights/effort-balance)', () => {
     expect(res.body.balanceRatios.quadHamstring.hamstringSets).toBe(4);
     expect(res.body.balanceRatios.quadHamstring.ratio).toBe(1.0);
     expect(res.body.balanceRatios.quadHamstring.status).toBe('balanced');
+    expect(await get_effort_balance({ week: '2026-11-20' })).toEqual({
+      referenceDate: '2026-11-20',
+      ...res.body,
+    });
   });
 });

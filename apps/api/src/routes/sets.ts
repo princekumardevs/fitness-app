@@ -124,7 +124,11 @@ setsRouter.post('/sessions/:id/sets', requireAuth, async (req, res) => {
     );
     res.status(200).json(updated ?? (await SetLog.findById(existing._id)));
   } catch (err) {
-    res.status(err instanceof IdentityError ? 400 : 500).json({ error: (err as Error).message });
+    if (err instanceof IdentityError) {
+      res.status(400).json({ error: err.message });
+      return;
+    }
+    res.status(500).json({ error: 'Could not save set' });
   }
 });
 
@@ -158,8 +162,8 @@ setsRouter.patch('/sessions/:id/reorder', requireAuth, async (req, res) => {
     );
 
     res.status(200).json({ ok: true });
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+  } catch {
+    res.status(500).json({ error: 'Could not reorder sets' });
   }
 });
 
@@ -206,7 +210,7 @@ setsRouter.patch('/sets/:id', requireAuth, async (req, res) => {
       res.status(409).json({ error: err.message });
       return;
     }
-    res.status(500).json({ error: (err as Error).message });
+    res.status(500).json({ error: 'Could not update set' });
   }
 });
 
@@ -254,8 +258,8 @@ setsRouter.patch('/sets/:id/skip', requireAuth, async (req, res) => {
     }
 
     res.status(200).json(updated);
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+  } catch {
+    res.status(500).json({ error: 'Could not skip set' });
   }
 });
 
@@ -292,8 +296,8 @@ setsRouter.patch('/sets/:id/unskip', requireAuth, async (req, res) => {
     }
 
     res.status(200).json(updated);
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+  } catch {
+    res.status(500).json({ error: 'Could not undo skipped set' });
   }
 });
 
@@ -319,8 +323,8 @@ setsRouter.delete('/sets/:id', requireAuth, async (req, res) => {
     }
 
     res.status(200).json({ ok: true });
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+  } catch {
+    res.status(500).json({ error: 'Could not delete set' });
   }
 });
 
@@ -362,8 +366,8 @@ setsRouter.post('/sets/:id/restore', requireAuth, async (req, res) => {
     }
 
     res.status(200).json(updated);
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+  } catch {
+    res.status(500).json({ error: 'Could not restore set' });
   }
 });
 
@@ -407,7 +411,7 @@ setsRouter.get('/exercises/:slug/last-sets', requireAuth, async (req, res) => {
       sessionDate: null,
       sets: [],
     });
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+  } catch {
+    res.status(500).json({ error: 'Could not load previous sets' });
   }
 });

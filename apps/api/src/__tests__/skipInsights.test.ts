@@ -20,7 +20,7 @@ import { SetLog, type ISetLog } from '../models/SetLog.js';
 import { Exercise } from '../models/Exercise.js';
 import { PlanDay } from '../models/PlanDay.js';
 import { loadAdherence } from '../services/adherence.js';
-import { get_exercise_history, get_volume } from '../services/coachTools.js';
+import { get_deload, get_exercise_history, get_volume } from '../services/coachTools.js';
 
 let mongod: MongoMemoryServer;
 let token: string;
@@ -145,8 +145,11 @@ describe('historical completion', () => {
     expect(lifts.body.history).toHaveLength(3);
     expect(lifts.body.maxLoad).toBe(12);
     expect((await insights('adherence')).body.completedSessions).toBe(3);
-    expect((await insights('volume')).body.totalHardSets).toBe(4);
-    expect(await get_volume()).toMatchObject({ totalHardSets: 4 });
+    const volume = (await insights('volume')).body;
+    expect(volume.totalHardSets).toBe(4);
+    const coachVolume = await get_volume();
+    expect(coachVolume).toMatchObject({ totalHardSets: 4 });
+    expect(coachVolume).toEqual(volume);
     expect(await get_exercise_history({ exerciseSlug: 'squat' })).toMatchObject({
       bestSet: { load: 12 },
     });
@@ -541,6 +544,15 @@ it('compares the last two completed workouts with working sets for deload', asyn
     .set('Authorization', 'Bearer ' + token)
     .expect(200);
   expect(body).toMatchObject({ suggestDeload: true, dropCount: 3 });
+  expect(await get_deload()).toEqual({
+    suggestDeload: true,
+    suggestEasyReturn: body.suggestEasyReturn,
+    message: body.reason,
+    reasons: body.structuredReasons,
+    actions: body.actions,
+    overallSeverity: body.overallSeverity,
+    formula: body.formula,
+  });
 });
 
 it('orders same-day PRs by workout start and set index, preserving per-hand loads', async () => {

@@ -48,8 +48,8 @@ planRouter.get('/plan', requireAuth, async (_req, res) => {
   try {
     const days = await PlanDay.find().sort({ key: 1 }).lean();
     res.status(200).json(days);
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+  } catch {
+    res.status(500).json({ error: 'Could not load plan' });
   }
 });
 
@@ -88,7 +88,7 @@ planRouter.put('/plan/:key', requireAuth, async (req, res) => {
     }
 
     res.status(200).json(updated);
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+  } catch {
+    res.status(500).json({ error: 'Could not save plan' });
   }
 });

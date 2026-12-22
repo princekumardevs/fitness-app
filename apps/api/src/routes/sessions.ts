@@ -228,8 +228,8 @@ sessionsRouter.get('/sessions', requireAuth, async (req, res) => {
     }
     const sessions = await Session.find(filter).sort({ date: -1, startedAt: -1 }).lean();
     res.status(200).json(sessions);
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+  } catch {
+    res.status(500).json({ error: 'Could not load sessions' });
   }
 });
 
@@ -298,8 +298,8 @@ sessionsRouter.get('/sessions/history', requireAuth, async (req, res) => {
       : null;
 
     res.status(200).json({ sessions: enriched, nextCursor });
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+  } catch {
+    res.status(500).json({ error: 'Could not load session history' });
   }
 });
 
@@ -327,8 +327,8 @@ sessionsRouter.get('/sessions/recycle-bin', requireAuth, async (req, res) => {
     const enriched = sessions.map((s) => ({ ...s, setCount: bySession.get(String(s._id)) ?? 0 }));
 
     res.status(200).json(enriched);
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+  } catch {
+    res.status(500).json({ error: 'Could not load deleted sessions' });
   }
 });
 
@@ -429,7 +429,11 @@ sessionsRouter.post('/sessions', requireAuth, async (req, res) => {
 
     res.status(201).json(responseBody);
   } catch (err) {
-    res.status(err instanceof IdentityError ? 400 : 500).json({ error: (err as Error).message });
+    if (err instanceof IdentityError) {
+      res.status(400).json({ error: err.message });
+      return;
+    }
+    res.status(500).json({ error: 'Could not save session' });
   }
 });
 
@@ -502,8 +506,8 @@ sessionsRouter.get('/sessions/:id', requireAuth, async (req, res) => {
       lastSetsByExercise,
       previousSession: previousSession ? { ...previousSession, sets: previousSessionSets } : null,
     });
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+  } catch {
+    res.status(500).json({ error: 'Could not load session' });
   }
 });
 
@@ -621,7 +625,7 @@ sessionsRouter.patch('/sessions/:id', requireAuth, async (req, res) => {
       res.status(409).json({ error: err.message });
       return;
     }
-    res.status(500).json({ error: (err as Error).message });
+    res.status(500).json({ error: 'Could not update session' });
   }
 });
 
@@ -700,7 +704,7 @@ sessionsRouter.patch('/sessions/:id/exercises/:slug', requireAuth, async (req, r
       res.status(409).json({ error: err.message });
       return;
     }
-    res.status(500).json({ error: (err as Error).message });
+    res.status(500).json({ error: 'Could not update exercise' });
   }
 });
 
@@ -728,8 +732,8 @@ sessionsRouter.delete('/sessions/:id', requireAuth, async (req, res) => {
     );
 
     res.status(200).json({ ok: true });
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+  } catch {
+    res.status(500).json({ error: 'Could not delete session' });
   }
 });
 
@@ -784,8 +788,8 @@ sessionsRouter.post('/sessions/:id/duplicate', requireAuth, async (req, res) => 
     );
 
     res.status(201).json({ ...newSession.toObject(), sets: newSets });
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+  } catch {
+    res.status(500).json({ error: 'Could not duplicate session' });
   }
 });
 
@@ -822,7 +826,7 @@ sessionsRouter.post('/sessions/:id/restore', requireAuth, async (req, res) => {
 
     const restored = await Session.findById(id).lean();
     res.status(200).json(restored);
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
+  } catch {
+    res.status(500).json({ error: 'Could not restore session' });
   }
 });

@@ -1,4 +1,19 @@
-import { skills, type DeloadSession } from '@fitness-app/shared';
+import {
+  calculateEffortAndBalance,
+  calculateFourWeekVolume,
+  calculateReadinessScore,
+  calculateWeeklyVolume,
+  evaluateDeload,
+  evaluateStructuredDeload,
+  extraMuscles,
+  getTodayDateIST,
+  getWeekRange,
+  shiftDateIST,
+  skills,
+  type DeloadSession,
+} from '@fitness-app/shared';
+import { Exercise } from '../models/Exercise.js';
+import { Settings } from '../models/Settings.js';
 import { Session, type ISession } from '../models/Session.js';
 import { SetLog } from '../models/SetLog.js';
 import { DailyLog } from '../models/DailyLog.js';
@@ -54,7 +69,75 @@ export function analyticsStatus({ status, finishedAt }: Pick<ISession, 'status' 
   return status;
 }
 
-export async function loadDeloadSessions(): Promise<DeloadSession[]> {
+export async function loadReadiness() {
+  const today = getTodayDateIST();
+  const logs = await DailyLog.find({ date: { $gte: shiftDateIST(today, -6), $lte: today } })
+    .select('date sleepHours')
+    .lean();
+  const sleeps = logs
+    .map((log) => log.sleepHours)
+    .filter((hours): hours is number => typeof hours === 'number' && hours > 0);
+  const recentAvgSleep = sleeps.length
+    ? Math.round((sleeps.reduce((a, b) => a + b, 0) / sleeps.length) * 10) / 10
+    : null;
+
+  // Recovery spacing needs the last completed session even after a week off.
+  const lastSession = await Session.findOne({ ...completedFilter, date: { $lte: today } })
+    .sort({ date: -1, startedAt: -1 })
+    .select('date fatigue')
+    .lean();
+  return calculateReadinessScore({
+    sleepHours: logs.find((log) => log.date === today)?.sleepHours ?? null,
+    recentAvgSleep,
+    lastSessionFatigue: lastSession?.fatigue ?? null,
+    daysSinceLastSession: lastSession?.date
+      ? (Date.parse(today) - Date.parse(lastSession.date)) / 86_400_000
+      : null,
+  });
+}
+
+async function loadLiveVolumeInputs(start: string, end: string) {
+  const sessions = await Session.find({ date: { $gte: start, $lte: end }, ...liveSessionFilter });
+  const sets = sessions.length
+    ? await SetLog.find({
+        sessionId: { $in: sessions.map((s) => s._id) },
+        deletedAt: { $exists: false },
+      })
+    : [];
+  const muscleMap = { ...extraMuscles };
+  for (const exercise of await Exercise.find()) {
+    muscleMap[exercise.slug] = exercise.primaryMuscle;
+  }
+  const targets = (await Settings.findOne())?.targets ?? undefined;
+  return { sessions, sets, muscleMap, targets };
+}
+
+export async function loadWeeklyVolume(week = getTodayDateIST()) {
+  const { weekStart, weekEnd } = getWeekRange(week);
+  const { sets, muscleMap, targets } = await loadLiveVolumeInputs(weekStart, weekEnd);
+  return calculateWeeklyVolume(sets, muscleMap, targets, week);
+}
+
+export async function loadEffortBalance(referenceDate = getTodayDateIST()) {
+  const { windowStart, windowEnd } = calculateFourWeekVolume([], {}, referenceDate);
+  const { sessions, sets, muscleMap, targets } = await loadLiveVolumeInputs(windowStart, windowEnd);
+  const dates = new Map(sessions.map((s) => [String(s._id), s.date]));
+  return calculateEffortAndBalance({
+    referenceDate,
+    customBands: targets,
+    exerciseMuscleMap: muscleMap,
+    sets: sets.map((s) => ({
+      date: dates.get(String(s.sessionId)) ?? '',
+      exercise: s.exercise,
+      rir: s.rir,
+      isWarmup: s.isWarmup,
+      reps: s.reps ?? 0,
+      status: s.status,
+    })),
+  });
+}
+
+async function loadDeloadSessions(): Promise<DeloadSession[]> {
   const ids = await SetLog.distinct('sessionId', workingSetFilter);
   const sessions = await Session.find({ ...completedFilter, _id: { $in: ids } })
     .sort({ date: -1, startedAt: -1 })
@@ -74,4 +157,26 @@ export async function loadDeloadSessions(): Promise<DeloadSession[]> {
       };
     }),
   );
+}
+
+export async function loadDeload() {
+  const recentSessions = await loadDeloadSessions();
+  const { weekStart, weekEnd } = getWeekRange();
+  const skippedDaysInWeek = await Session.find({
+    date: { $gte: weekStart, $lte: weekEnd },
+    status: 'skipped',
+    skipReason: { $in: ['sick', 'injury_pain'] },
+    deletedAt: { $exists: false },
+  });
+  const logs = await DailyLog.find().sort({ date: -1 }).limit(7);
+  const sleeps = logs
+    .map((log) => log.sleepHours)
+    .filter((hours): hours is number => typeof hours === 'number' && hours > 0);
+  const recentAvgSleep = sleeps.length
+    ? Math.round((sleeps.reduce((a, b) => a + b, 0) / sleeps.length) * 10) / 10
+    : undefined;
+  return {
+    recommendation: evaluateDeload({ recentSessions, recentAvgSleep, skippedDaysInWeek }),
+    structured: evaluateStructuredDeload({ recentSessions, recentAvgSleep }),
+  };
 }

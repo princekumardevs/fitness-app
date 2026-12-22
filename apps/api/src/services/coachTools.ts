@@ -1,4 +1,3 @@
-import { weightsFor } from './workoutHistory.js';
 import {
   scheduledDays,
   isSkill,
@@ -7,39 +6,27 @@ import {
   bodyweight,
   getDayKeyFromDate,
   performedPlan,
-  shiftDateIST,
   timed,
 } from '@fitness-app/shared';
 import {
   analyticsStatus,
   completedFilter,
-  liveSessionFilter,
-  loadDeloadSessions,
+  loadDeload,
+  loadEffortBalance,
+  loadReadiness,
+  loadWeeklyVolume,
+  weightsFor,
   workingSetFilter,
 } from './workoutHistory.js';
 import { loadAdherence } from './adherence.js';
+import { loadWeeklyStats, loadWeightTrend } from './dailyStats.js';
 import { nutritionFacts } from './nutritionCoach.js';
 import { Settings } from '../models/Settings.js';
 import type { ToolDefinition } from './llm/types.js';
 import {
-  computeWeightTrend,
-  computeWeeklyRows,
-  computeWeeklyRateHistory,
-  calculateWeeklyVolume,
-  calculateEffortAndBalance,
-  calculateReadinessScore,
-  evaluateDeload,
-  evaluateStructuredDeload,
   calculateExerciseDetail,
   getTodayDateIST,
-  getWeekRange,
-  type DailyWeightEntry,
-  type DailyLogEntry,
-  type DeloadSession,
   type ExerciseSessionInput,
-  type SessionStatus,
-  type SkipReason,
-  type SetStatus,
 } from '@fitness-app/shared';
 import { DailyLog } from '../models/DailyLog.js';
 import { Session } from '../models/Session.js';
@@ -62,14 +49,7 @@ export function sanitizeUserNote(rawNote?: string | null): string | undefined {
 // ─── Individual Tool Implementations ─────────────────────────────────────────
 
 export async function get_weight_trend(args: { days?: number } = {}) {
-  const allLogs = await DailyLog.find().sort({ date: 1 });
-
-  const entries: DailyWeightEntry[] = allLogs.map((l) => ({
-    date: l.date,
-    weightKg: l.weightKg,
-  }));
-
-  const points = computeWeightTrend(entries);
+  const points = await loadWeightTrend();
   if (!points.some((p) => p.weightKg !== null))
     return { points: [], latest: null, message: 'No weight data logged yet.' };
   const daysLimit = args.days && args.days > 0 ? args.days : 30;
@@ -97,8 +77,8 @@ export async function get_weight_trend(args: { days?: number } = {}) {
 }
 
 export async function get_weekly_stats() {
-  const allLogs = await DailyLog.find().sort({ date: 1 });
-  if (allLogs.length === 0) {
+  const { rows, rateHistory } = await loadWeeklyStats();
+  if (rows.length === 0) {
     return {
       rows: [],
       trendBand: [],
@@ -109,24 +89,6 @@ export async function get_weekly_stats() {
       message: 'No daily logs found.',
     };
   }
-
-  const logEntries: DailyLogEntry[] = allLogs.map((l) => ({
-    date: l.date,
-    weightKg: l.weightKg ?? null,
-    calories: l.calories ?? null,
-    proteinG: l.proteinG ?? null,
-    steps: l.steps ?? null,
-    sleepHours: l.sleepHours ?? null,
-  }));
-
-  const rows = computeWeeklyRows(logEntries);
-
-  const weightEntries: DailyWeightEntry[] = logEntries.map((l) => ({
-    date: l.date,
-    weightKg: l.weightKg,
-  }));
-  const trendPoints = computeWeightTrend(weightEntries);
-  const rateHistory = computeWeeklyRateHistory(trendPoints);
 
   return { rows: rows.slice(-8), rateHistory: rateHistory.slice(-8) };
 }
@@ -240,137 +202,18 @@ export async function get_exercise_history(args: { exerciseSlug: string }) {
 }
 
 export async function get_volume(args: { week?: string } = {}) {
-  const { weekStart, weekEnd } = calculateWeeklyVolume([], {}, undefined, args.week);
-
-  const sessions = await Session.find({
-    date: { $gte: weekStart, $lte: weekEnd },
-    ...liveSessionFilter,
-  });
-
-  const sessionIds = sessions.map((s) => s._id);
-  const sets =
-    sessionIds.length > 0
-      ? await SetLog.find({ sessionId: { $in: sessionIds }, deletedAt: { $exists: false } })
-      : [];
-
-  const exercises = await Exercise.find();
-  const muscleMap: Record<string, string> = { ...extraMuscles };
-  for (const ex of exercises) {
-    muscleMap[ex.slug] = ex.primaryMuscle;
-  }
-
-  const summary = calculateWeeklyVolume(
-    sets.map((s) => ({
-      exercise: s.exercise,
-      reps: s.reps,
-      rir: s.rir,
-      isWarmup: s.isWarmup,
-      status: s.status as SetStatus | undefined,
-      deletedAt: s.deletedAt ? s.deletedAt.toISOString() : undefined,
-    })),
-    muscleMap,
-    (await Settings.findOne())?.targets,
-    args.week,
-  );
-
-  return {
-    weekStart: summary.weekStart,
-    weekEnd: summary.weekEnd,
-    totalHardSets: summary.totalHardSets,
-    muscles: summary.muscles,
-  };
+  const { weekStart, weekEnd, totalHardSets, muscles } = await loadWeeklyVolume(args.week);
+  return { weekStart, weekEnd, totalHardSets, muscles };
 }
 
 export async function get_effort_balance(args: { week?: string } = {}) {
-  const exercises = await Exercise.find();
-  const muscleMap: Record<string, string> = { ...extraMuscles };
-  for (const ex of exercises) {
-    muscleMap[ex.slug] = ex.primaryMuscle;
-  }
-
-  const refDateStr = args.week ?? getTodayDateIST();
-  const { windowStart, windowEnd } = calculateEffortAndBalance({
-    sets: [],
-    exerciseMuscleMap: muscleMap,
-    referenceDate: refDateStr,
-  }).fourWeekVolume;
-
-  const sessions = await Session.find({
-    date: { $gte: windowStart, $lte: windowEnd },
-    ...liveSessionFilter,
-  });
-
-  const sessionIds = sessions.map((s) => s._id);
-  const sessionDateMap = new Map<string, string>();
-  for (const s of sessions) {
-    sessionDateMap.set(String(s._id), s.date);
-  }
-
-  const sets =
-    sessionIds.length > 0
-      ? await SetLog.find({ sessionId: { $in: sessionIds }, deletedAt: { $exists: false } })
-      : [];
-
-  const timedSets = sets.map((s) => ({
-    date: sessionDateMap.get(String(s.sessionId)) ?? '',
-    exercise: s.exercise,
-    rir: s.rir,
-    isWarmup: s.isWarmup,
-    reps: s.reps ?? 0,
-    status: s.status,
-  }));
-
-  const result = calculateEffortAndBalance({
-    customBands: (await Settings.findOne())?.targets,
-    sets: timedSets,
-    exerciseMuscleMap: muscleMap,
-    referenceDate: refDateStr,
-  });
-
-  return {
-    referenceDate: refDateStr,
-    effortShare: result.effortShare,
-    fourWeekVolume: result.fourWeekVolume,
-    balanceRatios: result.balanceRatios,
-  };
+  const referenceDate = args.week ?? getTodayDateIST();
+  const { effortShare, fourWeekVolume, balanceRatios } = await loadEffortBalance(referenceDate);
+  return { referenceDate, effortShare, fourWeekVolume, balanceRatios };
 }
 
 export async function get_readiness() {
-  const todayStr = getTodayDateIST();
-  const dailyLogs = await DailyLog.find({
-    date: { $gte: shiftDateIST(todayStr, -6), $lte: todayStr },
-  }).sort({ date: -1 });
-  const latestLog = dailyLogs.find((l) => l.date === todayStr);
-  const sleepHours = latestLog?.sleepHours ?? null;
-
-  const sleeps = dailyLogs
-    .map((l) => l.sleepHours)
-    .filter((s): s is number => typeof s === 'number' && s > 0);
-  const recentAvgSleep =
-    sleeps.length > 0
-      ? Math.round((sleeps.reduce((a, b) => a + b, 0) / sleeps.length) * 10) / 10
-      : null;
-
-  const lastSession = await Session.findOne({ ...completedFilter, date: { $lte: todayStr } }).sort({
-    date: -1,
-    startedAt: -1,
-  });
-  const lastSessionFatigue = lastSession?.fatigue ?? null;
-
-  let daysSinceLastSession: number | null = null;
-  if (lastSession?.date) {
-    const todayDate = new Date(todayStr + 'T12:00:00Z');
-    const sessionDate = new Date(lastSession.date + 'T12:00:00Z');
-    const diffMs = todayDate.getTime() - sessionDate.getTime();
-    daysSinceLastSession = Math.max(0, Math.floor(diffMs / (1000 * 60 * 60 * 24)));
-  }
-
-  const readiness = calculateReadinessScore({
-    sleepHours,
-    recentAvgSleep,
-    lastSessionFatigue,
-    daysSinceLastSession,
-  });
+  const readiness = await loadReadiness();
 
   if (!readiness) {
     return { readiness: null, message: 'Insufficient sleep/fatigue data to compute readiness.' };
@@ -522,41 +365,7 @@ export async function get_skips(args: { weeks?: number } = {}) {
 }
 
 export async function get_deload() {
-  const deloadSessions = await loadDeloadSessions();
-  const { weekStart, weekEnd } = getWeekRange();
-  const skippedThisWeek = await Session.find({
-    date: { $gte: weekStart, $lte: weekEnd },
-    status: 'skipped',
-    skipReason: { $in: ['sick', 'injury_pain'] },
-    deletedAt: { $exists: false },
-  });
-  const skippedDaysInWeek: DeloadSession[] = skippedThisWeek.map((s) => ({
-    date: s.date,
-    exerciseReps: {},
-    status: 'skipped' as SessionStatus,
-    skipReason: s.skipReason as SkipReason | undefined,
-  }));
-
-  const dailyLogs = await DailyLog.find().sort({ date: -1 }).limit(7);
-  const sleeps = dailyLogs
-    .map((l) => l.sleepHours)
-    .filter((s): s is number => typeof s === 'number' && s > 0);
-
-  const recentAvgSleep =
-    sleeps.length > 0
-      ? Math.round((sleeps.reduce((a, b) => a + b, 0) / sleeps.length) * 10) / 10
-      : undefined;
-
-  const recommendation = evaluateDeload({
-    recentSessions: deloadSessions,
-    recentAvgSleep,
-    skippedDaysInWeek,
-  });
-
-  const structured = evaluateStructuredDeload({
-    recentSessions: deloadSessions,
-    recentAvgSleep,
-  });
+  const { recommendation, structured } = await loadDeload();
 
   return {
     suggestDeload: recommendation.suggestDeload,

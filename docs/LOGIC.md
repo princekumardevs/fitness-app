@@ -115,7 +115,8 @@ Single source of truth for all calculations, rules, edge cases, rounding, null h
   - `Push = chest + side delts + triceps`; `Pull = lats + rear delts + biceps`. Optimal `0.80–1.25`.
   - `Quads` vs `Hamstrings`. Optimal `1.00–1.50`.
   - Returns `ratio: null` and `status: 'insufficient_data'` if denominator is `0` or minimum set threshold is not met (`push + pull < 4` or `quads + hamstrings < 3`).
-- **Readiness (0–100):** Weighted average of available components: Sleep (`0.45`: `min(100, round(sleep/8 * 100))`), Fatigue (`0.35`: `round((5 - fatigue)/4 * 100)`), Spacing (`0.20`: `0d=60, 1d=85, 2d=100, 3d=90, 4d+=80`). Requires at least sleep or fatigue; otherwise returns `null`. When any component is missing, includes a transparent `note` listing missing inputs rather than fabricating values.
+- **Readiness inputs:** Coach and Insights use today's logged sleep when available. Otherwise they average positive sleep entries from today and the previous six IST dates, rounded to one decimal place. Fatigue and rest days come from the latest completed session through today, even after more than a week off. Future dates are excluded.
+- **Readiness (0–100):** Weighted average of available components: Sleep (`0.45`: `min(100, round(sleep/8 * 100))`), Fatigue (`0.35`: `round((5 - fatigue)/4 * 100)`), Spacing (`0.20`: `0d=60, 1d=85, 2d+=100`). Requires at least sleep or fatigue; otherwise returns `null`. When any component is missing, includes a transparent `note` listing missing inputs rather than fabricating values.
 - **Weekly stats:** Monday–Sunday weeks. Field averages (`weightAvg`, `calAvg`, `stepsAvg`, `sleepAvg`) average over days with non-null data only. `proteinPerKg = weightAvg > 0 ? round((proteinAvg / weightAvg) * 100) / 100 : null`. Flags `qualityFlag: weights.length < 3` and `isPartialWeek: weekStart <= todayIST && todayIST <= weekEnd`.
 
 ---

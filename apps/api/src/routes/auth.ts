@@ -21,7 +21,7 @@ authRouter.post('/auth/login', (req, res) => {
   const storedHash = process.env['PASSCODE_HASH'];
 
   if (!storedHash) {
-    res.status(500).json({ error: 'PASSCODE_HASH is not configured' });
+    res.status(500).json({ error: 'Authentication unavailable' });
     return;
   }
 
@@ -33,7 +33,7 @@ authRouter.post('/auth/login', (req, res) => {
 
   const secret = process.env['JWT_SECRET'];
   if (!secret) {
-    res.status(500).json({ error: 'JWT_SECRET is not configured' });
+    res.status(500).json({ error: 'Authentication unavailable' });
     return;
   }
 
