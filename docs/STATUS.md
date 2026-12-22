@@ -1,5 +1,63 @@
 # FitTrack status
 
+## Final regression review · local (2026-12-22)
+
+The initial web run caught a timing issue in the Coach review test. It now waits for the suggestion button to become enabled before clicking. All 10 focused Coach tests and the full web rerun passed with zero React `act()` warnings and zero refused connections.
+
+967 tests passed (365 API, 322 web, 280 shared). Shared coverage thresholds, workspace and E2E typechecks, production builds, lint, changed-file formatting and diff checks passed. No Playwright, live checks or deployment.
+
+## React test warnings · local (2026-12-22)
+
+Updated six web test files to handle streamed Coach callbacks, filter toggles, equipment saves, nutrition confirmation and IndexedDB sync updates. Preserved assertions and warning reporting. No production code changed in this step.
+
+The initial run reproduced 27 `act()` warnings. A coverage run caught four intermittent warnings after the first fixes. After adjusting the delayed edit test, all 322 tests across 47 files passed in both normal and coverage runs with zero `act()` warnings and zero refused connections. Web typecheck, test lint, formatting and diff checks passed.
+
+## Phase 4 · Unused UI and daily statistics · local (2026-12-22)
+
+Removed `MaintenanceCard`, `WeeklyReviewCard` and `WeightStatsCard` with their nine dedicated tests after confirming no production callers and receiving approval. Removed the unused `Stepper`, generic `Skeleton` and ignored `DailyView` props. The workout controls in `SetRow` and the loading placeholder `CardSkeleton` remain in use.
+
+Coach and Insights share weight trends and weekly statistics through `services/dailyStats.ts`. Empty history and a ten-week comparison passed before and after consolidation. Coach still returns the last eight weeks.
+
+All 365 API tests passed. Web and shared suites passed with coverage enabled and unchanged thresholds. The web run reported 32 React `act()` warnings and zero refused connections. Workspace and E2E typechecks, API and web builds, lint, formatting and diff checks passed. No Playwright or live checks.
+
+## Phase 3 · Workout history and sync · local (2026-12-22)
+
+`useWorkoutHistory` owns history filters, pagination, record badges, session detail and recycle bin reads. `MainApp` retains navigation and workout mutations. `routes/sync.ts` validates batches, builds timestamp guards and processes operations in order. `routes/syncWorkout.ts` handles sessions and sets, including session lock release, parent checks and matching delete/restore cascades.
+
+New tests cover filter changes after pagination, a rejected restore followed by a successful restore and child edit, and omitted versus cleared skip fields. All 364 API and 331 web tests passed, including 64 focused API and 44 focused web tests. The web run reported 28 React `act()` warnings and no refused connections. Both typechecks and production builds, lint, formatting and diff checks passed. No Playwright or live checks.
+
+## Phase 3 · Daily log refactor · local (2026-12-22)
+
+`MainApp` delegates Daily reads, offline fallback, queue status and saves to `hooks/useDailyLog.ts`. The sync batch loop awaits `routes/syncDaily.ts` for each Daily operation and retains error handling and result ordering. Session and set writes are unchanged.
+
+New tests passed before and after extraction: the web client sends changed calories before confirmation using the same revision and omits unchanged steps; the API preserves result order through stale deletes, invalid updates and delete replay.
+
+All 362 API and 330 web tests passed. The web suite reported 32 React `act()` warnings and no refused connections. API and web typechecks and builds, lint, formatting and diff checks passed. No Playwright or live checks.
+
+## Phase 2 · Readiness consistency · local (2026-12-22)
+
+Coach and Insights now share `loadReadiness`. Today's sleep takes priority, with a fallback to the average of positive entries over seven IST calendar dates through today. Both use the latest completed session through today, even after a longer break. The score formula and response shapes are unchanged. Updated `LOGIC.md` to document these rules and the existing spacing score.
+
+The new midnight IST regression reproduced a score of 57 from future records when readiness should have been null. All 34 focused and 361 API tests passed. API typecheck, build, lint, formatting and diff checks passed. No live checks or Playwright.
+
+## Phase 1 · API error responses · local (2026-12-22)
+
+Replaced internal exception text in workout, plan, Today, Insights, measurement and sync responses. Preserved validation messages, identity conflicts and sync result ordering. Authentication failures hide configuration names, Quick Log omits schema diagnostics, and API parser errors return safe JSON with the original client error status.
+
+Nine new regression tests and a stricter Quick Log assertion reproduced the disclosures before the fixes. All 360 API tests passed with disposable storage and mocked providers. API typecheck and build, lint, formatting and diff checks passed. No live checks or Playwright. Readiness windows remain unchanged.
+
+## Working principles audit · local (2026-12-22)
+
+Scanned 304 tracked TypeScript and JavaScript files at `a4bf6e6`, including 146 application modules. Reviewed duplication, complex functions, unused exports, test isolation and change history. Of 139 non-merge commits touching application source, 88 also touched tests, fixtures or E2E files. Git cannot establish which assumptions were discussed or which checks ran for each change.
+
+Coach and Insights now share weekly volume, effort balance and deload reads in `workoutHistory.ts`. Synthetic comparisons passed before and after consolidation. Each caller retains its response fields. The App branding test now mocks the six startup requests and verifies the passcode prompt.
+
+Validation: 351 API, 329 web and 280 shared tests passed. After correcting the Coach result type, 61 affected API tests passed again. No refused localhost requests in the final web run. Shared coverage thresholds, lint, workspace and E2E typechecks, builds, formatting and diff checks passed. No Playwright or live checks.
+
+Findings at the time of the audit (see Phases 3 and 4 above):
+
+- `MainApp` and the sync handler combine multiple workflows. Keep changes tied to tested behavior, especially queue ordering. `MaintenanceCard`, `WeeklyReviewCard` and `WeightStatsCard` have test callers only; `Stepper` and `Skeleton` are re-exported without an identified consumer. Left intact.
+
 ## Coach and Quick Log · local checkpoint (2026-12-21)
 
 Local changes on `5a290d2` add compact workout and plan context, read-only training reviews with streamed commentary, a saved `Remember:` preference in chat history, offline activity, rest cues and optional on-device dictation. [Setup and privacy](../README.md#optional-coach-and-quick-log). Groq remains the default. Backup providers now require explicit selection. Cloudflare Workers AI is available with separate server credentials. Existing explicit Gemini settings remain effective. No added endpoints, schema changes, dependencies or deployment.
