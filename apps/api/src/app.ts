@@ -22,6 +22,7 @@ import { logParserRouter } from './routes/logParser.js';
 import { measurementsRouter } from './routes/measurements.js';
 import { exportRouter } from './routes/export.js';
 import { coachRouter } from './routes/coach.js';
+import { lifeosRouter } from './routes/lifeos.js';
 
 export const app = express();
 
@@ -33,6 +34,9 @@ app.use(compression());
 
 // Security headers
 app.use(helmet());
+
+// Server-to-server only. Reject bodies and unsupported methods before CORS and parsers.
+app.use('/api/v1', lifeosRouter);
 
 // CORS configuration
 const allowedOrigins = process.env['CORS_ORIGIN']

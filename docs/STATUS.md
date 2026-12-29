@@ -1,5 +1,11 @@
 # FitTrack status
 
+## Phase 9A · LifeOS summary · local (2026-12-29)
+
+Added the optional [read-only summary](LIFEOS_INTEGRATION.md) on `cf0737d`. The dedicated bearer digest is required only for this route. The API shares Today selection, Activity evidence and calorie confirmation rules, returns synchronized data only and makes no storage changes. No credentials provisioned, migration, dependency change, live checks, Playwright or deployment.
+
+Node 24.24.0 in an isolated copy: baseline 967 tests; final 984 passed (380 API, 322 web, 282 shared). Both documented examples matched the built service on disposable MongoDB. Shared and web coverage, shared thresholds, workspace typechecks, lint and production builds passed. Chart sizing warnings and mocked Coach failures matched baseline. Hosted configuration, proxy and access checks require separate approval.
+
 ## Final regression review · local (2026-12-22)
 
 The initial web run caught a timing issue in the Coach review test. It now waits for the suggestion button to become enabled before clicking. All 10 focused Coach tests and the full web rerun passed with zero React `act()` warnings and zero refused connections.

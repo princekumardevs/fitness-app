@@ -12,7 +12,7 @@ import {
   type NutritionReview,
 } from '@fitness-app/shared';
 import { mongoose } from '../db.js';
-import { DailyLog } from '../models/DailyLog.js';
+import { caloriesConfirmed, DailyLog } from '../models/DailyLog.js';
 import { Settings } from '../models/Settings.js';
 import { transactionOptions } from './nutritionTransaction.js';
 
@@ -81,8 +81,7 @@ async function calculate(goal: NutritionGoal | undefined, now: Date, session: Cl
     date: d.date,
     weightKg: d.weightKg ?? null,
     calories: d.calories ?? null,
-    caloriesComplete:
-      d.calories != null && d.caloriesComplete === true && d.calories === d.confirmedCalories,
+    caloriesComplete: caloriesConfirmed(d),
   }));
   const evidenceKey = hash([
     algorithm,

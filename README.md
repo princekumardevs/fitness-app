@@ -174,6 +174,8 @@ FitTrack uses npm workspaces. The web client and API share TypeScript rules for 
 
 The base path is **`/api/v1`**. Login sets a 30-day HTTP-only cookie, marked `Secure` in production. The browser uses relative requests with credentials. See the [client](apps/web/src/api/client.ts) and [route handlers](apps/api/src/routes) for request and response types.
 
+The optional [LifeOS summary](docs/LIFEOS_INTEGRATION.md) is a server-only `GET /api/v1/integrations/lifeos/summary`. It requires a separate bearer token and stays disabled without `LIFEOS_INTEGRATION_TOKEN_SHA256` on the API server. Keep the plaintext token exclusively in the LifeOS server secret store.
+
 <details>
 <summary><strong>Common routes and an activity query</strong></summary>
 
