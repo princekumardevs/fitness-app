@@ -57,6 +57,8 @@ Run the `replacements` tests in shared, API and web, plus `equipment` on standal
 
 ### Progress and training balance
 
+For the [LifeOS summary](LIFEOS_INTEGRATION.md), use a clean checkout without local `.env` files. Build shared, then run `npm run test -w apps/api -- lifeos auth.test activity.test today.test nutritionDecisions` and `npm run test -w packages/shared -- activity`. The integration suite creates ephemeral tokens and a disposable loopback database, checks the private response contract, and compares all fixture records before and after a read. No provider or deployed endpoint is needed.
+
 Run `activity` in API and web Vitest, plus `VolumeView` and `ProgressView` in web. With approval, use `npm run test:e2e -- activity.spec.ts` for mobile layouts, date navigation, skill milestones and the muscle map. Use `npm run test:e2e:pwa -- activity.pwa.spec.ts` for cached workouts, offline restart and reconnect. See [v2.5](V2_5.md) for counting rules and coverage limits.
 
 ### Training block report

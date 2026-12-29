@@ -147,6 +147,7 @@ Every write from the client carries a `clientId` so offline sync is idempotent. 
 ## 8. API (REST, JSON, `/api/v1`)
 
 - Auth: `POST /auth/login`, `POST /auth/logout`.
+- Private integration: [`GET /integrations/lifeos/summary`](LIFEOS_INTEGRATION.md) reads synchronized training and Daily data using only a dedicated bearer token.
 - Plan: `GET /plan`, `PUT /plan/:key`.
 - Sessions: `POST /sessions`, `GET /sessions?from&to`, `GET /sessions/:id`, `PATCH /sessions/:id`, `DELETE /sessions/:id`.
 - Sets: `POST /sessions/:id/sets`, `PATCH /sets/:id`, `DELETE /sets/:id`.
@@ -184,6 +185,7 @@ Every write from the client carries a `clientId` so offline sync is idempotent. 
 
 - Today screen interactive in under 1 s when cached; logging works with no network.
 - Security: hashed passcode, httpOnly JWT cookie, Helmet, rate limiting, CORS allow-list, input validation (zod). Secrets only in environment variables, with an `.env.example`.
+- LifeOS: configure only the token digest on FitTrack. The summary has no browser CORS access, cookie login, write scope or cacheable responses.
 - Privacy: Gemini is called from the server only, and no photos are ever sent to it.
 - Accessibility: readable contrast, labelled controls, visible focus.
 - Backups: Atlas backups plus the export endpoint.

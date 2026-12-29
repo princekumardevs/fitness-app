@@ -1,14 +1,6 @@
-import type { IPlanItem, ISetLog } from '@fitness-app/shared';
+import { recordedWork, type IPlanItem, type ISetLog } from '@fitness-app/shared';
 
-export function recordedWork(row: ISetLog) {
-  return (
-    !row.deletedAt &&
-    !row.isWarmup &&
-    row.status !== 'skipped' &&
-    row.status !== 'planned' &&
-    ((row.reps ?? 0) > 0 || (row.seconds ?? 0) > 0)
-  );
-}
+export { recordedWork };
 
 export function completedWork(item: Pick<IPlanItem, 'skill'>, row: ISetLog) {
   return recordedWork(row) && (item.skill || row.rir != null);

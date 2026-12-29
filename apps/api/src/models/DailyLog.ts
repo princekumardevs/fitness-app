@@ -27,3 +27,7 @@ const DailyLogSchema = new Schema<IDailyLog>(
 );
 
 export const DailyLog = model<IDailyLog>('DailyLog', DailyLogSchema);
+
+export function caloriesConfirmed(d: IDailyLog) {
+  return d.calories != null && d.caloriesComplete === true && d.calories === d.confirmedCalories;
+}

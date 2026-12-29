@@ -35,6 +35,8 @@ import {
   type IPlanDay,
   hybridDays,
   hybridTraining,
+  activeSession as active,
+  scheduledSession,
   scheduledDays,
   plannedTrainingWeek,
   exerciseName,
@@ -112,15 +114,6 @@ const RecycleBinView = lazyView(
 const CoachChatView = lazyView(
   async () => (await import('./components/CoachChatView.tsx')).CoachChatView,
 );
-
-function active(s: ISession) {
-  return (
-    !s.deletedAt &&
-    !s.finishedAt &&
-    (!s.startedAt || s.date === getTodayDateIST(new Date(s.startedAt))) &&
-    (s.status === 'in_progress' || (!s.status && !!s.startedAt))
-  );
-}
 
 // Measurements are online-only. Keep a failed submission in this tab for a manual retry.
 function measurementDraft(date: string): IMeasurement | undefined {
@@ -384,13 +377,6 @@ function MainApp() {
   // The sessions query also returns older unfinished workouts. Only today's
   // records can override the weekday, and a manual preview wins until rollover.
   const datedSessions = todaySessions.filter((s) => s.date === todayDate && !s.deletedAt);
-  function scheduledSession(rows: ISession[]) {
-    return (
-      rows.find(active) ??
-      rows.find((s) => s.status === 'planned') ??
-      rows.find((s) => s.status === 'skipped')
-    );
-  }
   const scheduled = scheduledSession(datedSessions);
   const scheduledKey =
     planDays.find((day) => day.key === scheduled?.planDayKey)?.key ?? getDayKeyFromDate(todayDate);
