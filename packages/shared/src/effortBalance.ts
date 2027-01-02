@@ -45,6 +45,7 @@ export interface FourWeekMuscleVolume {
 }
 
 export interface FourWeekVolumeSummary {
+  includesGymIntro?: boolean;
   windowStart: string; // YYYY-MM-DD
   windowEnd: string; // YYYY-MM-DD
   muscles: FourWeekMuscleVolume[];

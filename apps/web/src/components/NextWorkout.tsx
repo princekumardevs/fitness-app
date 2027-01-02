@@ -4,7 +4,7 @@ import {
   formatDisplayDate,
   shiftDateIST,
   timed,
-  trainingWeek,
+  trainingPeriod,
 } from '@fitness-app/shared';
 import { fetchWorkoutList } from '../db/syncCache.ts';
 import { nextWorkout, type WorkoutSchedule } from '../nextWorkout.ts';
@@ -23,7 +23,7 @@ export function NextWorkout({
   const { data: sessions = [] } = useQuery({
     queryKey: ['sessions', 'preview', from, through],
     queryFn: () => fetchWorkoutList(from, through),
-    enabled: trainingWeek(training.schedule.start, from) <= 12,
+    enabled: trainingPeriod(training.schedule, from).week <= 12,
     retry: false,
     staleTime: 0,
     refetchOnMount: () => navigator.onLine,
@@ -64,6 +64,7 @@ export function NextWorkout({
                 {item.sets} × {item.repMin}–{item.repMax}{' '}
                 {timed(item.exercise) ? 'seconds' : 'reps'}
                 {item.perSide && ' per side'}
+                {plan.program === 'gym' && ` · RIR ${item.rir}`}
                 {item.restSec > 0 && ` · ${item.restSec}s rest`}
               </p>
               {item.notes && <p className="text-muted">{item.notes}</p>}

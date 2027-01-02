@@ -1,10 +1,11 @@
 import { Types } from 'mongoose';
-import { isHardSet } from '@fitness-app/shared';
+import { isHardSet, type PriorWork } from '@fitness-app/shared';
 import { Session, type ISession } from '../models/Session.js';
 import { Exercise } from '../models/Exercise.js';
 import { SetLog, type ISetLog } from '../models/SetLog.js';
 
 export interface PriorSessionSetsInfo {
+  target?: PriorWork['target'];
   completeForProgression?: boolean;
   increment?: number;
   sessionDate: string | null;
@@ -126,6 +127,16 @@ export async function computeLastSetsByExercise(
     const work = rows.filter((s) => !s.isWarmup);
     const target = performedPlan(row.parent)?.items?.find((i) => i.exercise === row._id);
     result[row._id] = {
+      ...(row.parent.prescription?.program === 'gym' && target
+        ? {
+            target: {
+              sets: target.sets,
+              repMin: target.repMin,
+              repMax: target.repMax,
+              rir: target.rir,
+            },
+          }
+        : {}),
       sessionDate: row.date ?? null,
       increment: row.increment,
       completeForProgression:

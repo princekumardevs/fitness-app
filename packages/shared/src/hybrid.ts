@@ -1,5 +1,6 @@
 import type { IPlanDay, IPlanItem, ISetLog, IDailyLog } from './types.js';
 import { getWeekRange, shiftDateIST, type PlanDayKey } from './date.js';
+import { gymDays, gymExercise, gymLoadLabel, gymStart, gymUnit } from './gym.js';
 
 export const defaultStart = '2026-12-21';
 export const cutEnd = '2027-01-17';
@@ -17,19 +18,64 @@ export interface Block {
   };
   maintenance?: number;
 }
-export type TrainingSchedule = Pick<Block, 'start' | 'bars' | 'pike'>;
+export type TrainingChoice = 'gym' | 'previous' | 'original';
+export interface TrainingSelection {
+  revision: number;
+  choices: { from: string; program: TrainingChoice }[];
+}
+export type TrainingSchedule = Pick<Block, 'start' | 'bars' | 'pike'> & {
+  training?: TrainingSelection;
+};
 // Training is independent of the optional nutrition block. The opening weekend
 // shows the upcoming routines while Saturday and Sunday are rest days.
 export const hybridTraining: TrainingSchedule = { start: defaultStart, bars: true, pike: false };
 export const trainingSwitch = '2026-12-19';
+
+export function trainingSchedule(
+  settings?: {
+    block?: Pick<Block, 'start' | 'bars' | 'pike'>;
+    training?: TrainingSelection;
+  } | null,
+): TrainingSchedule {
+  const { start, bars, pike } = settings?.block ?? hybridTraining;
+  return { start, bars, pike, training: settings?.training };
+}
+
+type Program = 'gym' | 'original' | 'hybrid';
+function baselineProgram(schedule: TrainingSchedule, date: string): Program {
+  const original =
+    date < schedule.start && (date < trainingSwitch || schedule.start !== defaultStart);
+  return original ? 'original' : 'hybrid';
+}
+function programAt(
+  schedule: TrainingSchedule,
+  date: string,
+  choices: NonNullable<TrainingSelection['choices']>,
+): Program {
+  const choice = choices.filter((c) => c.from <= date).at(-1);
+  if (!choice) return baselineProgram(schedule, date);
+  if (choice.program === 'original') return 'original';
+  if (choice.program === 'gym') return date >= gymStart ? 'gym' : baselineProgram(schedule, date);
+  const gym = choices.filter((c) => c.program === 'gym' && c.from < choice.from).at(-1);
+  return gym
+    ? programAt(schedule, shiftDateIST(gym.from, -1), choices)
+    : baselineProgram(schedule, date);
+}
+// Only explicit changes have dates. Earlier weeks retain the schedule that applied then.
+export function trainingPeriod(schedule: TrainingSchedule, date: string) {
+  const program = programAt(schedule, date, schedule.training?.choices ?? []);
+  const start = program === 'gym' ? gymStart : schedule.start;
+  return { program, start, week: program === 'original' ? 0 : trainingWeek(start, date) };
+}
 export function scheduledDays(
   saved: TrainingSchedule | null | undefined,
   date: string,
   options: Options = {},
 ) {
   const schedule = saved ?? hybridTraining;
-  if (date < schedule.start && (date < trainingSwitch || schedule.start !== defaultStart))
-    return null;
+  const { program, week } = trainingPeriod(schedule, date);
+  if (program === 'original') return null;
+  if (program === 'gym') return gymDays(week);
   return hybridDays(schedule, date < schedule.start ? schedule.start : date, options);
 }
 
@@ -43,6 +89,15 @@ export function plannedTrainingWeek<T extends { key: string }>(
 ) {
   const { weekStart, weekEnd } = getWeekRange(date);
   const schedule = saved ?? hybridTraining;
+  if (schedule.training?.choices.some((c) => c.from > weekStart && c.from <= weekEnd)) {
+    const result: (T | IPlanDay)[] = [];
+    for (let i = 0; i < 7; i++) {
+      const days = scheduledDays(schedule, shiftDateIST(weekStart, i), options) ?? legacy;
+      const day = days.find((d) => d.key === `D${i + 1}`);
+      if (day) result.push(day);
+    }
+    return result;
+  }
   if (schedule.start === defaultStart && weekStart < trainingSwitch && weekEnd >= trainingSwitch)
     return legacy.filter((d) => d.key !== 'D6' && d.key !== 'D7');
   return scheduledDays(schedule, weekStart, options) ?? legacy;
@@ -55,6 +110,23 @@ export function phase(block: Block | null | undefined, date: string) {
 }
 export function trainingWeek(start: string, date: string) {
   return 1 + Math.floor((Date.parse(date) - Date.parse(start)) / 604800000);
+}
+
+// A midweek switch can leave only part of the Gym prescription in this week.
+export function gymIntro(date: string, days: IPlanDay[]) {
+  const week = trainingWeek(gymStart, date);
+  if (week < 1 || week > 3) return;
+  const items = days.flatMap((d) => (d.program === 'gym' && d.kind === 'training' ? d.items : []));
+  if (!items.length) return;
+  const sets = items.reduce((sum, item) => sum + item.sets, 0);
+  return `Gym week ${week}: ${sets} working sets planned at RIR ${items[0]!.rir}. Volume is intentionally reduced. ${
+    week < 3 ? 'Zero hard sets can be on plan.' : 'Follow the prescribed sets as volume builds.'
+  }`;
+}
+
+export function scheduledGymIntro(schedule: TrainingSchedule, date: string) {
+  if (!schedule.training?.choices.length) return;
+  return gymIntro(date, plannedTrainingWeek<IPlanDay>(schedule, date, []));
 }
 export function mealDay(diet: Block['diet'], date: string) {
   const day = new Date(date).getUTCDay();
@@ -126,6 +198,7 @@ export const bodyweight = (slug: string) =>
   ].includes(slug);
 export const totalLoad = (slug: string) =>
   bodyweight(slug) ||
+  (!!gymExercise(slug) && gymUnit(slug) === 'total') ||
   [
     'weighted-pull-up',
     'db-pullover',
@@ -136,6 +209,8 @@ export const totalLoad = (slug: string) =>
     'single-leg-calf-raise',
   ].includes(slug);
 export function exerciseName(slug: string) {
+  const gym = gymExercise(slug);
+  if (gym) return gym.name;
   if (slug === 'pull-up-bw') return 'Pull-Up (BW)';
   if (slug === 'rdl-db') return 'DB RDL';
   return slug
@@ -153,6 +228,8 @@ export function loadLabel(slug: string, unit: string) {
   if (slug === 'weighted-pull-up') return 'Added kg';
   if (bodyweight(slug)) return 'BW + kg';
   if (!unit) return 'kg (unit unknown)';
+  // A shared slug may also have older records with a different load unit.
+  if (unit === 'total' && gymExercise(slug) && gymUnit(slug) === unit) return gymLoadLabel(slug);
   if (unit === 'perHand' && (totalLoad(slug) || slug.includes('bulgarian')))
     return 'kg per hand (legacy)';
   return unit === 'perHand' ? 'kg per hand' : 'kg total';

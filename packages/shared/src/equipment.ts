@@ -1,8 +1,14 @@
 import { bodyweight, hybridLoadCap, hybridLoadReady, isSkill, totalLoad } from './hybrid.js';
 import { suggestNext, usesTotalLoad } from './progression.js';
+import { gymExercise, gymLoadLabel, gymUnit } from './gym.js';
 import type { IPlanItem, ISetLog } from './types.js';
 
-export type LocationName = 'Home' | 'Park';
+export type LocationName = 'Home' | 'Park' | 'Gym';
+export interface GymStation {
+  increment?: number;
+  note?: string;
+}
+export type GymProfile = Record<string, GymStation>;
 export interface EquipmentProfile {
   perHand: number[];
   total: number[];
@@ -15,12 +21,28 @@ export interface EquipmentSettings {
   active: LocationName | null;
   Home: EquipmentProfile | null;
   Park: EquipmentProfile | null;
+  Gym?: GymProfile | null;
 }
 export interface EquipmentSnapshot {
   revision: number;
   settings: EquipmentSettings;
 }
 export const defaultEquipment: EquipmentSettings = { active: null, Home: null, Park: null };
+
+export function validStation(slug: string, station: GymStation) {
+  if (!gymExercise(slug) || !station || typeof station !== 'object' || Array.isArray(station))
+    return false;
+  const { increment, note } = station;
+  return (
+    Object.keys(station).every((k) => k === 'increment' || k === 'note') &&
+    (increment === undefined ||
+      (Number.isFinite(increment) &&
+        increment > 0 &&
+        increment <= 200 &&
+        +increment.toFixed(2) === increment)) &&
+    (note === undefined || (typeof note === 'string' && note.length <= 120))
+  );
+}
 
 // Match the logger's supported load range. Never silently drop bad entries.
 export function normalizeLoads(values: number[]) {
@@ -34,14 +56,72 @@ export interface PriorWork {
   sets: ISetLog[];
   completeForProgression?: boolean;
   increment?: number;
+  target?: Pick<IPlanItem, 'sets' | 'repMin' | 'repMax' | 'rir'>;
 }
 
 export interface EquipmentAdvice {
   message: string;
   load?: number;
+  recommendedLoad?: number;
   unit?: ISetLog['loadUnit'];
   repMin?: number;
   repMax?: number;
+}
+
+// In the Gym the recommendation is informational. Never populate a new set
+// with an increased load, or infer a station increment from the home catalog.
+export function gymAdvice(
+  item: IPlanItem,
+  station: GymStation | undefined,
+  prior: PriorWork | undefined,
+  current: ISetLog[],
+): EquipmentAdvice {
+  const slug = item.exercise;
+  const unit = gymUnit(slug);
+  const label = gymLoadLabel(slug);
+  const working = current.filter((s) => !s.isWarmup && !s.deletedAt);
+  const previous = prior?.sets.filter((s) => !s.isWarmup && !s.deletedAt) ?? [];
+  const rows = working.length ? working : previous;
+  const load = rows.at(-1)?.load;
+  if (
+    load == null ||
+    !Number.isFinite(load) ||
+    rows.some(
+      (s) =>
+        s.exercise !== slug ||
+        s.loadUnit !== unit ||
+        s.assistance ||
+        (s.status && s.status !== 'done'),
+    )
+  )
+    return { unit, message: `Choose a comfortable load · ${label}.` };
+  const repeat = (message: string): EquipmentAdvice => ({
+    unit,
+    load,
+    message: `${load} ${label} · ${message}`,
+  });
+  if (working.length) return repeat('Current set load');
+  const target = prior?.target;
+  if (
+    !prior?.completeForProgression ||
+    !target?.rir ||
+    previous.length < Math.max(target.sets, item.sets) ||
+    target.repMin !== item.repMin ||
+    target.repMax !== item.repMax ||
+    !hybridLoadReady({ ...item, ...target }, previous)
+  )
+    return repeat('Build reps at the target RIR.');
+  const increment = station?.increment;
+  if (!increment || !validStation(slug, station))
+    return repeat('Enter the load manually. No confirmed increment.');
+  const next = +(load + increment).toFixed(2);
+  if (next <= load || next > 200) return repeat('Check available weights.');
+  return {
+    unit,
+    load,
+    recommendedLoad: next,
+    message: `All targets met. Try ${next} ${label} × ${item.repMin}${item.perSide ? ' per side' : ''} if available.`,
+  };
 }
 
 const presses = [

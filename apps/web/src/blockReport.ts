@@ -2,6 +2,7 @@ import {
   computeWeeklyRows,
   isRecordEligible,
   isSkill,
+  gymExercise,
   recordKey,
   shiftDateIST,
   skills,
@@ -41,7 +42,10 @@ function strengthResults(workouts: ActivitySession[]) {
     for (const set of session.sets) {
       const slug = set.exercise;
       if (isSkill(slug) || !isRecordEligible(slug, set)) continue;
-      const perSide = !!session.prescription?.items?.find((i) => i.exercise === slug)?.perSide;
+      const perSide = !!(
+        session.prescription?.items?.find((i) => i.exercise === slug)?.perSide ??
+        (session.prescription?.program === 'gym' && gymExercise(slug)?.perSide)
+      );
       const key = JSON.stringify([recordKey(slug, set), set.load ?? 0, perSide]);
       if (!groups.has(key)) groups.set(key, { set, perSide, results: [] });
       bests.set(key, Math.max(bests.get(key) ?? 0, set.reps!));
@@ -55,8 +59,10 @@ function strengthResults(workouts: ActivitySession[]) {
   );
 }
 
-export function buildBlockReport(range: Range, activity: Activity) {
-  const sessions = activity.sessions.filter(inRange(range)).filter((s) => !s.deletedAt);
+export function buildBlockReport(range: Range, activity: Activity, gym = false) {
+  const sessions = activity.sessions
+    .filter(inRange(range))
+    .filter((s) => !s.deletedAt && (s.prescription?.program === 'gym') === gym);
   const workouts = sessions
     .filter(completedWorkout)
     .sort(
@@ -72,7 +78,7 @@ export function buildBlockReport(range: Range, activity: Activity) {
     const withinWeek = inRange({ ...range, from, to });
     const rows = workouts.filter(withinWeek);
     const partial = !activity.complete || end >= range.today;
-    const { summary, unknown } = muscleActivity(
+    const { summary, unknown, workingSets } = muscleActivity(
       { ...activity, sessions: rows, complete: !partial },
       from,
       to,
@@ -90,6 +96,7 @@ export function buildBlockReport(range: Range, activity: Activity) {
       targets: targets.length,
       withinTarget: targets.filter((m) => m.status === 'optimal').length,
       hardSets: summary.totalHardSets,
+      workingSets,
       unmapped: [...unknown.values()].reduce((sum, count) => sum + count, 0),
     });
   }

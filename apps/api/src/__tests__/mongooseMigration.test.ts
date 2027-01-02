@@ -67,7 +67,7 @@ it('keeps every collection, nested schema path and ordered index definition', as
     const expected = fixture[name]!;
     expect(model.collection.name).toBe(expected.collection);
     const additions: Record<string, Record<string, string>> = {
-      Settings: { nutrition: 'Mixed', block: 'Mixed' },
+      Settings: { nutrition: 'Mixed', block: 'Mixed', training: 'Mixed' },
       Session: {
         prescription: 'Mixed',
         replacements: 'Mixed',

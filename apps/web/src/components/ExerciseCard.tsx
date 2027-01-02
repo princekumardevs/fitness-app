@@ -1,4 +1,4 @@
-import { exerciseName, isSkill, timed, loadLabel } from '@fitness-app/shared';
+import { exerciseName, gymLoadLabel, isSkill, timed, loadLabel } from '@fitness-app/shared';
 import React, { useState, useCallback } from 'react';
 import type {
   ISetLog,
@@ -11,6 +11,7 @@ import { SetRow } from './SetRow.tsx';
 import { SkipBottomSheet, type SkipConfirmData, REASON_CONFIG } from './SkipBottomSheet.tsx';
 
 interface ExerciseCardProps {
+  gymStep?: number | null;
   advice?: string;
   warmup?: React.ReactNode;
   replacement?: React.ReactNode;
@@ -41,6 +42,7 @@ interface ExerciseCardProps {
 }
 
 interface SetRowItemProps {
+  gymStep?: number | null;
   message?: string;
   set: ISetLog;
   onCopySet?: ExerciseCardProps['onCopySet'];
@@ -52,6 +54,7 @@ interface SetRowItemProps {
 }
 
 const SetRowItemComponent: React.FC<SetRowItemProps> = ({
+  gymStep,
   message,
   set,
   onCopySet,
@@ -71,6 +74,7 @@ const SetRowItemComponent: React.FC<SetRowItemProps> = ({
 
   return (
     <SetRow
+      gymStep={gymStep}
       recordMessage={message}
       set={set}
       onCopy={onCopySet}
@@ -87,6 +91,7 @@ const SetRowItem = React.memo(SetRowItemComponent);
 
 const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
   advice,
+  gymStep,
   warmup,
   replacement,
   messages,
@@ -128,26 +133,38 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
     const sameLoad = setsToShow.every(
       (s) => s.load === setsToShow[0]?.load && s.loadUnit === setsToShow[0]?.loadUnit,
     );
-    const rirStr = setsToShow[0]?.rir !== undefined ? ` @ RIR ${setsToShow[0].rir}` : '';
+    const rirStr =
+      gymStep !== undefined && setsToShow.some((s) => s.rir != null)
+        ? ` · RIR ${setsToShow.map((s) => s.rir ?? '—').join(', ')}`
+        : setsToShow[0]?.rir !== undefined
+          ? ` @ RIR ${setsToShow[0].rir}`
+          : '';
 
     if (sameLoad) {
       const loadVal = setsToShow[0]?.load;
       const loadStr =
-        loadVal !== undefined && loadVal > 0 ? `${loadVal}kg` : loadVal === 0 ? 'BW' : '';
+        loadVal != null && (loadVal > 0 || gymStep !== undefined)
+          ? `${loadVal}kg`
+          : loadVal === 0
+            ? 'BW'
+            : '';
       const repsSummary = setsToShow.map((s) => s.reps ?? '-').join(', ');
       lastSessionSummary = loadStr
         ? `${loadStr} × ${repsSummary}${rirStr}`
         : `${repsSummary} reps${rirStr}`;
       if (loadVal)
         lastSessionSummary +=
-          ' · ' + loadLabel(exerciseSlug, setsToShow[0]?.loadUnit ?? '').replace(/^kg /, '');
+          ' · ' +
+          (gymStep !== undefined
+            ? gymLoadLabel(exerciseSlug)
+            : loadLabel(exerciseSlug, setsToShow[0]?.loadUnit ?? '').replace(/^kg /, ''));
     } else {
       lastSessionSummary =
         setsToShow
           .map((s) => {
             const lStr =
-              s.load !== undefined && s.load > 0
-                ? `${s.load} ${loadLabel(exerciseSlug, s.loadUnit)}`
+              s.load != null && (s.load > 0 || gymStep !== undefined)
+                ? `${s.load} ${gymStep !== undefined ? gymLoadLabel(exerciseSlug) : loadLabel(exerciseSlug, s.loadUnit)}`
                 : s.load === 0
                   ? 'BW'
                   : '';
@@ -428,7 +445,7 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
 
         {notes && (
           <p
-            className="italic mt-0.5"
+            className="italic mt-0.5 break-words"
             style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}
           >
             {notes}
@@ -443,6 +460,7 @@ const ExerciseCardComponent: React.FC<ExerciseCardProps> = ({
           <div className="flex flex-col gap-2.5">
             {sets.map((set) => (
               <SetRowItem
+                gymStep={gymStep}
                 message={messages?.get(set.clientId)}
                 key={set.clientId}
                 set={set}

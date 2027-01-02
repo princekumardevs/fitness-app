@@ -1,4 +1,6 @@
+import { gymExercises, type IExercise } from '@fitness-app/shared';
 import { Exercise } from '../models/Exercise.js';
+import { Settings } from '../models/Settings.js';
 import { PlanDay, type IPlanDay } from '../models/PlanDay.js';
 
 // ─── Exercises ────────────────────────────────────────────────────────────────
@@ -368,21 +370,43 @@ export async function seedPlan(): Promise<void> {
   console.log('[seed] Plan and exercises seeded.');
 }
 
-/** Startup fills missing records only. An existing day owns its entire item list. */
-export async function initializePlan(): Promise<void> {
-  // Wait for unique indexes before concurrent first-boot upserts.
-  await Promise.all([Exercise.init(), PlanDay.init()]);
-  const [slugs, keys] = await Promise.all([Exercise.distinct('slug'), PlanDay.distinct('key')]);
-
+async function addMissingExercises(exercises: IExercise[]) {
+  await Exercise.init();
+  const slugs = new Set(await Exercise.distinct('slug'));
   // The reads avoid unnecessary writes. A concurrent insert must also leave updatedAt
   // untouched, so supply both timestamps only on insert instead of using Mongoose's $set.
   const now = new Date();
   const timestamps = { createdAt: now, updatedAt: now };
   const options = { upsert: true, timestamps: false };
-  for (const { slug, ...exercise } of EXERCISES) {
-    if (slugs.includes(slug)) continue;
+  for (const { slug, ...exercise } of exercises) {
+    if (slugs.has(slug)) continue;
     await Exercise.updateOne({ slug }, { $setOnInsert: { ...exercise, ...timestamps } }, options);
   }
+}
+
+// Only add Gym stations after an explicit selection. Keep every original slug
+// and customized increment, even when also used in the Gym block.
+export async function initializeGymExercises() {
+  await addMissingExercises(
+    gymExercises.map(({ slug, name, primaryMuscle, secondaryMuscles, type, increment }) => ({
+      slug,
+      name,
+      primaryMuscle,
+      secondaryMuscles,
+      type,
+      increment,
+    })),
+  );
+}
+
+/** Startup fills missing records only. An existing day owns its entire item list. */
+export async function initializePlan(): Promise<void> {
+  await Promise.all([addMissingExercises(EXERCISES), PlanDay.init()]);
+  if (await Settings.exists({ 'training.choices.program': 'gym' })) await initializeGymExercises();
+  const keys = await PlanDay.distinct('key');
+  const now = new Date();
+  const timestamps = { createdAt: now, updatedAt: now };
+  const options = { upsert: true, timestamps: false };
   for (const { key, ...day } of PLAN_DAYS) {
     if (keys.includes(key)) continue;
     await PlanDay.updateOne({ key }, { $setOnInsert: { ...day, ...timestamps } }, options);

@@ -30,7 +30,7 @@ const llmLogResponseSchema = z.object({
       load: z.number().nonnegative().nullable().optional(),
       loadUnit: z.enum(['perHand', 'total']).optional(),
       reps: z.number().int().positive(),
-      rir: z.number().int().min(0).max(3).optional(),
+      rir: z.number().int().min(0).max(5).optional(),
       isWarmup: z.boolean().optional(),
     }),
   ),
@@ -56,6 +56,7 @@ const PARSER_SYSTEM_PROMPT =
 export async function parseWorkoutTextWithGemini(
   text: string,
   exercises: ExerciseSummary[],
+  gym = false,
 ): Promise<ParseLogResponse> {
   if (!text || !text.trim()) {
     return {
@@ -76,7 +77,7 @@ export async function parseWorkoutTextWithGemini(
 
   try {
     const llm = getLlmService();
-    const userPrompt = buildGeminiLogPrompt(text, exercises);
+    const userPrompt = buildGeminiLogPrompt(text, exercises, gym);
 
     const responseText = await llm.jsonOutput({
       systemPrompt: PARSER_SYSTEM_PROMPT,
@@ -110,7 +111,7 @@ export async function parseWorkoutTextWithGemini(
     }
 
     const zodResult = llmLogResponseSchema.safeParse(parsedRaw);
-    if (!zodResult.success) {
+    if (!zodResult.success || (!gym && zodResult.data.sets.some((s) => (s.rir ?? 0) > 3))) {
       return {
         raw: text,
         sets: [],
@@ -135,7 +136,10 @@ export async function parseWorkoutTextWithGemini(
       }
     }
 
-    const normalizedSets = normalizeParsedSets(parsed.sets, defaultSlug);
+    const normalizedSets = normalizeParsedSets(parsed.sets, defaultSlug, gym);
+    if (gym && normalizedSets.some((s) => !exercises.some((e) => e.slug === s.exerciseSlug))) {
+      return { raw: text, sets: [], warnings: ['Exercise does not match this Gym workout.'] };
+    }
     if (!normalizedSets.length && !warnings.length)
       warnings.push('No workout sets could be identified.');
 

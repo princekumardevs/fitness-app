@@ -1,5 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { loadLabel, type ParsedSetItem, type ParseLogResponse } from '@fitness-app/shared';
+import {
+  loadLabel,
+  gymUnit,
+  gymLoadLabel,
+  type ParsedSetItem,
+  type ParseLogResponse,
+} from '@fitness-app/shared';
 import { api } from '../api/client.ts';
 import { Portal } from './ui/Portal.tsx';
 
@@ -24,6 +30,7 @@ function localSpeech() {
 }
 
 export interface QuickLogModalProps {
+  gymSlugs?: string[];
   isOpen: boolean;
   onClose: () => void;
   onConfirmSets: (sets: ParsedSetItem[]) => void;
@@ -33,6 +40,7 @@ export interface QuickLogModalProps {
 }
 
 export const QuickLogModal: React.FC<QuickLogModalProps> = ({
+  gymSlugs,
   isOpen,
   onClose,
   onConfirmSets,
@@ -116,12 +124,16 @@ export const QuickLogModal: React.FC<QuickLogModalProps> = ({
     try {
       const response = onParseText
         ? await onParseText(inputText.trim())
-        : await api.parseQuickLog(inputText.trim());
+        : await api.parseQuickLog(inputText.trim(), gymSlugs);
 
       setParseResponse(response);
       setEditedSets(response.sets);
       if (response.sets.length === 0 && (response.warnings?.length ?? 0) === 0) {
-        setErrorMsg('Could not detect any sets. Try: "incline 15kg 15, 14, 12 RIR 1"');
+        setErrorMsg(
+          gymSlugs
+            ? 'Could not detect any sets. Use the exercise name, kg, reps and actual RIR.'
+            : 'Could not detect any sets. Try: "incline 15kg 15, 14, 12 RIR 1"',
+        );
       }
     } catch {
       setErrorMsg('Could not parse this workout. Check your connection and try again.');
@@ -134,7 +146,11 @@ export const QuickLogModal: React.FC<QuickLogModalProps> = ({
     setEditedSets((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const blocked = editedSets.find((s) => unavailable.includes(s.exerciseSlug));
+  const blocked = editedSets.find(
+    (s) =>
+      unavailable.includes(s.exerciseSlug) ||
+      (gymSlugs && (!gymSlugs.includes(s.exerciseSlug) || s.loadUnit !== gymUnit(s.exerciseSlug))),
+  );
   const handleConfirm = () => {
     if (editedSets.length === 0 || blocked || listening || isLoading) return;
     onConfirmSets(editedSets);
@@ -180,10 +196,20 @@ export const QuickLogModal: React.FC<QuickLogModalProps> = ({
               >
                 Enter Workout Shorthand
               </label>
+              {gymSlugs && (
+                <p className="text-sm text-muted">
+                  Use total plates across both sides, excluding the Smith bar. For stacks, enter the
+                  displayed weight. For paired dumbbells, enter kg per hand.
+                </p>
+              )}
               <textarea
                 id="quick-log-input"
                 rows={3}
-                placeholder="e.g. Incline 15kg 15, 14, 12 RIR 1 or Pullups 4x8"
+                placeholder={
+                  gymSlugs
+                    ? 'Exercise, load in kg, reps and actual RIR'
+                    : 'e.g. Incline 15kg 15, 14, 12 RIR 1 or Pullups 4x8'
+                }
                 value={inputText}
                 disabled={listening || isLoading}
                 onChange={(e) => changeText(e.target.value)}
@@ -268,7 +294,7 @@ export const QuickLogModal: React.FC<QuickLogModalProps> = ({
                       <div className="flex flex-wrap items-center gap-3">
                         <span className="font-mono text-primary font-bold tabular-nums">
                           {set.load != null
-                            ? `${set.load} ${loadLabel(set.exerciseSlug, set.loadUnit)}`
+                            ? `${set.load} ${gymSlugs ? gymLoadLabel(set.exerciseSlug) : loadLabel(set.exerciseSlug, set.loadUnit)}`
                             : 'No load given'}
                         </span>
                         <span className="font-mono text-primary tabular-nums">{set.reps} reps</span>
@@ -296,8 +322,9 @@ export const QuickLogModal: React.FC<QuickLogModalProps> = ({
           {/* Footer Actions */}
           {blocked && (
             <p role="alert" className="px-4 py-2 text-sm text-danger">
-              {blocked.exerciseName || blocked.exerciseSlug} was replaced today. Remove that row or
-              correct the exercise and parse again.
+              {blocked.exerciseName || blocked.exerciseSlug}{' '}
+              {gymSlugs ? 'does not match this workout and its load units.' : 'was replaced today.'}{' '}
+              Remove that row or correct the exercise and parse again.
             </p>
           )}
           <div className="p-4 border-t border-border bg-surface flex items-center gap-3">

@@ -35,6 +35,7 @@ export function useBlockSave() {
   });
 }
 type Props = {
+  collapsed?: boolean;
   preview?: boolean;
   onReview?: () => void;
   readOnly?: boolean;
@@ -46,6 +47,7 @@ type Props = {
   setOptions: (o: Options) => void;
 };
 export function BlockPanel({
+  collapsed,
   preview,
   onReview,
   readOnly,
@@ -78,13 +80,15 @@ export function BlockPanel({
   return (
     <section className="mx-auto w-full mb-3 max-w-xl text-sm">
       {preview && (
-        <details open className="rounded-lg bg-surface p-3">
+        <details open={!collapsed} className="rounded-lg bg-surface p-3">
           <summary className="cursor-pointer font-semibold py-2">
-            {week > 12
-              ? 'Training complete · Review'
-              : week < 1
-                ? 'Hybrid starts ' + formatDisplayDate(schedule.start)
-                : 'Hybrid · Week ' + week + ' of 12'}
+            {collapsed
+              ? 'Hybrid plan and meal settings'
+              : week > 12
+                ? 'Training complete · Review'
+                : week < 1
+                  ? 'Hybrid starts ' + formatDisplayDate(schedule.start)
+                  : 'Hybrid · Week ' + week + ' of 12'}
           </summary>
           <div className="grid gap-2 pt-2">
             {onReview && week > 0 && <Button onClick={onReview}>Review block</Button>}

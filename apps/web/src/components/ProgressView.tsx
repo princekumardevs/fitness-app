@@ -56,6 +56,7 @@ import { ExerciseDetailView } from './ExerciseDetailView.tsx';
 import { PRTimelineCard } from './PRTimelineCard.tsx';
 
 interface ProgressViewProps {
+  gym?: boolean;
   today?: string;
   section?: string;
   onShowStrength?: () => void;
@@ -103,6 +104,7 @@ const DEFAULT_EXERCISES: Array<{ slug: string; label: string }> = [
 ];
 
 export const ProgressView: React.FC<ProgressViewProps> = ({
+  gym,
   today = getTodayDateIST(),
   section = 'Strength',
   onShowStrength,
@@ -439,7 +441,7 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
                           ))}
                         </div>
                       </div>
-                      {atLoad === 15 && history.at(-1)?.loadUnit === 'perHand' && (
+                      {!gym && atLoad === 15 && history.at(-1)?.loadUnit === 'perHand' && (
                         <p>Equipment cap · 15 kg per hand</p>
                       )}
                       {chartData.length > 0 && (

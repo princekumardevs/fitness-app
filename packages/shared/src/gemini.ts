@@ -1,3 +1,5 @@
+import { gymLoadLabel, gymUnit } from './gym.js';
+
 export interface ParsedSetItem {
   exerciseSlug: string;
   exerciseName?: string;
@@ -26,12 +28,13 @@ export interface ExerciseSummary {
 /**
  * Normalizes and validates raw parsed sets from Gemini output.
  * Inherits previous set's load if not specified on subsequent sets,
- * clamps RIR between 0 and 3 when supplied,
+ * clamps RIR to the logger's scale when supplied,
  * and discards sets without valid positive reps.
  */
 export function normalizeParsedSets(
   rawSets: (Omit<Partial<ParsedSetItem>, 'load'> & { load?: number | null })[],
   defaultExerciseSlug: string = '',
+  gym = false,
 ): ParsedSetItem[] {
   const result: ParsedSetItem[] = [];
   let lastLoad: number | undefined = undefined;
@@ -54,14 +57,15 @@ export function normalizeParsedSets(
 
     const rir =
       typeof set.rir === 'number' && Number.isFinite(set.rir)
-        ? Math.max(0, Math.min(3, Math.floor(set.rir)))
+        ? Math.max(0, Math.min(gym ? 5 : 3, Math.floor(set.rir)))
         : undefined;
 
     result.push({
       exerciseSlug: slug,
       exerciseName: set.exerciseName,
       load,
-      loadUnit: set.loadUnit || 'perHand',
+      // Gym exercises have one load convention each; never let an LLM unit leak in.
+      loadUnit: gym ? gymUnit(slug) : set.loadUnit || 'perHand',
       reps,
       rir,
       isWarmup: Boolean(set.isWarmup),
@@ -102,14 +106,27 @@ export function flagUnknownExercises(
 /**
  * Builds the structured prompt instructing Gemini to parse workout notes into JSON.
  */
-export function buildGeminiLogPrompt(text: string, exerciseCatalog: ExerciseSummary[]): string {
-  const catalogList = exerciseCatalog.map((e) => `- ${e.name} (slug: "${e.slug}")`).join('\n');
+export function buildGeminiLogPrompt(
+  text: string,
+  exerciseCatalog: ExerciseSummary[],
+  gym = false,
+): string {
+  const catalogList = exerciseCatalog
+    .map(
+      (e) =>
+        `- ${e.name} (slug: "${e.slug}")${gym ? ` · ${gymUnit(e.slug)} · ${gymLoadLabel(e.slug)}` : ''}`,
+    )
+    .join('\n');
 
   return `You are an AI assistant for a workout logging PWA.
-The user enters freeform workout log text, for example:
+${
+  gym
+    ? 'Only use the listed movements. Record paired sides once. Keep the stated weight in the listed units. Plates require the total across both sides, excluding the Smith bar. If only per-side plate weight is given, set load to null and ask for the total in warnings. Never infer the bar weight or multiply by two.'
+    : `The user enters freeform workout log text, for example:
 "incline 15kg 15, 14, 12 RIR 1"
 "pullups 4x8"
-"bulgarian split squat 12.5 10 10 10 rir 2"
+"bulgarian split squat 12.5 10 10 10 rir 2"`
+}
 
 Available exercises:
 ${catalogList}
@@ -130,7 +147,7 @@ Parse this into a valid JSON object matching this schema:
       "load": <number or null if bodyweight>,
       "loadUnit": "perHand" or "total",
       "reps": <number>,
-      "rir": <number between 0 and 3>,
+      "rir": <number between 0 and ${gym ? 5 : 3}>,
       "isWarmup": <boolean>
     }
   ],

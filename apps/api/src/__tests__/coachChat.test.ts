@@ -1,4 +1,5 @@
 import { Settings } from '../models/Settings.js';
+import { gymDays, gymStart } from '@fitness-app/shared';
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import request from 'supertest';
 import { MongoMemoryServer } from 'mongodb-memory-server';
@@ -65,6 +66,70 @@ describe('Coach Chat API (POST /api/v1/coach/chat)', () => {
     expect(
       toolCallMock.mock.calls[0]?.[0].messages.map((m: { content: string }) => m.content),
     ).toEqual(['49', '50', '51', '52', '53', 'latest']);
+  });
+
+  it('keeps Gym rules on a saved workout after a same-day switch away', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-04T06:00:00Z') });
+    try {
+      await Session.create({
+        date: gymStart,
+        planDayKey: 'D1',
+        status: 'in_progress',
+        startedAt: new Date(),
+        prescription: gymDays(1)[0],
+      });
+      toolCallMock.mockResolvedValueOnce({ text: 'answer' });
+      await request(app)
+        .post('/api/v1/coach/chat')
+        .set('Cookie', ['token=' + authToken])
+        .send({ message: 'Explain my current training focus.' })
+        .expect(200);
+      const prompt = toolCallMock.mock.calls[0]?.[0].systemPrompt;
+      expect(prompt).toContain('Gym week 1/12');
+      expect(prompt).not.toContain('15 kg');
+      expect(prompt).not.toContain('Hybrid week');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('explains introductory volume and plate increments without sharing private station notes', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-04T06:00:00Z') });
+    const cookie = ['token=' + authToken];
+    try {
+      await Settings.create({
+        training: { revision: 1, choices: [{ from: gymStart, program: 'gym' }] },
+      });
+      await request(app)
+        .put('/api/v1/settings/equipment')
+        .set('Cookie', cookie)
+        .send({
+          revision: 0,
+          settings: {
+            active: 'Gym',
+            Home: null,
+            Park: null,
+            Gym: { 'incline-smith-press': { increment: 2.5, note: 'private bench note' } },
+          },
+        })
+        .expect(200);
+      toolCallMock.mockResolvedValueOnce({ text: 'answer' });
+      await request(app)
+        .post('/api/v1/coach/chat')
+        .set('Cookie', cookie)
+        .send({ message: 'How balanced is my training volume?' })
+        .expect(200);
+      const prompt = toolCallMock.mock.calls[0]?.[0].systemPrompt;
+      expect(prompt).toContain('46 working sets planned at RIR 3–4');
+      expect(prompt).toContain('Zero hard sets can be on plan');
+      expect(prompt).toContain('increments include both sides');
+      expect(prompt).toContain('"increment":2.5');
+      expect(prompt).not.toContain('private bench note');
+    } finally {
+      vi.useRealTimers();
+      await Settings.deleteMany({});
+      await Settings.db.collection('equipment').deleteMany({});
+    }
   });
 
   it('never streams or persists a provider invented adjustment for an adaptive request', async () => {

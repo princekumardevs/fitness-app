@@ -1,4 +1,5 @@
-import { hybridDays } from '@fitness-app/shared';
+import { gymDays, gymStart, hybridDays } from '@fitness-app/shared';
+import { muscleActivity } from '../muscleActivity.ts';
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
@@ -35,6 +36,57 @@ const mockSummary: VolumeSummary = {
 };
 
 describe('VolumeView Component', () => {
+  it('compares introductory work with planned working sets without a hard-set deficit', () => {
+    const activity = muscleActivity(
+      {
+        complete: true,
+        targets: { chest: { min: 12, max: 20 } },
+        sessions: [
+          {
+            _id: 's',
+            date: gymStart,
+            status: 'completed',
+            planDayKey: 'D1',
+            sets: [
+              {
+                exercise: 'incline-smith-press',
+                setIndex: 1,
+                sessionId: 's',
+                clientId: 'press',
+                reps: 8,
+                rir: 4,
+                isWarmup: false,
+                loadUnit: 'total',
+                updatedAt: gymStart,
+              },
+            ],
+          },
+        ],
+      },
+      gymStart,
+      gymStart,
+      { 'incline-smith-press': 'chest' },
+    );
+    const { container } = render(
+      <VolumeView
+        plan={gymDays(1)}
+        activity={activity}
+        summary={activity.summary}
+        selectedWeek={gymStart}
+        onPrevWeek={vi.fn()}
+        onNextWeek={vi.fn()}
+        onCurrentWeek={vi.fn()}
+      />,
+    );
+    expect(container.textContent).toContain('46 working sets planned at RIR 3–4');
+    expect(container.textContent).toContain('1 working set logged');
+    expect(container.textContent).toContain('0 hard sets');
+    expect(container.textContent).not.toMatch(/below minimum|weekly target|no sessions/i);
+    expect(screen.getByText('1 / 7')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Map' }));
+    expect(container.textContent).not.toMatch(/below minimum|weekly target/i);
+  });
+
   it('renders weekly dates header and total hard sets count', () => {
     render(
       <VolumeView

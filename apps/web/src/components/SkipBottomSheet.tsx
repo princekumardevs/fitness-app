@@ -13,6 +13,7 @@ export interface SkipConfirmData {
 }
 
 export interface SkipBottomSheetProps {
+  fixedSchedule?: boolean;
   isOpen: boolean;
   onClose: () => void;
   level: 'day' | 'session' | 'exercise' | 'set';
@@ -61,6 +62,7 @@ const COMMON_BODY_AREAS = [
  * - Reason rows: 48px tall, 1px border separated
  */
 export const SkipBottomSheet: React.FC<SkipBottomSheetProps> = ({
+  fixedSchedule,
   isOpen,
   onClose,
   level,
@@ -111,7 +113,7 @@ export const SkipBottomSheet: React.FC<SkipBottomSheetProps> = ({
       data.severity = severity;
     }
     if (level === 'day') {
-      data.shiftRestOfWeek = shiftRestOfWeek;
+      data.shiftRestOfWeek = !fixedSchedule && shiftRestOfWeek;
       if (isMultiDay && multiDayEnd) data.multiDayEnd = multiDayEnd;
     }
     onConfirm(data);
@@ -352,45 +354,55 @@ export const SkipBottomSheet: React.FC<SkipBottomSheetProps> = ({
                 >
                   Schedule Adjustments
                 </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {[
-                    { val: false, label: 'Skip Only', sub: 'Keep rest of week' },
-                    { val: true, label: 'Shift Week', sub: 'Push rest by 1 day' },
-                  ].map(({ val, label, sub }) => (
-                    <button
-                      key={String(val)}
-                      type="button"
-                      disabled={val && isMultiDay}
-                      onClick={() => setShiftRestOfWeek(val)}
-                      aria-pressed={shiftRestOfWeek === val}
-                      className="flex flex-col items-center justify-center gap-0.5 p-3 disabled:opacity-50 active:scale-[0.98] transition-[transform,background,color]"
-                      style={{
-                        minHeight: '56px',
-                        border: '1px solid var(--color-border)',
-                        borderRadius: 'var(--radius-md)',
-                        background:
-                          shiftRestOfWeek === val ? 'var(--color-primary)' : 'var(--color-surface)',
-                        color:
-                          shiftRestOfWeek === val ? 'var(--color-on-primary)' : 'var(--color-text)',
-                        transitionDuration: 'var(--duration-fast)',
-                      }}
-                    >
-                      <span className="text-sm font-semibold">{label}</span>
-                      <span
-                        className="text-xs"
+                {fixedSchedule ? (
+                  <p className="text-sm">
+                    Gym days stay fixed. Thursday and Sunday remain rest days.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      { val: false, label: 'Skip Only', sub: 'Keep rest of week' },
+                      { val: true, label: 'Shift Week', sub: 'Push rest by 1 day' },
+                    ].map(({ val, label, sub }) => (
+                      <button
+                        key={String(val)}
+                        type="button"
+                        disabled={val && isMultiDay}
+                        onClick={() => setShiftRestOfWeek(val)}
+                        aria-pressed={shiftRestOfWeek === val}
+                        className="flex flex-col items-center justify-center gap-0.5 p-3 disabled:opacity-50 active:scale-[0.98] transition-[transform,background,color]"
                         style={{
+                          minHeight: '56px',
+                          border: '1px solid var(--color-border)',
+                          borderRadius: 'var(--radius-md)',
+                          background:
+                            shiftRestOfWeek === val
+                              ? 'var(--color-primary)'
+                              : 'var(--color-surface)',
                           color:
                             shiftRestOfWeek === val
                               ? 'var(--color-on-primary)'
-                              : 'var(--color-muted)',
-                          opacity: 0.9,
+                              : 'var(--color-text)',
+                          transitionDuration: 'var(--duration-fast)',
                         }}
                       >
-                        {sub}
-                      </span>
-                    </button>
-                  ))}
-                </div>
+                        <span className="text-sm font-semibold">{label}</span>
+                        <span
+                          className="text-xs"
+                          style={{
+                            color:
+                              shiftRestOfWeek === val
+                                ? 'var(--color-on-primary)'
+                                : 'var(--color-muted)',
+                            opacity: 0.9,
+                          }}
+                        >
+                          {sub}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
 
                 <div
                   className="flex flex-col gap-2"

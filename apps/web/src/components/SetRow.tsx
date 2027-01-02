@@ -1,10 +1,12 @@
-import { timed, loadLabel, isSkill } from '@fitness-app/shared';
+import { timed, loadLabel, isSkill, gymLoadLabel, gymExercise } from '@fitness-app/shared';
 import React, { useState, useEffect, useRef } from 'react';
 import type { ISetLog } from '@fitness-app/shared';
 import { REASON_CONFIG } from './SkipBottomSheet.tsx';
 import { completedWork } from '../workoutSummary.ts';
 
 interface SetRowProps {
+  /** Omitted for the original stepper; null keeps an unconfirmed station manual. */
+  gymStep?: number | null;
   recordMessage?: string;
   set: ISetLog;
   onUpdate: (updated: Partial<ISetLog>) => void;
@@ -16,6 +18,7 @@ interface SetRowProps {
 }
 
 export const RIR_OPTIONS = [0, 1, 2, 3] as const;
+export const GYM_RIR_OPTIONS = [...RIR_OPTIONS, 4, 5] as const;
 
 /** Shared input style: surface bg, mono font, 56px, 16px min to prevent iOS zoom */
 const setValueStyle: React.CSSProperties = {
@@ -51,7 +54,9 @@ const StepBtn: React.FC<{
       background: 'var(--color-surface-raised)',
       color: 'var(--color-text)',
       fontFamily: 'var(--font-mono)',
-      fontSize: 'clamp(0.75rem, 2.5vw, 0.875rem)',
+      fontSize: label.length >= 5 ? '0.75rem' : 'clamp(0.75rem, 2.5vw, 0.875rem)',
+      whiteSpace: 'nowrap',
+      paddingInline: label.length >= 5 ? 0 : undefined,
       fontWeight: 700,
       transitionDuration: 'var(--duration-fast)',
       touchAction: 'manipulation',
@@ -62,6 +67,7 @@ const StepBtn: React.FC<{
 );
 
 const SetRowComponent: React.FC<SetRowProps> = ({
+  gymStep,
   recordMessage,
   set,
   onUpdate,
@@ -72,6 +78,8 @@ const SetRowComponent: React.FC<SetRowProps> = ({
   onUnskip,
 }) => {
   const hold = timed(set.exercise);
+  const gym = gymStep !== undefined;
+  const step = gym ? gymStep : 2.5;
   const amount = hold ? set.seconds : set.reps;
   const max = hold ? 3600 : 100;
   const amountPatch = (n?: number) => (hold ? { seconds: n } : { reps: n });
@@ -159,14 +167,17 @@ const SetRowComponent: React.FC<SetRowProps> = ({
     if (reps !== amount) onUpdate(amountPatch(reps));
   };
   const handleStepLoad = (delta: number) => {
-    const load = parseLoad(Math.min(200, (set.load ?? 0) + delta).toFixed(10));
+    // Blur can enqueue a draft before the parent has reflected it in `set`.
+    const base = gym ? parseLoad(localLoad) : set.load;
+    const load = parseLoad(Math.min(200, (base ?? 0) + delta).toFixed(10));
     setLocalLoad(String(load));
-    if (load !== set.load) onUpdate({ load });
+    if (load !== base) onUpdate({ load });
   };
   const handleStepReps = (delta: number) => {
-    const reps = Math.min(max, Math.max(1, (amount ?? 0) + delta));
+    const base = gym ? parseReps(localReps) : amount;
+    const reps = Math.min(max, Math.max(1, (base ?? 0) + delta));
     setLocalReps(String(reps));
-    if (reps !== amount) onUpdate(amountPatch(reps));
+    if (reps !== base) onUpdate(amountPatch(reps));
   };
 
   const handleRirSelect = (rir: number) => {
@@ -407,14 +418,16 @@ const SetRowComponent: React.FC<SetRowProps> = ({
         />
       )}
       {/* Load & Reps steppers row */}
-      <div className="set-steppers grid grid-cols-2 gap-2 sm:gap-3">
+      <div
+        className={`set-steppers grid grid-cols-2 gap-2 sm:gap-3 ${gym ? 'items-end' : ''} ${gym && step ? 'gym-steppers' : ''}`}
+      >
         {!hold && (
           <div className="flex flex-col gap-1">
             <label
               className="font-semibold tracking-[0.08em] uppercase"
               style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)' }}
             >
-              {loadLabel(set.exercise, set.loadUnit)}
+              {gym ? gymLoadLabel(set.exercise) : loadLabel(set.exercise, set.loadUnit)}
             </label>
             <div
               className="flex items-stretch overflow-hidden"
@@ -425,9 +438,11 @@ const SetRowComponent: React.FC<SetRowProps> = ({
                 background: 'var(--color-surface)',
               }}
             >
-              <StepBtn label="-2.5" onClick={() => handleStepLoad(-2.5)}>
-                −2.5
-              </StepBtn>
+              {step && (
+                <StepBtn label={`-${step}`} onClick={() => handleStepLoad(-step)}>
+                  {String(step).length > 4 ? '−' : `−${step}`}
+                </StepBtn>
+              )}
               <input
                 type="number"
                 min={0}
@@ -447,9 +462,11 @@ const SetRowComponent: React.FC<SetRowProps> = ({
                 placeholder="—"
                 style={setValueStyle}
               />
-              <StepBtn label="+2.5" onClick={() => handleStepLoad(2.5)}>
-                +2.5
-              </StepBtn>
+              {step && (
+                <StepBtn label={`+${step}`} onClick={() => handleStepLoad(step)}>
+                  {String(step).length > 4 ? '+' : `+${step}`}
+                </StepBtn>
+              )}
             </div>
           </div>
         )}
@@ -458,7 +475,11 @@ const SetRowComponent: React.FC<SetRowProps> = ({
             className="font-semibold tracking-[0.08em] uppercase"
             style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)' }}
           >
-            {hold ? 'Seconds' : 'Reps'}
+            {hold
+              ? 'Seconds'
+              : gym && gymExercise(set.exercise)?.perSide
+                ? 'Reps per side'
+                : 'Reps'}
           </label>
           <div
             className="flex items-stretch overflow-hidden"
@@ -476,7 +497,13 @@ const SetRowComponent: React.FC<SetRowProps> = ({
               type="number"
               inputMode="numeric"
               value={localReps}
-              aria-label={hold ? 'Seconds' : 'Reps'}
+              aria-label={
+                hold
+                  ? 'Seconds'
+                  : gym && gymExercise(set.exercise)?.perSide
+                    ? 'Reps per side'
+                    : 'Reps'
+              }
               min={1}
               max={max}
               onFocus={() => {
@@ -505,11 +532,14 @@ const SetRowComponent: React.FC<SetRowProps> = ({
         >
           {set.isWarmup ? 'RIR · Optional for warm-ups' : 'RIR · Tap to confirm set'}
         </label>
-        <div className="flex items-center gap-1.5 sm:gap-2">
-          {RIR_OPTIONS.filter((rir) => set.exercise !== 'assisted-pistol-squat' || rir >= 3).map(
-            (rir) => {
+        <div
+          className={gym ? 'gym-rir grid grid-cols-6 gap-1' : 'flex items-center gap-1.5 sm:gap-2'}
+        >
+          {(gym ? GYM_RIR_OPTIONS : RIR_OPTIONS)
+            .filter((rir) => set.exercise !== 'assisted-pistol-squat' || rir >= 3)
+            .map((rir) => {
               const isSelected = set.rir === rir;
-              const label = rir === 3 ? '3+' : String(rir);
+              const label = !gym && rir === 3 ? '3+' : String(rir);
               return (
                 <button
                   key={rir}
@@ -544,8 +574,7 @@ const SetRowComponent: React.FC<SetRowProps> = ({
                   {label}
                 </button>
               );
-            },
-          )}
+            })}
         </div>
       </div>
     </div>

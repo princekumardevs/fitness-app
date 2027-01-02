@@ -1,4 +1,11 @@
-import { getDayKeyFromDate, exerciseName, timed } from '@fitness-app/shared';
+import {
+  getDayKeyFromDate,
+  exerciseName,
+  timed,
+  gymFocus,
+  gymStart,
+  trainingWeek,
+} from '@fitness-app/shared';
 import React, { useState } from 'react';
 import type {
   IPlanDay,
@@ -117,6 +124,8 @@ export const TodayView: React.FC<TodayViewProps> = ({
     </div>
   );
   const isRest = currentPlan.kind === 'rest';
+  const gym = currentPlan.program === 'gym';
+  const gymWeek = trainingWeek(gymStart, dateStr);
   const reasonConfig = skipReason ? REASON_CONFIG[skipReason] : null;
 
   const handleSkipConfirm = (data: SkipConfirmData) => {
@@ -256,7 +265,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                   .replace('Optional · Rest', 'Rest')
                   .replace('Optional · ', '')
                   .replace(
-                    /^(Upper|Lower|Push|Pull|Legs) ([AB]).*$/,
+                    /^(Upper|Lower|Push|Pull|Legs) ([ABC]).*$/,
                     (_, n: string, a: string) =>
                       (n === 'Push' ? 'Ps' : n === 'Pull' ? 'Pl' : n.slice(0, 2)) + a,
                   )
@@ -350,23 +359,37 @@ export const TodayView: React.FC<TodayViewProps> = ({
               className="font-semibold"
               style={{ fontSize: 'var(--text-h2)', color: 'var(--color-text)' }}
             >
-              Rest &amp; Recover
+              {gym && currentPlan.name === 'Review training' ? 'Block complete' : 'Rest & Recover'}
             </h2>
             <p
               className="leading-relaxed"
               style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}
             >
-              {currentPlan.program === 'hybrid'
+              {gym
                 ? currentPlan.name === 'Review training'
-                  ? 'Your 12-week block is complete. Review your progress before starting another block.'
-                  : 'Train upper body on Monday and Thursday, lower body on Tuesday and Friday.'
-                : 'Muscles grow during recovery. Hit your protein target, stay hydrated, and get quality sleep tonight.'}
+                  ? 'Absolute Fitness · Phase 11 is complete. Review your block, then choose your next training plan.'
+                  : 'Rest day · Thursday and Sunday are for recovery. Your training week stays on schedule.'
+                : currentPlan.program === 'hybrid'
+                  ? currentPlan.name === 'Review training'
+                    ? 'Your 12-week block is complete. Review your progress before starting another block.'
+                    : 'Train upper body on Monday and Thursday, lower body on Tuesday and Friday.'
+                  : 'Muscles grow during recovery. Hit your protein target, stay hydrated, and get quality sleep tonight.'}
             </p>
           </div>
 
           {currentPlan.name === 'Review training' && onReview && (
             <Button onClick={onReview} className="w-full">
               Review block
+            </Button>
+          )}
+          {gym && currentPlan.name === 'Review training' && onPlan && (
+            <Button onClick={onPlan} className="w-full">
+              Choose next plan
+            </Button>
+          )}
+          {gym && currentPlan.key === 'D7' && [4, 8, 12].includes(gymWeek) && onReview && (
+            <Button onClick={onReview} className="w-full">
+              Review week {gymWeek}
             </Button>
           )}
           {onNavigateToDaily && (
@@ -376,9 +399,11 @@ export const TodayView: React.FC<TodayViewProps> = ({
             </Button>
           )}
 
-          {training && selectedKey === scheduledKey && (
-            <NextWorkout today={dateStr} training={training} onPlan={onPlan} />
-          )}
+          {training &&
+            selectedKey === scheduledKey &&
+            !(gym && currentPlan.name === 'Review training') && (
+              <NextWorkout today={dateStr} training={training} onPlan={onPlan} />
+            )}
 
           {onSkipDay && (
             <button
@@ -398,7 +423,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
 
           {currentPlan.name !== 'Review training' && (
             <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)' }}>
-              {currentPlan.program === 'hybrid'
+              {currentPlan.program === 'hybrid' || gym
                 ? 'Tap a training day above to preview its exercises.'
                 : 'Need to catch up? Tap any day above (D1–D6) to train today.'}
             </p>
@@ -408,12 +433,14 @@ export const TodayView: React.FC<TodayViewProps> = ({
         <Card className="routine flex flex-col gap-3">
           <div>
             <h2 className="text-h2 font-bold tracking-tight">{currentPlan.name}</h2>
+            {gym && <p className="text-sm font-medium">{gymFocus(currentPlan.key)}</p>}
             {scheduledKey === selectedKey && scheduledKey !== getDayKeyFromDate(dateStr) && (
               <p className="text-sm font-semibold">Scheduled for today</p>
             )}
             <p className="text-sm text-muted">
               {currentPlan.key} · <span>{currentPlan.items.length}</span> exercises ·{' '}
-              {currentPlan.items.reduce((sum, i) => sum + i.sets, 0)} sets
+              {currentPlan.items.reduce((sum, i) => sum + i.sets, 0)}{' '}
+              {gym ? 'working sets' : 'sets'}
               {currentPlan.items.some((i) => i.skill) && ' incl. skills'}
             </p>
           </div>{' '}
@@ -431,6 +458,12 @@ export const TodayView: React.FC<TodayViewProps> = ({
           )}
           <details>
             <summary>View exercises</summary>
+            {gym && (
+              <p className="text-sm text-muted py-2">
+                Warm up for 5–10 minutes, then use lighter sets to check the setup. Log both sides
+                as one set. Rest before repeating the same side.
+              </p>
+            )}
             <div className="flex flex-col gap-2">
               {currentPlan.items.map((item, idx) => (
                 <div
@@ -456,7 +489,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                         {idx + 1}
                       </span>
                       <span
-                        className="font-semibold"
+                        className="font-semibold break-words min-w-0"
                         style={{
                           fontSize: 'var(--text-sm)',
                           color: 'var(--color-text)',
@@ -465,6 +498,9 @@ export const TodayView: React.FC<TodayViewProps> = ({
                         {exerciseName(item.exercise)}
                       </span>
                     </div>
+                    {gym && item.perSide && (
+                      <span className="pl-7 text-xs text-muted">Per side</span>
+                    )}
                     {item.notes && (
                       <span
                         className="pl-7"
@@ -493,7 +529,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                         className="tabular-nums"
                         style={{ fontSize: 'var(--text-overline)', color: 'var(--color-muted)' }}
                       >
-                        {!currentPlan.program && item.rir && <>RIR {item.rir} · </>}
+                        {(!currentPlan.program || gym) && item.rir && <>RIR {item.rir} · </>}
                         {item.restSec}s rest
                       </span>
                     )}
@@ -523,6 +559,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
         </button>
       )}
       <SkipBottomSheet
+        fixedSchedule={gym}
         isOpen={showSkipSheet}
         onClose={() => setShowSkipSheet(false)}
         level="day"

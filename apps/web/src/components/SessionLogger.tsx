@@ -2,11 +2,15 @@ import {
   exerciseName,
   hybridCue,
   equipmentAdvice,
+  gymAdvice,
+  gymUnit,
+  type GymStation,
+  type GymProfile,
   type EquipmentAdvice,
   type EquipmentProfile,
   type PriorWork,
 } from '@fitness-app/shared';
-import { WarmupPreview, type LogWarmup } from './WarmupPreview.tsx';
+import { GymWarmup, WarmupPreview, type LogWarmup } from './WarmupPreview.tsx';
 import { ReplacementPreview, type Replace } from './ReplacementPreview.tsx';
 import { createPortal } from 'react-dom';
 import { exerciseTarget, nextSet, targetDetails, restCue } from '../restPreview.ts';
@@ -35,6 +39,7 @@ import { Portal } from './ui/Portal.tsx';
 import { api } from '../api/client.ts';
 
 interface SessionLoggerProps {
+  gymProfile?: GymProfile;
   onReplace?: Replace;
   records?: ReturnType<typeof workoutRecords>;
   session: ISession;
@@ -63,6 +68,8 @@ interface SessionLoggerProps {
 }
 
 interface ExerciseCardItemProps {
+  gym: boolean;
+  station?: GymStation;
   replacement?: React.ReactNode;
   advice?: EquipmentAdvice;
   profile?: EquipmentProfile;
@@ -86,6 +93,8 @@ interface ExerciseCardItemProps {
 }
 
 const ExerciseCardItemComponent: React.FC<ExerciseCardItemProps> = ({
+  gym,
+  station,
   replacement,
   advice,
   profile,
@@ -109,7 +118,7 @@ const ExerciseCardItemComponent: React.FC<ExerciseCardItemProps> = ({
 }) => {
   const isSkipped = exerciseEntry?.status === 'skipped';
   const alternativeSuggestion =
-    isSkipped && exerciseEntry.skipReason === 'equipment' && allExercises.length > 0
+    !gym && isSkipped && exerciseEntry.skipReason === 'equipment' && allExercises.length > 0
       ? suggestExerciseAlternative(
           item.exercise,
           exerciseEntry.skipReason,
@@ -138,9 +147,11 @@ const ExerciseCardItemComponent: React.FC<ExerciseCardItemProps> = ({
     [onTriggerTimer, item.restSec, item.exercise],
   );
 
-  const target = exerciseTarget(item, exerciseSets, lastInfo?.sets ?? []);
+  const target = exerciseTarget(item, exerciseSets, lastInfo?.sets ?? [], gym);
+  const warmups = exerciseSets.filter((s) => s.isWarmup && !s.deletedAt).length;
   return (
     <ExerciseCard
+      gymStep={gym ? (station?.increment ?? null) : undefined}
       replacement={replacement}
       messages={messages}
       exerciseSlug={item.exercise}
@@ -149,30 +160,45 @@ const ExerciseCardItemComponent: React.FC<ExerciseCardItemProps> = ({
       targetRepMax={advice?.repMax ?? target.repMax}
       advice={advice?.message}
       warmup={
-        profile &&
-        advice &&
-        onLogWarmup && (
-          <WarmupPreview
-            slug={item.exercise}
-            profile={profile}
-            advice={advice}
-            sets={exerciseSets}
-            onLog={onLogWarmup}
-          />
-        )
+        gym
+          ? onLogWarmup &&
+            !exerciseSets.some((s) => !s.deletedAt && !s.isWarmup) && (
+              <GymWarmup key={warmups} slug={item.exercise} count={warmups} onLog={onLogWarmup} />
+            )
+          : profile &&
+            advice &&
+            onLogWarmup && (
+              <WarmupPreview
+                slug={item.exercise}
+                profile={profile}
+                advice={advice}
+                sets={exerciseSets}
+                onLog={onLogWarmup}
+              />
+            )
       }
       restSec={item.restSec}
       notes={
-        item.rir
+        gym
           ? [
-              item.notes,
-              item.perSide ? 'Per side' : '',
-              'RIR ' + item.rir,
-              advice ? '' : hybridCue(target, lastInfo?.sets ?? []),
+              `Target RIR ${item.rir}`,
+              item.perSide
+                ? `Do both sides, log once. Rest ${item.restSec}s before repeating the same side.`
+                : '',
+              station?.note,
             ]
               .filter(Boolean)
               .join(' · ')
-          : item.notes
+          : item.rir
+            ? [
+                item.notes,
+                item.perSide ? 'Per side' : '',
+                'RIR ' + item.rir,
+                advice ? '' : hybridCue(target, lastInfo?.sets ?? []),
+              ]
+                .filter(Boolean)
+                .join(' · ')
+            : item.notes
       }
       sets={exerciseSets}
       lastSetsInfo={lastInfo}
@@ -216,12 +242,14 @@ function useCardAction<Args extends unknown[]>(handler: ((...args: Args) => void
 const noExercises: IExercise[] = [];
 
 function RestPreview({
+  gym,
   advice,
   next,
   date,
   history,
   onReview,
 }: {
+  gym: boolean;
   advice?: EquipmentAdvice;
   next: NonNullable<ReturnType<typeof nextSet>>;
   date: string;
@@ -242,8 +270,8 @@ function RestPreview({
   const { item, number, rows } = next;
   const prior = history[item.exercise];
   const previousSets = prior?.sessionDate && prior.sessionDate < date ? prior.sets : [];
-  const cue = restCue(item, number, rows, advice, previousSets);
-  const details = targetDetails(item, number, rows, previousSets, advice);
+  const cue = restCue(item, number, rows, advice, previousSets, gym);
+  const details = targetDetails(item, number, rows, previousSets, advice, gym);
   return (
     <details className="text-sm">
       <summary>
@@ -265,6 +293,7 @@ function RestPreview({
 }
 
 export const SessionLogger: React.FC<SessionLoggerProps> = ({
+  gymProfile,
   onReplace,
   profile,
   historyReady,
@@ -298,6 +327,7 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
   const [copySource, setCopySource] = useState<ISetLog | null>(null);
   const [fatigueRating, setFatigueRating] = useState<number>(3);
   const [sessionNotes, setSessionNotes] = useState(session.notes ?? '');
+  const gym = planDay.program === 'gym';
 
   const add = useCardAction(onAddSet);
   const update = useCardAction(onUpdateSet);
@@ -317,7 +347,7 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
 
   const advice = React.useMemo(() => {
     const byExercise = new Map<string, EquipmentAdvice>();
-    if (!profile) return byExercise;
+    if (!profile && !gym) return byExercise;
     for (const item of planDay.items) {
       const rows = setsByExercise.get(item.exercise)!;
       const previous = lastSetsByExercise[item.exercise];
@@ -325,12 +355,23 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
         historyReady && previous?.sessionDate && previous.sessionDate < session.date
           ? previous
           : undefined;
-      const target = exerciseTarget(item, rows, prior?.sets ?? []);
-      const result = equipmentAdvice(target, planDay.program === 'hybrid', profile, prior, rows);
+      const target = exerciseTarget(item, rows, prior?.sets ?? [], gym);
+      const result = gym
+        ? gymAdvice(target, gymProfile?.[item.exercise], prior, rows)
+        : profile && equipmentAdvice(target, planDay.program === 'hybrid', profile, prior, rows);
       if (result) byExercise.set(item.exercise, result);
     }
     return byExercise;
-  }, [historyReady, lastSetsByExercise, planDay, profile, session.date, setsByExercise]);
+  }, [
+    gym,
+    gymProfile,
+    historyReady,
+    lastSetsByExercise,
+    planDay,
+    profile,
+    session.date,
+    setsByExercise,
+  ]);
 
   const copyItem =
     copySource && planDay.items.find((item) => item.exercise === copySource.exercise);
@@ -447,6 +488,7 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
         next &&
         createPortal(
           <RestPreview
+            gym={gym}
             advice={next.kind === 'set' ? advice.get(next.item.exercise) : undefined}
             next={next}
             date={session.date}
@@ -546,6 +588,11 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
           </button>
         </div>
       </header>
+      {gym && session.replacementAccess?.enabled === false && (
+        <p className="text-sm text-muted">
+          Replacements need a server with transaction support. You can still log this workout.
+        </p>
+      )}
 
       {/* ── Quick Log ─────────────────────────────────────────────── */}
       <div className="px-1">
@@ -571,7 +618,21 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {planDay.items.map((item, idx) => {
           const exerciseSets = setsByExercise.get(item.exercise)!;
-          const lastInfo = lastSetsByExercise[item.exercise] ?? null;
+          const previous = lastSetsByExercise[item.exercise];
+          const lastInfo =
+            gym &&
+            (!previous?.sessionDate ||
+              previous.sessionDate >= session.date ||
+              !historyReady ||
+              previous.sets.some(
+                (s) =>
+                  !s.isWarmup &&
+                  (s.exercise !== item.exercise ||
+                    s.loadUnit !== gymUnit(item.exercise) ||
+                    s.assistance),
+              ))
+              ? null
+              : (previous ?? null);
           const progression =
             planDay.program || profile
               ? null
@@ -590,12 +651,15 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
               }}
             >
               <ExerciseCardItem
+                gym={gym}
+                station={gym ? gymProfile?.[item.exercise] : undefined}
                 replacement={
                   onReplace && session.replacementAccess?.enabled ? (
                     <ReplacementPreview
                       session={session}
                       index={idx}
                       profile={profile}
+                      gymProfile={gymProfile}
                       sets={sets}
                       onReplace={onReplace}
                     />
@@ -635,6 +699,7 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
 
       {canCopy && onLogCopy && (
         <CopySetDialog
+          gym={gym}
           source={copySource}
           perSide={copyItem.perSide}
           onCancel={() => {
@@ -839,6 +904,7 @@ export const SessionLogger: React.FC<SessionLoggerProps> = ({
 
       {/* ── Quick Log Modal ────────────────────────────────────────── */}
       <QuickLogModal
+        gymSlugs={gym ? planDay.items.map((item) => item.exercise) : undefined}
         unavailable={session.replacements?.changes
           .flatMap((c) => [c.original, ...(c.item ? [c.item.exercise] : [])])
           .filter((slug) => !setsByExercise.has(slug))}

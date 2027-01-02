@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import { gymExercise } from '@fitness-app/shared';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { apiValidation } from '../validation.js';
@@ -24,6 +25,11 @@ const logParserLimiter = rateLimit({
 
 const parseLogSchema = z.object({
   text: z.string().trim().min(1, 'Text is required'),
+  gymSlugs: z
+    .array(z.string().refine((s) => !!gymExercise(s)))
+    .min(1)
+    .max(7)
+    .optional(),
 });
 
 logParserRouter.post(
@@ -38,7 +44,11 @@ logParserRouter.post(
     }
 
     try {
-      const exercises = await Exercise.find({}, 'slug name').lean();
+      const { gymSlugs } = parseResult.data;
+      const exercises = await Exercise.find(
+        gymSlugs ? { slug: { $in: gymSlugs } } : {},
+        'slug name',
+      ).lean();
       const exerciseCatalog = exercises.map((e) => ({
         slug: e.slug,
         name: e.name,
@@ -47,6 +57,7 @@ logParserRouter.post(
       const parsedResponse = await parseWorkoutTextWithGemini(
         parseResult.data.text,
         exerciseCatalog,
+        !!gymSlugs,
       );
 
       res.status(200).json(parsedResponse);

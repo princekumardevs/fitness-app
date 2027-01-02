@@ -1,7 +1,7 @@
 import {
-  trainingWeek,
-  hybridTraining,
-  trainingSwitch,
+  trainingPeriod,
+  trainingSchedule,
+  scheduledDays,
   calculateAdherence,
   getDayKeyFromDate,
   getTodayDateIST,
@@ -24,14 +24,15 @@ export async function loadAdherence(weeks: number, today = getTodayDateIST()) {
         startedAt: 1,
       })
       .lean(),
-    Settings.findOne().select('block.start').lean(),
+    Settings.findOne().select('block.start block.bars block.pike training').lean(),
   ]);
-  const start = settings?.block?.start ?? hybridTraining.start;
-  const switchDate = start === hybridTraining.start ? trainingSwitch : start;
+  const schedule = trainingSchedule(settings);
   const required = (date: string, key: string) => {
-    if (date < switchDate) return training.has(key);
-    if (date < start) return false;
-    return trainingWeek(start, date) <= 12 && ['D1', 'D2', 'D4', 'D5'].includes(key);
+    const { program, week } = trainingPeriod(schedule, date);
+    if (program === 'original') return training.has(key);
+    if (week < 1 || week > 12) return false;
+    // No local Saturday options here: Hybrid practice is always optional.
+    return scheduledDays(schedule, date)?.some((d) => d.key === key && d.kind === 'training');
   };
   const training = new Set<string>(
     plan.filter((day) => day.kind === 'training').map((day) => day.key),
@@ -50,13 +51,14 @@ export async function loadAdherence(weeks: number, today = getTodayDateIST()) {
     const { date, planDayKey, skipReason } = session;
     const status = analyticsStatus(session);
     if (!status) continue;
-    if (!plan.length && date < switchDate) {
+    const { program } = trainingPeriod(schedule, date);
+    if (!plan.length && program === 'original') {
       // Without a schedule only recorded outcomes are known.
       if (status === 'completed' || status === 'skipped') logged.push({ date, status, skipReason });
       continue;
     }
     if (!required(date, planDayKey)) continue;
-    if (date >= switchDate && session.prescription?.program !== 'hybrid') continue;
+    if (program !== 'original' && session.prescription?.program !== program) continue;
     const key = slotKey(date, planDayKey);
     if (slots.get(key)?.status !== 'completed') slots.set(key, { date, status, skipReason });
   }
@@ -77,7 +79,10 @@ export async function loadAdherence(weeks: number, today = getTodayDateIST()) {
     };
   });
   return {
-    hasPlan: plan.length > 0 || !!settings?.block || today >= switchDate,
+    hasPlan:
+      plan.length > 0 ||
+      !!settings?.block ||
+      trainingPeriod(schedule, today).program !== 'original',
     sessions,
     adherence: summarize(from, today),
     weeklyBreakdown,

@@ -5,6 +5,7 @@ import jwt from 'jsonwebtoken';
 import { app } from '../app.js';
 import { connectDb, disconnectDb } from '../db.js';
 import { Exercise } from '../models/Exercise.js';
+import { parseWorkoutTextWithGemini } from '../services/gemini.js';
 
 // Mock gemini service to test route without hitting external API
 vi.mock('../services/gemini.js', () => ({
@@ -83,6 +84,14 @@ describe('Gemini Quick-Log Parser API (POST /api/v1/log/parse)', () => {
         type: 'bodyweight',
         increment: 2.5,
       },
+      {
+        slug: 'smith-rdl',
+        name: 'Smith Romanian Deadlift',
+        primaryMuscle: 'hamstrings',
+        secondaryMuscles: ['glutes'],
+        type: 'load',
+        increment: 2.5,
+      },
     ]);
   });
 
@@ -92,9 +101,7 @@ describe('Gemini Quick-Log Parser API (POST /api/v1/log/parse)', () => {
   });
 
   it('rejects unauthenticated requests with 401', async () => {
-    const res = await request(app)
-      .post('/api/v1/log/parse')
-      .send({ text: 'incline 15kg 15 reps' });
+    const res = await request(app).post('/api/v1/log/parse').send({ text: 'incline 15kg 15 reps' });
 
     expect(res.status).toBe(401);
   });
@@ -134,5 +141,31 @@ describe('Gemini Quick-Log Parser API (POST /api/v1/log/parse)', () => {
     expect(res.status).toBe(200);
     expect(res.body.sets).toHaveLength(0);
     expect(res.body.warnings.length).toBeGreaterThan(0);
+  });
+
+  it('restricts the Gym catalog to requested Gym slugs and enables Gym mode', async () => {
+    const parseMock = vi.mocked(parseWorkoutTextWithGemini);
+    const post = (body: object) =>
+      request(app).post('/api/v1/log/parse').set('Cookie', `token=${authToken}`).send(body);
+
+    const ok = await post({ text: 'x', gymSlugs: ['smith-rdl'] });
+    expect(ok.status).toBe(200);
+    expect(parseMock).toHaveBeenCalledWith(
+      'x',
+      [{ slug: 'smith-rdl', name: 'Smith Romanian Deadlift' }],
+      true,
+    );
+
+    const bad = await post({ text: 'x', gymSlugs: ['not-a-gym-exercise'] });
+    expect(bad.status).toBe(400);
+
+    const empty = await post({ text: 'x', gymSlugs: [] });
+    expect(empty.status).toBe(400);
+
+    const tooMany = await post({
+      text: 'x',
+      gymSlugs: Array.from({ length: 8 }, () => 'smith-rdl'),
+    });
+    expect(tooMany.status).toBe(400);
   });
 });

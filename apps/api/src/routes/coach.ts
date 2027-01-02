@@ -1,13 +1,18 @@
 import {
-  hybridTraining,
+  trainingSchedule,
+  trainingPeriod,
+  scheduledSession,
+  trainingWeek,
+  scheduledGymIntro,
+  gymStart,
   phase,
   getTodayDateIST,
-  trainingWeek,
   type EquipmentSnapshot,
 } from '@fitness-app/shared';
 import { mongoose } from '../db.js';
 import { coachReview } from '../services/coachReview.js';
 import { Settings } from '../models/Settings.js';
+import { Session } from '../models/Session.js';
 import { Router, type Response } from 'express';
 import { explainNutrition, nutritionFacts } from '../services/nutritionCoach.js';
 import rateLimit from 'express-rate-limit';
@@ -29,7 +34,7 @@ export const coachRouter = Router();
 export const COACH_SYSTEM_INSTRUCTION = `You are an expert strength and hypertrophy coach dedicated to this one user.
 Follow these rules strictly at all times:
 1. Lead with the answer, cite concrete evidence, then give one next action the user can take. Compare like-for-like performances. Ask one focused follow-up if needed. Distinguish a possible plateau from a proven cause. You have read-only access to synced records.
-2. Use the user's plan and Reps In Reserve (RIR 0–3) conventions. Sets with RIR <= 2 are counted as hard sets.
+2. Use the user's plan and Reps In Reserve (RIR 0–5) conventions. Only recorded working sets at actual RIR 0–2 count as hard sets.
 3. All numbers, weights, sets, reps, and metrics MUST come directly from supplied records or tool outputs. NEVER invent numbers. Fetch all needed tools together. Never repeat a successful lookup.
 4. Always cite which data and tools were used in your response (e.g. "Looking at your last Push A session...", "Based on your 7-day weight trend...").
 5. If data is insufficient, missing, or empty, explicitly state that data is insufficient rather than guessing. Treat truncated tool results as partial and never infer omitted values.
@@ -61,11 +66,19 @@ async function activeEquipment() {
     .db!.collection<EquipmentSnapshot & { _id: string }>('equipment')
     .findOne({ _id: 'profiles' }, { projection: { settings: 1 } });
   const settings = saved?.settings;
-  if (!settings?.active) return '';
+  if (!settings?.active) return;
   const profile = settings[settings.active];
-  if (!profile) return '';
-  const data = JSON.stringify(profile);
-  return ` Confirmed ${settings.active} equipment: ${data.length <= 900 ? data : 'ask before suggesting a load'}.`;
+  if (!profile) return;
+  // Setup notes are private. Only confirmed increments belong in Coach context.
+  const data = JSON.stringify(
+    settings.active === 'Gym'
+      ? Object.entries(settings.Gym ?? {}).map(([slug, { increment }]) => ({ slug, increment }))
+      : profile,
+  );
+  return {
+    gym: settings.active === 'Gym',
+    text: ` Confirmed ${settings.active} equipment: ${data.length <= 900 ? data : 'ask before suggesting a load'}.`,
+  };
 }
 
 // GET /coach/conversation — returns active conversation and recent messages
@@ -254,7 +267,7 @@ coachRouter.post('/coach/chat', requireAuth, coachChatLimiter, async (req, res) 
       res.end();
       return;
     }
-    const [equipment, memory, settings] = await Promise.all([
+    const [equipment, memory, settings, sessions] = await Promise.all([
       activeEquipment(),
       Message.findOne({
         conversationId: conversation._id,
@@ -265,23 +278,38 @@ coachRouter.post('/coach/chat', requireAuth, coachChatLimiter, async (req, res) 
         .select('content')
         .lean(),
       Settings.findOne().lean(),
+      Session.find({ date: today, deletedAt: { $exists: false } })
+        .select('date status startedAt finishedAt prescription.program')
+        .sort({ startedAt: -1 })
+        .lean(),
     ]);
     const block = settings?.block;
     const mode = phase(block, today);
-    const training = block ?? hybridTraining;
+    const training = trainingSchedule(settings);
+    const period = trainingPeriod(training, today);
+    // A saved workout keeps its equipment rules even on the day of a plan change.
+    const saved = scheduledSession(sessions);
+    const program = saved ? (saved.prescription?.program ?? 'original') : period.program;
+    const gym = program === 'gym';
+    const week = trainingWeek(gym ? gymStart : training.start, today);
     const context =
-      ` Today (IST): ${today}.${equipment} Active nutrition mode ` +
+      ` Today (IST): ${today}.${equipment?.gym === gym ? equipment.text : ''} Active nutrition mode ` +
       mode +
-      '. Use only that goal. Never advise bulking outside bulk mode. Respect 15 kg per hand, per-hand vs total loads and RIR. Exclude skill sets from volume. ' +
-      (training.start <= today
-        ? 'Hybrid week ' +
-          trainingWeek(training.start, today) +
-          '. ' +
-          (training.bars
-            ? 'Plan allows pull-ups only with suitable equipment. Respect the confirmed profile.'
-            : 'Use DB pullover and lat-focused DB row instead of pull-ups.') +
-          (training.pike ? '' : ' Use seated DB shoulder press instead of Thursday pike.')
-        : '');
+      '. Use only that goal. Never advise bulking outside bulk mode. Exclude skill sets from volume. ' +
+      (gym
+        ? week > 12
+          ? 'Absolute Fitness Phase 11 complete. Review before selecting the next plan.'
+          : `Absolute Fitness Phase 11 · Gym week ${week}/12. Five training days; Thursday and Sunday rest. ${scheduledGymIntro(training, today) ?? ''} During weeks 1–3 follow the planned working sets and RIR. Never prescribe extra sets to meet hard-set bands. Count paired sides once. Smith: total plates excluding bar. Machines: displayed stack or total plates. Plate loads and increments include both sides. DB: per hand. Only suggest increases after all comparable target sets reach top reps at target RIR with a confirmed increment. Never infer station availability or resistance.`
+        : 'Respect 15 kg per hand, per-hand vs total loads and RIR. ' +
+          (program === 'hybrid' && week >= 1 && week <= 12
+            ? 'Hybrid week ' +
+              week +
+              '. ' +
+              (training.bars
+                ? 'Plan allows pull-ups only with suitable equipment. Respect the confirmed profile.'
+                : 'Use DB pullover and lat-focused DB row instead of pull-ups.') +
+              (training.pike ? '' : ' Use seated DB shoulder press instead of Thursday pike.')
+            : ''));
     const llm = getLlmService();
     const budget = {
       maxHistoryMessages: 12,

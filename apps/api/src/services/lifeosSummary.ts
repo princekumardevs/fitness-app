@@ -3,11 +3,11 @@ import {
   getDayKeyFromDate,
   getTodayDateIST,
   getWeekRange,
-  hybridTraining,
+  trainingPeriod,
+  trainingSchedule,
   recordedWork,
   scheduledDays,
   scheduledSession,
-  trainingWeek,
   type SetStatus,
 } from '@fitness-app/shared';
 import type { Types } from 'mongoose';
@@ -105,7 +105,10 @@ export async function loadLifeosSummary(now = new Date()) {
   const today = getTodayDateIST(now);
   const { weekStart, weekEnd } = getWeekRange(today);
   const [settings, daily, weight, sessions] = await Promise.all([
-    Settings.findOne().select('-_id block.start block.bars block.pike').maxTimeMS(maxTimeMS).lean(),
+    Settings.findOne()
+      .select('-_id block.start block.bars block.pike training')
+      .maxTimeMS(maxTimeMS)
+      .lean(),
     DailyLog.findOne({ date: today })
       .select(
         '-_id date updatedAt confirmationAt steps sleepHours calories proteinG caloriesComplete confirmedCalories',
@@ -132,14 +135,14 @@ export async function loadLifeosSummary(now = new Date()) {
   const completed = finished.filter((s) => evidence.has(String(s._id)));
   const rows = sessions.filter((s) => s.date === today);
   const selected = scheduledSession(rows);
-  const schedule = settings?.block ?? hybridTraining;
-  const week = trainingWeek(schedule.start, today);
+  const schedule = trainingSchedule(settings);
+  const { week, program } = trainingPeriod(schedule, today);
   const days = scheduledDays(schedule, today);
   const key = dayKey.parse(selected?.planDayKey ?? getDayKeyFromDate(today));
   // Replacements affect only items. Read the saved header for a shifted or active plan.
   const day =
     selected?.prescription ??
-    (days
+    (days && !selected
       ? days.find((d) => week <= 12 && d.key === key)
       : await PlanDay.findOne({ key }).select('-_id key name kind').maxTimeMS(maxTimeMS).lean());
   const plan = day
@@ -147,7 +150,8 @@ export async function loadLifeosSummary(now = new Date()) {
         key: day.key,
         kind: day.kind,
         name: day.name,
-        program: 'program' in day ? (day.program ?? null) : null,
+        // v1 understands only Hybrid and Template. Keep the real day and outcome.
+        program: 'program' in day && day.program !== 'gym' ? (day.program ?? null) : null,
       }
     : null;
 
@@ -167,7 +171,10 @@ export async function loadLifeosSummary(now = new Date()) {
     scope: 'server_only',
     generatedAt: now.toISOString(),
     date: today,
-    block: week >= 1 && week <= 12 ? { program: 'hybrid', start: schedule.start, week } : null,
+    block:
+      program === 'hybrid' && week >= 1 && week <= 12
+        ? { program: 'hybrid', start: schedule.start, week }
+        : null,
     workout: { plan, ...outcome() },
     week: {
       start: weekStart,

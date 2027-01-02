@@ -5,8 +5,8 @@ import {
   checkSessionEdit,
   replacementAccess,
 } from '../services/replacements.js';
-import { scheduledDays, shiftDateIST } from '@fitness-app/shared';
-import { prescriptionSchema } from './plan.js';
+import { performedPlan, scheduledDays, shiftDateIST, trainingSchedule } from '@fitness-app/shared';
+import { prescriptionSchema, validGymDay } from './plan.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import {
@@ -51,8 +51,9 @@ export async function shiftRestOfWeekByOneDay(
   skippedPlanDayKey: string,
 ): Promise<void> {
   const { weekEnd } = getWeekRange(skipDate);
-  const block = (await Settings.findOne().select('block.start block.bars block.pike').lean())
-    ?.block;
+  const block = trainingSchedule(
+    await Settings.findOne().select('block.start block.bars block.pike training').lean(),
+  );
   const [sy, sm, sd] = skipDate.split('-').map(Number);
   const skipD = new Date(Date.UTC(sy ?? 2026, (sm ?? 1) - 1, sd ?? 1, 12, 0, 0));
   const [ey, em, ed] = weekEnd.split('-').map(Number);
@@ -71,6 +72,7 @@ export async function shiftRestOfWeekByOneDay(
     currentKeyIdx = Math.min(currentKeyIdx + 1, ALL_PLAN_KEYS.length - 1);
 
     const prescription = scheduledDays(block, nextDateStr)?.find((d) => d.key === assignedKey);
+    if (prescription?.program === 'gym') break;
     const existing = await Session.findOne({ date: nextDateStr, deletedAt: { $exists: false } });
     if (!existing) {
       await Session.create({
@@ -79,10 +81,23 @@ export async function shiftRestOfWeekByOneDay(
         prescription,
         status: 'planned',
       });
-    } else if (existing.status === 'planned') {
-      existing.planDayKey = assignedKey;
-      existing.prescription = prescription;
-      await existing.save();
+    } else if (
+      existing.status === 'planned' &&
+      !existing.startedAt &&
+      !existing.finishedAt &&
+      (!existing.prescription || existing.prescription.program === prescription?.program)
+    ) {
+      await Session.updateOne(
+        {
+          _id: existing._id,
+          status: 'planned',
+          startedAt: null,
+          finishedAt: null,
+          deletedAt: null,
+          updatedAt: existing.updatedAt ?? null,
+        },
+        { $set: { planDayKey: assignedKey, prescription } },
+      );
     }
 
     currentD.setUTCDate(currentD.getUTCDate() + 1);
@@ -129,19 +144,23 @@ export const createSessionSchema = z
     shiftRestOfWeek: z.boolean().optional(),
     exercises: z.array(sessionExerciseEntrySchema).optional(),
   })
-  .refine(compatibleSkipOptions, skipOptionsError);
+  .refine(compatibleSkipOptions, skipOptionsError)
+  .refine((s) => validGymDay(s.prescription, s.date, s.planDayKey), 'Invalid Gym prescription')
+  .refine((s) => !s.shiftRestOfWeek || s.prescription?.program !== 'gym', 'Gym days stay fixed');
 
 async function skipAdditionalDays(
   start: string,
   end: string,
   data: z.infer<typeof updateSessionSchema>,
 ) {
-  const block = (await Settings.findOne().select('block.start block.bars block.pike').lean())
-    ?.block;
+  const block = trainingSchedule(
+    await Settings.findOne().select('block.start block.bars block.pike training').lean(),
+  );
   const { skipReason, skipNote, bodyArea, severity, multiDayEnd } = data;
   for (let date = shiftDateIST(start, 1); date <= end; date = shiftDateIST(date, 1)) {
     const planDayKey = getDayKeyFromDate(date);
     const prescription = scheduledDays(block, date)?.find((d) => d.key === planDayKey);
+    if (prescription?.program === 'gym' && prescription.kind === 'rest') continue;
     // A previous shift may already have created this date. Keep its routine
     // and identity for Undo or Train Anyway. Never change a started workout.
     const day = { date, deletedAt: { $exists: false } };
@@ -549,6 +568,10 @@ sessionsRouter.patch('/sessions/:id', requireAuth, async (req, res) => {
       res.status(400).json({ error: 'Invalid session date' });
       return;
     }
+    if (parsed.data.shiftRestOfWeek && previous.prescription?.program === 'gym') {
+      res.status(400).json({ error: 'Gym days stay fixed' });
+      return;
+    }
     checkSessionEdit(previous, { ...parsed.data, mapping: req.body.mapping });
     const unset: Record<string, 1> = {};
     delete updateData.undoSkip;
@@ -756,9 +779,18 @@ sessionsRouter.post('/sessions/:id/duplicate', requireAuth, async (req, res) => 
     const now = Date.now();
     const today = getTodayDateIST();
 
+    const routine = original.prescription?.program === 'gym' ? performedPlan(original) : undefined;
     const newSession = await Session.create({
       date: today,
       planDayKey: original.planDayKey,
+      prescription: routine && {
+        key: routine.key,
+        kind: routine.kind,
+        items: routine.items,
+        name: 'Template · ' + original.date,
+        program: 'template',
+        sourceId: id,
+      },
       startedAt: new Date(),
       notes: original.notes,
       clientId: `dup-${String(original._id)}-${now}`,

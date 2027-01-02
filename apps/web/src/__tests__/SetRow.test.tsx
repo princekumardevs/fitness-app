@@ -50,6 +50,23 @@ describe('SetRow', () => {
     expect(field).toHaveProperty('value', '6.25');
   });
 
+  it('steps from the visible Gym draft before the parent acknowledges blur', () => {
+    const onUpdate = vi.fn();
+    render(<SetRow gymStep={1.25} set={defaultSet} onUpdate={onUpdate} onDelete={vi.fn()} />);
+    const load = screen.getByLabelText('Load (kg)');
+    fireEvent.change(load, { target: { value: '40' } });
+    fireEvent.blur(load);
+    fireEvent.click(screen.getByLabelText('+1.25'));
+    expect(onUpdate).toHaveBeenLastCalledWith({ load: 41.25 });
+    fireEvent.click(screen.getByLabelText('-1.25'));
+    expect(onUpdate).toHaveBeenLastCalledWith({ load: 40 });
+    const reps = screen.getByLabelText('Reps');
+    fireEvent.change(reps, { target: { value: '9' } });
+    fireEvent.blur(reps);
+    fireEvent.click(screen.getByLabelText('+1'));
+    expect(onUpdate).toHaveBeenLastCalledWith({ reps: 10 });
+  });
+
   it('increments and decrements load by 2.5 kg via steppers', () => {
     const onUpdate = vi.fn();
     render(<SetRow set={defaultSet} onUpdate={onUpdate} onDelete={vi.fn()} />);
