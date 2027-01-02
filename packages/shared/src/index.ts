@@ -20,3 +20,4 @@ export * from './effortBalance.js';
 export * from './readinessReviews.js';
 export * from './adherence.js';
 export * from './hybrid.js';
+export * from './gym.js';

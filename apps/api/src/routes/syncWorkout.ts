@@ -1,4 +1,4 @@
-import { prescriptionSchema } from './plan.js';
+import { prescriptionSchema, validGymDay } from './plan.js';
 import { checkSessionEdit, checkSetEdit, insertWorkoutSet } from '../services/replacements.js';
 import type { SyncOperation, SyncResult, WorkoutGuards } from './sync.js';
 import {
@@ -12,6 +12,7 @@ import { z } from 'zod';
 import { apiValidation, compatibleSkipOptions, integer, skipOptionsError } from '../validation.js';
 import {
   isFutureDateIST,
+  gymUnit,
   type SessionStatus,
   type SkipReason,
   type SetStatus,
@@ -134,7 +135,21 @@ export async function syncSession(
       };
     }
 
+    // Match the REST guards for both a queued start and a later History edit.
+    const prescription = existing ? existing.prescription : validPayload.data.prescription;
+    if (prescription?.program === 'gym') {
+      if (op.payload.shiftRestOfWeek) throw new IdentityError('Gym days stay fixed');
+      if (
+        validPayload.data.date !== undefined &&
+        !z.iso.date().safeParse(validPayload.data.date).success
+      )
+        throw new IdentityError('Invalid session date');
+    }
     if (!existing) {
+      if (
+        !validGymDay(validPayload.data.prescription, validPayload.data.date, op.payload.planDayKey)
+      )
+        throw new IdentityError('Invalid Gym prescription');
       const newSession = new Session({
         date: op.payload['date'],
         planDayKey: op.payload['planDayKey'],
@@ -249,7 +264,10 @@ export async function syncSession(
       existing.$getChanges(),
       { timestamps: false, runValidators: true },
     );
-    if (!saved.matchedCount && existing.prescription?.program === 'hybrid') {
+    if (
+      !saved.matchedCount &&
+      (existing.prescription?.program === 'hybrid' || existing.prescription?.program === 'gym')
+    ) {
       const latest = await Session.findById(existing._id).select('replacements').lean();
       if (latest?.replacements?.revision !== existing.replacements?.revision)
         throw new IdentityError('Exercise choice changed. Review this session.');
@@ -313,7 +331,9 @@ export async function syncSet(
       exercise: op.payload['exercise'],
       setIndex: op.payload['setIndex'],
       load: validPayload.data.load ?? undefined,
-      loadUnit: op.payload['loadUnit'] || 'perHand',
+      loadUnit:
+        op.payload['loadUnit'] ||
+        (parent.prescription?.program === 'gym' ? gymUnit(String(op.payload.exercise)) : 'perHand'),
       reps: validPayload.data.reps ?? undefined,
       seconds: validPayload.data.seconds ?? undefined,
       assistance: validPayload.data.assistance,
@@ -348,7 +368,13 @@ export async function syncSet(
     if (isStaleEdit(existing, opDate)) return { id: op.id, status: 'skipped' };
   }
 
-  checkSetEdit(parent, existing.exercise, op.payload.exercise, op.payload.mapping);
+  checkSetEdit(
+    parent,
+    existing.exercise,
+    op.payload.exercise,
+    op.payload.mapping,
+    op.payload.loadUnit,
+  );
   if ('exercise' in op.payload) existing.exercise = op.payload['exercise'] as string;
   if ('setIndex' in op.payload) existing.setIndex = op.payload['setIndex'] as number;
   if ('load' in op.payload) existing.load = validPayload.data.load ?? undefined;

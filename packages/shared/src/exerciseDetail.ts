@@ -93,6 +93,7 @@ export interface RestAdherenceResult {
 }
 
 export interface ExerciseDetailCompositeInput {
+  gym?: boolean;
   exerciseSlug: string;
   exerciseType: 'load' | 'bodyweight' | 'timed';
   prescribedRestSec: number;
@@ -331,6 +332,7 @@ export function detectExerciseStall(
   options: {
     type: 'load' | 'bodyweight' | 'timed';
     currentLoad?: number;
+    gym?: boolean;
     slug?: string;
     increment?: number;
   },
@@ -390,7 +392,11 @@ export function detectExerciseStall(
 
   const suggestions: string[] = [];
 
-  if (isDBCap) {
+  if (options.gym) {
+    suggestions.push(
+      'Check the station setup and build reps at your prescribed RIR before increasing load.',
+    );
+  } else if (isDBCap) {
     suggestions.push(
       'Dumbbell 15kg cap reached: Progress via tempo with a 3-second eccentric on every rep.',
       'Add a 2-second pause in the fully stretched position to increase mechanical tension.',
@@ -556,6 +562,7 @@ export function calculateExerciseDetail(input: ExerciseDetailCompositeInput): Ex
   const stallInfo = detectExerciseStall(sessions, {
     type: exerciseType,
     slug: exerciseSlug,
+    gym: input.gym,
     increment: input.increment,
   });
 

@@ -1,5 +1,21 @@
 # FitTrack status
 
+## Absolute Fitness · Phase 11 · local (2027-01-02)
+
+Gym v1 is opt-in under More → Training plan → Select Gym program → Confirm Gym program. Preview is read-only. Selection requires a connection; the acknowledged schedule is cached for offline use. The block runs 4 Jan–28 Mar 2027 IST, including training after 3 Mar. Late selection follows the current calendar week. Skips keep Thursday and Sunday free. After week 12, choose the previous schedule or saved D1–D7 plan.
+
+`packages/shared/src/gym.ts` defines the prescriptions. Dated choices in `Settings.training` are separate from Hybrid and nutrition. Activation adds missing exercise metadata only. More → Equipment → Set up Gym confirms optional increments and notes. A replica set is required for replacements. [LifeOS v1](LIFEOS_INTEGRATION.md) keeps nullable program fields.
+
+Release preparation: Jan 4 IST returns Upper A, 10 working sets at RIR 3–4. Weeks 1–3 intentionally reduce volume. Coach and Volume separate working sets from hard sets and suspend generic hard-set targets for introductory weeks and overlapping four-week windows. Smith loads and steps use both sides combined, excluding the bar. Offline Gym sync rejects invalid dates and schedule shifts.
+
+Node 24.24.0, isolated synthetic data: `npm test` passed 1,018 tests (393 API, 334 web, 291 shared). Shared/web coverage, shared thresholds, workspace and E2E typechecks, lint, production builds, all 42 precache paths and changed-file Prettier passed. Workspace `format:check` flagged 16 unchanged HEAD files and two unrelated untracked documents. The checked-in CI workflow has no formatting step.
+
+Playwright passed on Chromium and WebKit (16 Gym, Equipment and Activity cases plus 2 built Gym PWA cases). The Saturday reruns verified the restored logged/planned summary and introductory RIR guidance on both engines. Reviewed 56 synthetic screenshots across mobile and desktop in both themes before release preparation. Physical Android keyboard and background timer behavior still need a device check. No real activation or deployment.
+
+[Release procedure](RELEASE.md#phase-11--absolute-fitness-pending-approval): the built API passed disposable MongoDB 7.0.24 and 8.0.40 replica-set drills with snapshot reads, majority commit, abort, reconnect, replacement replay and repeated initialization. An in-memory BSON copy to a separate test database preserved 12 collections, 85 synthetic documents and 31 indexes. An equivalent scoped role on 8.0.40 (FCV 8.0) allowed the first equipment upsert and rejected equipment deletion and ledger updates.
+
+Release preparation (2 Jan): the owner approved release operations and waived the fresh backup and restore drill. There is no verified recovery point for this cutover. The approved `equipment` role change added only `find`, `insert` and `update`. A fresh read-only application check passed primary, session, version, effective access, ledger restrictions and retention checks. The Atlas API confirmed stable FCV 8.0 and replica-set topology. The API version field differed from the exact patch string; the dashboard and application connection confirmed 8.0.40. Require hosted CI and fallback qualification before deployment. Recheck queues and retention at cutover.
+
 ## Phase 9A · LifeOS summary · local (2026-12-29)
 
 Added the optional [read-only summary](LIFEOS_INTEGRATION.md) on `cf0737d`. The dedicated bearer digest is required only for this route. The API shares Today selection, Activity evidence and calorie confirmation rules, returns synchronized data only and makes no storage changes. No credentials provisioned, migration, dependency change, live checks, Playwright or deployment.

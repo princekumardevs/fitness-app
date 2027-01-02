@@ -3,6 +3,11 @@ import {
   defaultEquipment,
   DUMBBELL_LOAD_LADDER,
   normalizeLoads,
+  gymExercises,
+  gymExercise,
+  gymLoadLabel,
+  exerciseName,
+  validStation,
   type EquipmentProfile,
   type EquipmentSettings,
   type LocationName,
@@ -12,6 +17,8 @@ import { Button } from './ui/Button.tsx';
 
 type Controls = ReturnType<typeof useEquipment>;
 const locations = ['Home', 'Park'] as const;
+const stations = [...gymExercises].sort((a, b) => a.name.localeCompare(b.name));
+type LegacyLocation = (typeof locations)[number];
 const weights = [
   ['perHand', 'Dumbbells · kg per hand'],
   ['total', 'Total kg · e.g. goblet squat'],
@@ -23,7 +30,7 @@ const gear = [
   ['parallelBars', 'Parallel bars'],
 ] as const;
 
-function example(location: LocationName): EquipmentProfile {
+function example(location: LegacyLocation): EquipmentProfile {
   const home = location === 'Home';
   return {
     perHand: home ? [...DUMBBELL_LOAD_LADDER] : [],
@@ -49,28 +56,161 @@ function describe(profile: EquipmentProfile | null) {
 }
 
 function overview(settings: EquipmentSettings) {
-  return locations.map((location) => (
-    <p key={location} className="text-sm break-words">
-      <strong>
-        {location}
-        {settings.active === location && ' (active)'}
-      </strong>{' '}
-      · {describe(settings[location])}
-    </p>
-  ));
+  return (
+    <>
+      {locations.map((location) => (
+        <p key={location} className="text-sm break-words">
+          <strong>
+            {location}
+            {settings.active === location && ' (active)'}
+          </strong>{' '}
+          · {describe(settings[location])}
+        </p>
+      ))}
+      <GymOverview settings={settings} />
+    </>
+  );
 }
 
-function Editor({
-  location,
-  settings,
-  save,
-  cancel,
-}: {
-  location: LocationName;
+function GymOverview({ settings }: { settings: EquipmentSettings }) {
+  const entries = Object.entries(settings.Gym ?? {});
+  return (
+    <div className="grid gap-1 break-words">
+      <strong>Gym{settings.active === 'Gym' ? ' · Active' : ''}</strong>
+      {entries.length ? (
+        entries.map(([slug, station]) => (
+          <p key={slug} className="text-sm text-muted">
+            {exerciseName(slug)} ·{' '}
+            {station.increment ? `+${station.increment} ${gymLoadLabel(slug)}` : 'Manual load'}
+            {station.note ? ` · ${station.note}` : ''}
+          </p>
+        ))
+      ) : (
+        <p className="text-sm text-muted">No stations confirmed</p>
+      )}
+    </div>
+  );
+}
+
+type EditorProps = {
   settings: EquipmentSettings;
   save: (value: EquipmentSettings) => Promise<void>;
   cancel: () => void;
-}) {
+};
+function GymEditor({ settings, save, cancel }: EditorProps) {
+  const [initial] = useState(settings);
+  const [slug, setSlug] = useState('incline-smith-press');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const current = initial.Gym?.[slug];
+  const load = gymExercise(slug)?.load;
+  async function submit(data: FormData | null) {
+    if (busy) return;
+    if (!sameSettings(initial, settings)) {
+      setError('Equipment changed. Cancel and review the latest profiles.');
+      return;
+    }
+    const Gym = { ...initial.Gym };
+    if (!data) delete Gym[slug];
+    else {
+      const value = String(data.get('increment')).trim();
+      const note = String(data.get('note')).trim();
+      const station = { ...(value ? { increment: Number(value) } : {}), ...(note ? { note } : {}) };
+      if (!validStation(slug, station)) {
+        setError(
+          'Enter a positive step up to 200 kg with at most two decimal places, or leave it blank.',
+        );
+        return;
+      }
+      Gym[slug] = station;
+    }
+    setBusy(true);
+    await save({ ...settings, active: 'Gym', Gym });
+    setBusy(false);
+  }
+  return (
+    <form
+      className="grid gap-3 min-w-0 text-sm"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit(new FormData(e.currentTarget));
+      }}
+    >
+      <h3 className="font-semibold">Gym stations</h3>
+      <p className="text-muted">
+        Confirm each movement you can do here. You can log any load manually. Leave unknown
+        increments blank.
+      </p>
+      <label className="grid gap-1 min-w-0">
+        Exercise
+        <select
+          className="w-full min-w-0 rounded-md bg-surface-raised min-h-12 px-2 text-base"
+          value={slug}
+          onChange={(e) => {
+            setSlug(e.target.value);
+            setError('');
+          }}
+        >
+          {stations.map((s) => (
+            <option key={s.slug} value={s.slug}>
+              {s.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p id="gym-increment-help">
+        {load === 'smith' || load === 'machine'
+          ? `${load === 'smith' ? 'Exclude the Smith bar.' : 'For a stack, use the displayed weight and the gap between settings.'} For plates, enter the total across both sides. Adding 1.25 kg per side increases the load by 2.5 kg.`
+          : load === 'dumbbell'
+            ? 'Enter the increase per hand. Going from 10 to 12 kg in each hand is a 2 kg increase.'
+            : load === 'cable'
+              ? 'Use the weight shown on the stack and the gap between settings.'
+              : 'Use the total weight and the smallest increase in that total.'}
+      </p>
+      <div key={slug} className="grid gap-3">
+        <label className="grid gap-1 min-w-0">
+          Smallest increase (kg)
+          <input
+            name="increment"
+            aria-describedby="gym-increment-help"
+            type="number"
+            inputMode="decimal"
+            min="0.01"
+            max="200"
+            step="0.01"
+            defaultValue={current?.increment}
+            className="w-full min-w-0 rounded-md border border-border bg-background p-3 text-base"
+          />
+        </label>
+        <label className="grid gap-1 min-w-0">
+          Setup notes (optional)
+          <input
+            name="note"
+            autoComplete="off"
+            maxLength={120}
+            defaultValue={current?.note}
+            placeholder="Seat, grip or machine number"
+            className="w-full min-w-0 rounded-md border border-border bg-background p-3 text-base"
+          />
+        </label>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      <Button type="submit" variant="primary" disabled={busy}>
+        Save station and use Gym
+      </Button>
+      {current && (
+        <Button type="button" disabled={busy} onClick={() => void submit(null)}>
+          Remove station
+        </Button>
+      )}
+      <Button type="button" variant="ghost" onClick={cancel}>
+        Cancel
+      </Button>
+    </form>
+  );
+}
+
+function Editor({ location, settings, save, cancel }: EditorProps & { location: LegacyLocation }) {
   const profile = settings[location] ?? example(location);
   const [initial] = useState(settings);
   const [problem, setProblem] = useState('');
@@ -198,7 +338,9 @@ export function EquipmentPanel({ local, error, refresh, save }: Controls) {
             {overview(local.conflict.settings)}
             <Button onClick={() => commit('server')}>Use server copy</Button>
           </>
-        ) : local && editing ? (
+        ) : local && editing === 'Gym' ? (
+          <GymEditor settings={settings} save={commit} cancel={() => setEditing(undefined)} />
+        ) : local && editing && editing !== 'Gym' ? (
           <Editor
             key={editing}
             location={editing}
@@ -209,6 +351,17 @@ export function EquipmentPanel({ local, error, refresh, save }: Controls) {
         ) : (
           local && (
             <>
+              <div className="grid gap-2 border-t border-border pt-2 min-w-0">
+                <GymOverview settings={settings} />
+                <div className="flex flex-wrap gap-2">
+                  {settings.Gym && settings.active !== 'Gym' && (
+                    <Button onClick={() => commit({ ...settings, active: 'Gym' })}>Use Gym</Button>
+                  )}
+                  <Button onClick={() => setEditing('Gym')}>
+                    {settings.Gym ? 'Edit Gym' : 'Set up Gym'}
+                  </Button>
+                </div>
+              </div>
               {locations.map((location) => (
                 <div key={location} className="grid gap-1 border-t border-border pt-2 min-w-0">
                   <strong>
@@ -234,11 +387,20 @@ export function EquipmentPanel({ local, error, refresh, save }: Controls) {
                 </p>
               )}
               <Button onClick={refresh}>Sync equipment</Button>
-              {(settings.Home || settings.Park) &&
+              {(settings.Home || settings.Park || settings.Gym) &&
                 (reset ? (
                   <>
-                    <p>Clear both profiles on all devices and restore default suggestions?</p>
-                    <Button onClick={() => commit(defaultEquipment)}>Clear both profiles</Button>
+                    <p>
+                      Clear {settings.Gym ? 'all' : 'both'} profiles on all devices and restore
+                      default suggestions?
+                    </p>
+                    <Button
+                      onClick={() =>
+                        commit(settings.Gym ? { ...defaultEquipment, Gym: null } : defaultEquipment)
+                      }
+                    >
+                      Clear {settings.Gym ? 'all' : 'both'} profiles
+                    </Button>
                     <Button onClick={() => setReset(false)}>Cancel</Button>
                   </>
                 ) : (

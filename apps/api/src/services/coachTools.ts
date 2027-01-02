@@ -1,5 +1,8 @@
 import {
   scheduledDays,
+  trainingSchedule,
+  trainingPeriod,
+  gymLoadLabel,
   isSkill,
   extraMuscles,
   exerciseName,
@@ -176,11 +179,19 @@ export async function get_exercise_history(args: { exerciseSlug: string }) {
     sets: setsBySession[String(s._id)] ?? [],
   }));
 
+  const gym =
+    sessions.at(-1)?.prescription?.program === 'gym' ||
+    trainingPeriod(
+      trainingSchedule(await Settings.findOne().select('training').lean()),
+      getTodayDateIST(),
+    ).program === 'gym';
+  const last = performedPlan(sessions.at(-1))?.items.find((i) => i.exercise === exerciseSlug);
   const detail = calculateExerciseDetail({
     exerciseSlug,
+    gym,
     exerciseType: exerciseDoc.type,
     increment: exerciseDoc.increment,
-    prescribedRestSec,
+    prescribedRestSec: last?.restSec ?? prescribedRestSec,
     sessions: exerciseSessions,
   });
 
@@ -188,7 +199,7 @@ export async function get_exercise_history(args: { exerciseSlug: string }) {
     exercise: exerciseDoc.name,
     slug: exerciseDoc.slug,
     type: exerciseDoc.type,
-    increment: exerciseDoc.increment,
+    increment: gym ? undefined : exerciseDoc.increment,
     ...(!detail.bestSet ? { message: 'No completed working sets for this exercise.' } : {}),
     loadUnit: detail.loadUnit,
     bestSet: detail.bestSet,
@@ -202,8 +213,7 @@ export async function get_exercise_history(args: { exerciseSlug: string }) {
 }
 
 export async function get_volume(args: { week?: string } = {}) {
-  const { weekStart, weekEnd, totalHardSets, muscles } = await loadWeeklyVolume(args.week);
-  return { weekStart, weekEnd, totalHardSets, muscles };
+  return loadWeeklyVolume(args.week);
 }
 
 export async function get_effort_balance(args: { week?: string } = {}) {
@@ -399,7 +409,7 @@ export async function get_meals(args: { days?: number } = {}) {
 }
 
 export async function get_plan(args: { todayOnly?: boolean } = {}) {
-  const block = (await Settings.findOne().lean())?.block;
+  const block = trainingSchedule(await Settings.findOne().lean());
   const today = getTodayDateIST();
   const planDays = scheduledDays(block, today) ?? (await PlanDay.find().sort({ key: 1 }));
   const exercises = await Exercise.find();
@@ -415,10 +425,14 @@ export async function get_plan(args: { todayOnly?: boolean } = {}) {
     sessions.find((s) => s.status === 'planned') ??
     sessions.find((s) => s.status === 'skipped') ??
     sessions[0];
+  const scheduled = planDays.find((d) => d.key === (saved?.planDayKey ?? getDayKeyFromDate(today)));
   const day =
     performedPlan(saved) ??
-    planDays.find((d) => d.key === (saved?.planDayKey ?? getDayKeyFromDate(today)));
+    (saved && scheduled && 'program' in scheduled
+      ? await PlanDay.findOne({ key: scheduled.key }).lean()
+      : scheduled);
   const days = (args.todayOnly ? (day ? [day] : []) : planDays).map((d) => ({
+    ...('program' in d && d.program === 'gym' ? { program: 'gym' } : {}),
     key: d.key,
     name: d.name,
     kind: d.kind,
@@ -431,6 +445,12 @@ export async function get_plan(args: { todayOnly?: boolean } = {}) {
       unit: timed(item.exercise) ? 'seconds' : 'reps',
       perSide: 'perSide' in item && item.perSide === true,
       restSec: item.restSec,
+      ...('program' in d && d.program === 'gym'
+        ? {
+            targetRir: 'rir' in item ? item.rir : undefined,
+            loadConvention: gymLoadLabel(item.exercise),
+          }
+        : {}),
       notes: args.todayOnly ? undefined : sanitizeUserNote(item.notes),
     })),
   }));
@@ -487,7 +507,7 @@ export const coachFunctionDeclarations: ToolDefinition[] = [
   {
     name: 'get_volume',
     description:
-      'Fetches weekly hard sets per muscle group versus target volume bands (maintenance, MEV, MRV).',
+      'Fetches weekly hard sets per muscle. During the Gym introduction use logged working sets and prescribed RIR instead of generic volume bands.',
     parameters: {
       type: 'object',
       properties: {

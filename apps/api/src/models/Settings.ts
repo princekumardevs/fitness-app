@@ -1,4 +1,4 @@
-import type { Block, NutritionGoal } from '@fitness-app/shared';
+import type { Block, NutritionGoal, TrainingSelection } from '@fitness-app/shared';
 import { Schema, model } from 'mongoose';
 
 interface MuscleTarget {
@@ -7,6 +7,7 @@ interface MuscleTarget {
 }
 
 export interface ISettings {
+  training?: TrainingSelection;
   nutrition?: NutritionGoal;
   block?: Block;
   targets: Record<string, MuscleTarget>;
@@ -31,6 +32,7 @@ const DEFAULT_TARGETS: Record<string, MuscleTarget> = {
 
 const SettingsSchema = new Schema<ISettings>(
   {
+    training: { type: Schema.Types.Mixed },
     block: { type: Schema.Types.Mixed },
     nutrition: { type: Schema.Types.Mixed },
     targets: {

@@ -1,6 +1,7 @@
 import {
   type IPlanDay,
   getTodayDateIST,
+  gymIntro,
   isSkill,
   getWeekRange,
   shiftDateIST,
@@ -51,15 +52,21 @@ export function ActivityVolume({
       {...props}
       activity={activity}
       isLoading={isLoading}
-      summary={
-        activity && (activity.complete || activity.summary.totalHardSets) ? activity.summary : null
-      }
+      summary={activity && (activity.complete || activity.workingSets) ? activity.summary : null}
       retry={() => void refetch()}
     />
   );
 }
 
-function MuscleInfo({ item, activity }: { item: MuscleVolume; activity: MuscleActivity }) {
+function MuscleInfo({
+  item,
+  activity,
+  intro,
+}: {
+  item: MuscleVolume;
+  activity: MuscleActivity;
+  intro?: string;
+}) {
   const detail = activity.details.get(item.muscle);
   const last = activity.complete && detail?.last;
   const difference =
@@ -77,9 +84,11 @@ function MuscleInfo({ item, activity }: { item: MuscleVolume; activity: MuscleAc
       <p>
         {!activity.complete
           ? 'Target unavailable'
-          : item.status === 'unrated'
-            ? 'No target'
-            : `Weekly target ${item.targetMin}–${item.targetMax} · ${difference > 0 ? `${difference} below minimum` : difference < 0 ? `${-difference} above maximum` : 'In range'}`}
+          : intro
+            ? `Working sets logged: ${detail?.workingSets ?? 0}`
+            : item.status === 'unrated'
+              ? 'No target'
+              : `Weekly target ${item.targetMin}–${item.targetMax} · ${difference > 0 ? `${difference} below minimum` : difference < 0 ? `${-difference} above maximum` : 'In range'}`}
       </p>
       {!!detail?.contributors.size && (
         <p>
@@ -136,6 +145,9 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
     }
   }
   const fourWeekSummary = effortAndBalance?.fourWeekVolume;
+  const gym = plan?.some((d) => d.program === 'gym' && d.kind === 'training');
+  const intro = gym && plan ? gymIntro(weekStart, plan) : undefined;
+  const planned = [...scheduled.values()].reduce((n, count) => n + count, 0);
   const fourWeekMuscles = fourWeekSummary?.muscles ?? [];
   const fourWeekTotalSets = fourWeekSummary?.totalHardSets ?? 0;
 
@@ -214,8 +226,24 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
       {volumeWindow === 'weekly' && (
         <>
           <p className="text-sm text-muted">
-            {partial ? 'Week in progress' : 'Completed week'} · Reference ranges are estimates.
+            {partial ? 'Week in progress' : 'Completed week'} ·{' '}
+            {intro ? 'Gym introduction' : 'Reference ranges are estimates.'}
           </p>
+          {gym && (
+            <div className="text-sm">
+              <p className="font-semibold">
+                {activity && (activity.complete || activity.workingSets)
+                  ? activity.workingSets
+                  : '—'}{' '}
+                {activity && !activity.complete ? 'cached ' : ''}working{' '}
+                {activity?.workingSets === 1 ? 'set' : 'sets'} logged · {planned} planned
+              </p>
+              <p className="text-muted">
+                {intro ??
+                  'Only actual RIR 0–2 counts toward hard sets. Lighter work still counts toward training.'}
+              </p>
+            </div>
+          )}
           {activity && !activity.complete && (
             <p role="status" className="text-sm">
               Partial history · Cached counts may be out of date. Targets and last training dates
@@ -238,10 +266,10 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
               </p>
               {map ? (
                 <MuscleMap items={weeklyMuscles} selected={current.muscle} select={setSelected}>
-                  <MuscleInfo item={current} activity={activity} />
+                  <MuscleInfo item={current} activity={activity} intro={intro} />
                 </MuscleMap>
               ) : !selected || selected !== current.muscle ? (
-                <MuscleInfo item={current} activity={activity} />
+                <MuscleInfo item={current} activity={activity} intro={intro} />
               ) : null}
             </>
           )}
@@ -257,9 +285,11 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
           )}
           {scheduled.size > 0 && (
             <details className="panel" open={!activity}>
-              <summary>Hard sets vs. plan</summary>
+              <summary>{gym ? 'Working sets vs. plan' : 'Hard sets vs. plan'}</summary>
               <p className="text-sm">
-                Hard sets logged / strength sets planned. Excludes skill work and optional practice.
+                {gym
+                  ? 'Working sets logged / planned. Warm-ups are separate.'
+                  : 'Hard sets logged / strength sets planned. Excludes skill work and optional practice.'}
               </p>
               {Array.from(scheduled, ([m, n]) => (
                 <div
@@ -268,8 +298,10 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
                 >
                   <span>{m}</span>
                   <span>
-                    {weeklyMuscles.find((x) => x.muscle === m)?.hardSets ??
-                      (summary && activity?.complete !== false ? 0 : '–')}{' '}
+                    {gym
+                      ? (activity?.details.get(m)?.workingSets ?? (activity?.complete ? 0 : '–'))
+                      : (weeklyMuscles.find((x) => x.muscle === m)?.hardSets ??
+                        (summary && activity?.complete !== false ? 0 : '–'))}{' '}
                     / {n}
                   </span>
                 </div>
@@ -325,8 +357,8 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
                 100,
                 Math.round((item.hardSets / (item.targetMax || 1)) * 100),
               );
-              const isOptimal = item.status === 'optimal';
-              const isAbove = item.status === 'above';
+              const isOptimal = !intro && item.status === 'optimal';
+              const isAbove = !intro && item.status === 'above';
 
               return (
                 <div key={item.muscle} className="flex flex-col gap-2 py-3 border-b border-border">
@@ -364,7 +396,9 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
 
                     <span className="text-xs font-semibold font-mono tabular-nums text-primary">
                       {item.hardSets}
-                      {item.status === 'unrated' ? (
+                      {intro ? (
+                        ' hard sets'
+                      ) : item.status === 'unrated' ? (
                         <span className="text-muted font-normal">
                           {activity?.complete === false ? ' Target unknown' : ' No target'}
                         </span>
@@ -378,9 +412,9 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
                   </div>
 
                   {activity && selected === item.muscle && (
-                    <MuscleInfo item={item} activity={activity} />
+                    <MuscleInfo item={item} activity={activity} intro={intro} />
                   )}
-                  {item.status !== 'unrated' && (
+                  {!intro && item.status !== 'unrated' && (
                     <div className="w-full bg-surface-raised rounded-full h-1.5 overflow-hidden">
                       <div
                         style={{ width: `${percent}%` }}
@@ -397,8 +431,10 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
         /* 4-Week Rolling Volume */
         <div className="flex flex-col gap-2.5">
           <div className="px-1 text-xs text-muted font-mono">
-            4-Week Window: {fourWeekSummary?.windowStart} – {fourWeekSummary?.windowEnd} (Avg/wk vs
-            Target)
+            4-Week Window: {fourWeekSummary?.windowStart} – {fourWeekSummary?.windowEnd}{' '}
+            {fourWeekSummary?.includesGymIntro
+              ? '· Includes reduced Gym volume. Hard-set averages are shown without target comparisons.'
+              : '(Avg/wk vs Target)'}
           </div>
           {fourWeekMuscles.map((item) => {
             const percent = Math.min(
@@ -437,7 +473,7 @@ export const VolumeView: React.FC<VolumeViewProps> = ({
                     <span className="text-primary font-medium font-mono">
                       ({item.weeklyAverage}/wk)
                     </span>
-                    {item.status === 'unrated' ? (
+                    {fourWeekSummary?.includesGymIntro ? null : item.status === 'unrated' ? (
                       <span className="text-muted font-normal"> No target</span>
                     ) : (
                       <span className="text-muted font-normal">

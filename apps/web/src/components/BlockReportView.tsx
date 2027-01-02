@@ -1,6 +1,12 @@
 import React, { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { bodyweight, exerciseName, formatDisplayDate } from '@fitness-app/shared';
+import {
+  bodyweight,
+  exerciseName,
+  formatDisplayDate,
+  gymDays,
+  gymLoadLabel,
+} from '@fitness-app/shared';
 import { api } from '../api/client.ts';
 import { blockRange, buildBlockReport, measurementChanges, weeklyWeights } from '../blockReport.ts';
 import { useActivity } from '../db/activity.ts';
@@ -20,7 +26,7 @@ function dates({ from, to }: { from: string; to: string }) {
     : `${formatDisplayDate(from)} – ${formatDisplayDate(to)}`;
 }
 
-function Consistency({ report }: { report: Report }) {
+function Consistency({ report, gym }: { report: Report; gym?: boolean }) {
   const number = (n: number) => (report.complete || n ? n : '—');
   const known = (n: number, label: string) =>
     report.complete || n ? count(n, label) : `— ${label}s`;
@@ -46,10 +52,30 @@ function Consistency({ report }: { report: Report }) {
           <dd>{number(report.skips)}</dd>
         </div>
       </dl>
-      <p className="text-muted">
-        Each finished workout with logged work counts on the day you trained. Adherence needs a
-        complete record of the original schedule.
-      </p>
+      {gym && (
+        <p className="font-semibold">
+          {known(
+            report.weeks.reduce((n, w) => n + w.workingSets, 0),
+            'working set',
+          )}{' '}
+          ·{' '}
+          {known(
+            report.weeks.reduce((n, w) => n + w.hardSets, 0),
+            'hard set',
+          )}
+        </p>
+      )}
+      {gym ? (
+        <p className="text-muted">
+          Gym workouts with logged work only. Full weeks show the original prescription for
+          comparison. Hard sets require actual RIR 0–2.
+        </p>
+      ) : (
+        <p className="text-muted">
+          Each finished workout with logged work counts on the day you trained. Adherence needs a
+          complete record of the original schedule.
+        </p>
+      )}
       <details>
         <summary>Weekly breakdown</summary>
         {report.weeks.map((week, i) => (
@@ -62,6 +88,15 @@ function Consistency({ report }: { report: Report }) {
               {known(week.days, 'day')} trained · {known(week.workouts, 'workout')} ·{' '}
               {known(week.skips, 'skip')}
             </p>
+            {gym && (
+              <p>
+                {known(week.workingSets, 'working set')} · {known(week.hardSets, 'hard set')}
+                {!week.partial &&
+                  ` · Plan: 5 workouts, ${gymDays(i + 1)
+                    .flatMap((d) => d.items)
+                    .reduce((n, x) => n + x.sets, 0)} sets`}
+              </p>
+            )}
           </div>
         ))}
       </details>
@@ -69,7 +104,7 @@ function Consistency({ report }: { report: Report }) {
   );
 }
 
-function Strength({ report }: { report: Report }) {
+function Strength({ report, gym }: { report: Report; gym?: boolean }) {
   return (
     <details className="panel">
       <summary>Strength</summary>
@@ -84,7 +119,13 @@ function Strength({ report }: { report: Report }) {
         const last = results.at(-1)!;
         const added = bodyweight(set.exercise) || set.exercise === 'weighted-pull-up';
         const unit = set.loadUnit === 'perHand' ? 'per hand' : set.loadUnit || '(unit unknown)';
-        const load = set.load ? `${added ? '+' : ''}${set.load} kg ${unit}` : 'Bodyweight';
+        const load = gym
+          ? set.load == null
+            ? 'Load not recorded'
+            : `${set.load} ${gymLoadLabel(set.exercise)}`
+          : set.load
+            ? `${added ? '+' : ''}${set.load} kg ${unit}`
+            : 'Bodyweight';
         const reps = perSide ? 'reps per side' : 'reps';
         return (
           <div key={i} className="border-t border-border mt-3 pt-3">
@@ -284,12 +325,12 @@ function Balance({ report }: { report: Report }) {
   );
 }
 
-function ReportContent({ range }: { range: Range }) {
+function ReportContent({ range, gym }: { range: Range; gym?: boolean }) {
   const { from, to } = range;
   const activity = useActivity({ scope: 'range', from, to });
   const report = useMemo(
-    () => (activity.data && !activity.isError ? buildBlockReport(range, activity.data) : null),
-    [range, activity.data, activity.isError],
+    () => (activity.data && !activity.isError ? buildBlockReport(range, activity.data, gym) : null),
+    [range, activity.data, activity.isError, gym],
   );
   return (
     <>
@@ -301,9 +342,9 @@ function ReportContent({ range }: { range: Range }) {
         <p role="status">Loading workouts…</p>
       ) : (
         <>
-          <Consistency report={report} />
-          <Strength report={report} />
-          <Skills report={report} />
+          <Consistency report={report} gym={gym} />
+          <Strength report={report} gym={gym} />
+          {!gym && <Skills report={report} />}
         </>
       )}
       <Health range={range} />
@@ -313,10 +354,12 @@ function ReportContent({ range }: { range: Range }) {
 }
 
 export function BlockReportView({
+  gym,
   start,
   today,
   saved,
 }: {
+  gym?: boolean;
   start: string;
   today: string;
   saved: boolean;
@@ -326,14 +369,17 @@ export function BlockReportView({
     <div className="grid min-w-0 gap-3 text-sm tabular-nums">
       <header>
         <h1>Block report</h1>
-        <p className="text-muted">{saved ? 'Saved' : 'Default'} Hybrid plan · 12 weeks</p>
+        <p className="text-muted">
+          {gym ? 'Absolute Fitness · Phase 11 · Gym' : `${saved ? 'Saved' : 'Default'} Hybrid plan`}{' '}
+          · 12 weeks
+        </p>
         <p>
           {start > today
             ? `Starts ${start}`
             : `${start} – ${range.to} IST · ${range.to === today ? 'In progress' : 'Complete'}`}
         </p>
       </header>
-      {start <= today && <ReportContent range={range} />}
+      {start <= today && <ReportContent range={range} gym={gym} />}
     </div>
   );
 }

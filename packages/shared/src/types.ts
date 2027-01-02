@@ -24,7 +24,8 @@ export interface IPlanItem {
 }
 
 export interface IPlanDay {
-  program?: 'hybrid' | 'template';
+  program?: 'hybrid' | 'template' | 'gym';
+  version?: number;
   sourceId?: string;
   _id?: string;
   key: PlanDayKey;

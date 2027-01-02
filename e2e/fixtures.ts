@@ -156,7 +156,10 @@ export async function startWorkout(page: Page, day = 'D1') {
     .getByRole('button', { name: day, exact: true })
     .click();
   const preview = page.getByText(/Use this routine today/);
+  const start = page.getByRole('button', { name: /Start Workout|Train Anyway/ });
+  // The day selector is interactive before Today finishes loading the routine.
+  await expect(preview.or(start).first()).toBeVisible();
   if (await preview.isVisible()) await preview.click();
-  await page.getByRole('button', { name: /Start Workout|Train Anyway/ }).click();
+  await start.click();
   await expect(page.getByText(/Quick Log with AI/)).toBeVisible();
 }

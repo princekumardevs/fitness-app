@@ -3,6 +3,15 @@ import {
   DEFAULT_VOLUME_BANDS,
   skills,
   plannedTrainingWeek,
+  scheduledGymIntro,
+  trainingSchedule,
+  trainingPeriod,
+  gymAdvice,
+  gymExercise,
+  scheduledDays,
+  getTodayDateIST,
+  getDayKeyFromDate,
+  type EquipmentSnapshot,
   extraMuscles,
   bodyweight,
   timed,
@@ -45,6 +54,8 @@ import { PlanDay } from '../models/PlanDay.js';
 import { Session } from '../models/Session.js';
 import { SetLog } from '../models/SetLog.js';
 import { Settings } from '../models/Settings.js';
+import { mongoose } from '../db.js';
+import { computeLastSetsByExercise } from '../services/sessionHelper.js';
 
 export const insightsRouter = Router();
 
@@ -74,7 +85,7 @@ insightsRouter.get('/insights/activity', requireAuth, async (req, res) => {
       ...(cursor && { _id: { $lt: cursor } }),
     })
       .select(
-        'date planDayKey status startedAt finishedAt clientId replacements prescription.kind prescription.items.exercise prescription.items.perSide',
+        'date planDayKey status startedAt finishedAt clientId replacements prescription.program prescription.kind prescription.items.exercise prescription.items.perSide',
       )
       .sort({ _id: -1 })
       .limit(limit + 1)
@@ -172,6 +183,60 @@ insightsRouter.get('/insights/progression', requireAuth, async (req, res) => {
       return;
     }
 
+    const today = getTodayDateIST();
+    const schedule = trainingSchedule(
+      await Settings.findOne().select('training block.start block.bars block.pike').lean(),
+    );
+    if (gymExercise(exerciseSlug) && trainingPeriod(schedule, today).program === 'gym') {
+      const days = scheduledDays(schedule, today) ?? [];
+      const day = days.find((d) => d.key === getDayKeyFromDate(today));
+      const [history, equipment] = await Promise.all([
+        computeLastSetsByExercise(null, [exerciseSlug]),
+        mongoose.connection
+          .db!.collection<EquipmentSnapshot & { _id: string }>('equipment')
+          .findOne({ _id: 'profiles' }),
+      ]);
+      const previous = history[exerciseSlug];
+      const prior =
+        previous?.sessionDate && previous.sessionDate < today
+          ? {
+              ...previous,
+              sets: previous.sets.map((s) => ({
+                ...s,
+                _id: String(s._id),
+                sessionId: String(s.sessionId),
+                updatedAt: String(s.updatedAt),
+              })),
+            }
+          : undefined;
+      const item =
+        day?.items.find((i) => i.exercise === exerciseSlug) ??
+        days.flatMap((d) => d.items).find((i) => i.exercise === exerciseSlug);
+      const target =
+        item ?? (prior?.target && { exercise: exerciseSlug, ...prior.target, restSec: 0 });
+      if (!target || !days.some((d) => d.kind === 'training'))
+        return res.status(200).json({
+          action: 'initial',
+          reason: 'Check the selected workout for a target.',
+          suggestedRepsMin: 0,
+          suggestedRepsMax: 0,
+        });
+      const station =
+        equipment?.settings.active === 'Gym' ? equipment.settings.Gym?.[exerciseSlug] : undefined;
+      const advice = gymAdvice(target, station, prior, []);
+      return res.status(200).json({
+        action:
+          advice.recommendedLoad != null
+            ? 'increase_load'
+            : advice.load != null
+              ? 'beat_reps'
+              : 'initial',
+        suggestedLoad: advice.recommendedLoad ?? advice.load,
+        suggestedRepsMin: target.repMin,
+        suggestedRepsMax: target.repMax,
+        reason: advice.message,
+      });
+    }
     // Lookup plan targets
     const planDays = await PlanDay.find();
     let targetSets = 3;
@@ -446,6 +511,12 @@ insightsRouter.get('/insights/exercise-detail', requireAuth, async (req, res) =>
     const detail = calculateExerciseDetail({
       exerciseSlug,
       exerciseType,
+      gym:
+        sessions.at(-1)?.prescription?.program === 'gym' ||
+        trainingPeriod(
+          trainingSchedule(await Settings.findOne().select('training').lean()),
+          getTodayDateIST(),
+        ).program === 'gym',
       increment: exerciseDoc.increment,
       prescribedRestSec,
       sessions: exerciseSessions,
@@ -626,7 +697,10 @@ insightsRouter.get('/insights/weekly-review', requireAuth, async (req, res) => {
       exerciseMuscleMap,
     });
 
-    const summary = generateWeeklyReviewSummary(metrics);
+    const intro = scheduledGymIntro(trainingSchedule(await Settings.findOne().lean()), weekStart);
+    const summary =
+      generateWeeklyReviewSummary(metrics) +
+      (intro ? `\n- **Working sets in completed sessions**: ${sets.length}. ${intro}` : '');
 
     res.status(200).json({
       metrics,
@@ -744,7 +818,7 @@ insightsRouter.get('/insights/planned-vs-completed-sets', requireAuth, async (re
     const { weekStart, weekEnd } = getWeekRange(weekParam);
 
     // Planned sets per exercise from PlanDay
-    const block = (await Settings.findOne().lean())?.block;
+    const block = trainingSchedule(await Settings.findOne().lean());
     const planDays = plannedTrainingWeek(block, weekStart, await PlanDay.find().lean());
     const plannedByExercise: Record<string, number> = {};
     for (const day of planDays) {

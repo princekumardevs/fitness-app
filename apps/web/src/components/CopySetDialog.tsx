@@ -1,6 +1,13 @@
-import { exerciseName, isSkill, loadLabel, timed, type ISetLog } from '@fitness-app/shared';
+import {
+  exerciseName,
+  isSkill,
+  loadLabel,
+  timed,
+  gymLoadLabel,
+  type ISetLog,
+} from '@fitness-app/shared';
 import { useRef, useState } from 'react';
-import { RIR_OPTIONS } from './SetRow.tsx';
+import { GYM_RIR_OPTIONS, RIR_OPTIONS } from './SetRow.tsx';
 import { Button } from './ui/Button.tsx';
 import { Portal } from './ui/Portal.tsx';
 
@@ -10,13 +17,14 @@ export type CopiedSet = Pick<
 >;
 
 interface CopySetDialogProps {
+  gym?: boolean;
   source: ISetLog;
   perSide?: boolean;
   onCancel: () => void;
   onConfirm: (copy: CopiedSet) => Promise<void>;
 }
 
-export function CopySetDialog({ source, perSide, onCancel, onConfirm }: CopySetDialogProps) {
+export function CopySetDialog({ gym, source, perSide, onCancel, onConfirm }: CopySetDialogProps) {
   const { exercise, loadUnit } = source;
   const hold = timed(exercise);
   const skill = isSkill(exercise);
@@ -75,10 +83,14 @@ export function CopySetDialog({ source, perSide, onCancel, onConfirm }: CopySetD
           </h3>
           <p className="text-muted mb-4">{exerciseName(exercise)}</p>
           <fieldset disabled={saving} className="grid gap-3 min-w-0">
-            <div className="flex gap-3">
+            <div className="flex gap-3 items-end">
               {(!hold || (source.load != null && source.load !== 0)) && (
                 <label className="flex-1 min-w-0">
-                  {hold ? 'Load (kg)' : loadLabel(exercise, loadUnit)}
+                  {gym
+                    ? gymLoadLabel(exercise)
+                    : hold
+                      ? 'Load (kg)'
+                      : loadLabel(exercise, loadUnit)}
                   <input
                     className={field}
                     type="number"
@@ -125,8 +137,12 @@ export function CopySetDialog({ source, perSide, onCancel, onConfirm }: CopySetD
             ) : (
               <fieldset>
                 <legend className="mb-2">Choose RIR for this set</legend>
-                <div className="grid grid-cols-4 gap-2">
-                  {RIR_OPTIONS.map((value) => (
+                <div
+                  className={
+                    gym ? 'grid grid-cols-3 gap-2 sm:grid-cols-6' : 'grid grid-cols-4 gap-2'
+                  }
+                >
+                  {(gym ? GYM_RIR_OPTIONS : RIR_OPTIONS).map((value) => (
                     <Button
                       key={value}
                       type="button"
@@ -135,7 +151,7 @@ export function CopySetDialog({ source, perSide, onCancel, onConfirm }: CopySetD
                       variant={rir === value ? 'primary' : 'secondary'}
                       onClick={() => setRir(rir === value ? undefined : value)}
                     >
-                      {value === 3 ? '3+' : value}
+                      {!gym && value === 3 ? '3+' : value}
                     </Button>
                   ))}
                 </div>

@@ -6,14 +6,17 @@ import {
   calculateLiftProgress,
   cutReview,
   hybridDays,
+  hybridTraining,
   plannedTrainingWeek,
   scheduledDays,
+  trainingPeriod,
   trainingWeek,
   phase,
   mealDay,
   defaultStart,
   shiftDateIST,
   type Block,
+  type TrainingSelection,
 } from '../index.js';
 const block: Block = {
   start: defaultStart,
@@ -212,4 +215,39 @@ it('records only comparable rep and hold improvements once per workout', () => {
   expect(events.filter((e) => e.type === 'rep_pr').map((e) => e.reps)).toEqual([15]);
   expect(events.filter((e) => e.type === 'duration_pr').map((e) => e.seconds)).toEqual([16, 15]);
   expect(events.every((e) => e.estimated1RM === undefined)).toBe(true);
+});
+
+it('resolves recursive previous choices back to the pre-Gym schedule', () => {
+  const selection: TrainingSelection = {
+    revision: 3,
+    choices: [
+      { from: '2026-12-18', program: 'original' },
+      { from: '2027-01-04', program: 'gym' },
+      { from: '2027-01-10', program: 'previous' },
+    ],
+  };
+  const schedule = { ...hybridTraining, training: selection };
+  expect(trainingPeriod(schedule, '2027-01-12').program).toBe('original');
+  expect(scheduledDays(schedule, '2027-01-12')).toBeNull();
+
+  const pending: TrainingSelection = {
+    revision: 1,
+    choices: [{ from: '2027-01-04', program: 'gym' }],
+  };
+  expect(trainingPeriod({ ...hybridTraining, training: pending }, '2027-01-03').program).toBe(
+    'hybrid',
+  );
+  expect(
+    scheduledDays({ ...hybridTraining, training: pending }, '2027-01-03')!.some(
+      (d) => d.key === 'D1',
+    ),
+  ).toBe(true);
+
+  const previousOnly: TrainingSelection = {
+    revision: 1,
+    choices: [{ from: '2027-01-10', program: 'previous' }],
+  };
+  expect(trainingPeriod({ ...hybridTraining, training: previousOnly }, '2027-01-12').program).toBe(
+    'hybrid',
+  );
 });

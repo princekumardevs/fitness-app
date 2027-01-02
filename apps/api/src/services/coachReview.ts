@@ -33,7 +33,10 @@ export async function coachReview(question: string, today: string) {
     if (day && plan.status !== 'skipped' && day.kind !== 'rest') {
       for (const item of day.items) {
         lines.push(
-          `${item.exerciseName}: ${item.targetSets} × ${item.repMin}–${item.repMax} ${item.unit}${item.perSide ? ' per side' : ''}`,
+          `${item.exerciseName}: ${item.targetSets} × ${item.repMin}–${item.repMax} ${item.unit}${item.perSide ? ' per side' : ''}` +
+            (item.targetRir
+              ? ` · RIR ${item.targetRir} · ${item.restSec}s rest · ${item.loadConvention}`
+              : ''),
         );
       }
       interpret = plan.status !== 'completed';
@@ -60,6 +63,12 @@ export async function coachReview(question: string, today: string) {
     lines.push(
       `Week of ${week.weekStart}: ${week.totalHardSets} hard sets so far. Previous week: ${prior.totalHardSets}.`,
     );
+    if (week.introduction)
+      lines.push(`${week.totalWorkingSets} working sets logged this week. ${week.introduction}`);
+    if (prior.introduction)
+      lines.push(
+        `Previous week: ${prior.totalWorkingSets} working sets logged. ${prior.introduction}`,
+      );
     const trained = week.muscles.filter((m) => m.hardSets > 0);
     if (trained.length)
       lines.push(

@@ -1,5 +1,7 @@
 import type {
   EquipmentSnapshot,
+  TrainingChoice,
+  TrainingSelection,
   PriorWork,
   Block,
   IPlanDay,
@@ -46,7 +48,11 @@ export interface HistoryResponse {
 }
 
 export type ActivitySession = Omit<ISession, 'prescription'> & {
-  prescription?: { kind: string; items?: { exercise: string; perSide?: boolean }[] };
+  prescription?: {
+    program?: IPlanDay['program'];
+    kind: string;
+    items?: { exercise: string; perSide?: boolean }[];
+  };
   sets: ISetLog[];
 };
 
@@ -119,6 +125,12 @@ export const api = {
     }),
 
   // Plan
+  getTraining: () => request<TrainingSelection>('/settings/training'),
+  selectTraining: (data: { program: TrainingChoice; revision: number }) =>
+    request<TrainingSelection>('/settings/training', {
+      method: 'PUT',
+      body: JSON.stringify({ ...data, confirm: true }),
+    }),
   getEquipment: () => request<EquipmentSnapshot>('/settings/equipment'),
   saveEquipment: (value: EquipmentSnapshot) =>
     request<EquipmentSnapshot>('/settings/equipment', {
@@ -440,10 +452,10 @@ export const api = {
     }>('/insights/weekly-stats'),
 
   // Quick Log Parser (Gemini)
-  parseQuickLog: (text: string) =>
+  parseQuickLog: (text: string, gymSlugs?: string[]) =>
     request<ParseLogResponse>('/log/parse', {
       method: 'POST',
-      body: JSON.stringify({ text }),
+      body: JSON.stringify({ text, gymSlugs }),
     }),
 
   // Measurements

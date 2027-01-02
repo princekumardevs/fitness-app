@@ -1,9 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  normalizeParsedSets,
-  buildGeminiLogPrompt,
-  type ParsedSetItem,
-} from '../gemini.js';
+import { normalizeParsedSets, buildGeminiLogPrompt, type ParsedSetItem } from '../gemini.js';
 
 describe('Gemini Quick-Log Shared Utilities', () => {
   describe('normalizeParsedSets', () => {
@@ -68,6 +64,26 @@ describe('Gemini Quick-Log Shared Utilities', () => {
       const normalized = normalizeParsedSets(raw, 'incline-db-press');
       expect(normalized[0]?.isWarmup).toBe(true);
       expect(normalized[1]?.isWarmup).toBe(false);
+    });
+
+    it('enforces Gym load units and the Gym RIR scale', () => {
+      const raw: Partial<ParsedSetItem>[] = [
+        { exerciseSlug: 'incline-db-press', load: 22.5, loadUnit: 'total', reps: 10, rir: 4 },
+        { exerciseSlug: 'smith-rdl', load: 35, loadUnit: 'perHand', reps: 8, rir: 5 },
+        { exerciseSlug: 'incline-db-press', reps: 9, rir: 6 },
+      ];
+
+      const normalized = normalizeParsedSets(raw, '', true);
+
+      expect(normalized).toHaveLength(3);
+      expect(normalized[0]).toMatchObject({ loadUnit: 'perHand', rir: 4 });
+      expect(normalized[1]).toMatchObject({ loadUnit: 'total', rir: 5 });
+      expect(normalized[2]).toMatchObject({ loadUnit: 'perHand', rir: 5 });
+    });
+
+    it('defaults the Gym unit from the default slug', () => {
+      const normalized = normalizeParsedSets([{ reps: 8, rir: 2 }], 'smith-rdl', true);
+      expect(normalized[0]?.loadUnit).toBe('total');
     });
   });
 

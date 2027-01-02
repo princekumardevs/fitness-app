@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { gymUnit } from '@fitness-app/shared';
 import { z } from 'zod';
 import { apiValidation, integer, timestamp } from '../validation.js';
 import { Types } from 'mongoose';
@@ -90,6 +91,8 @@ setsRouter.post('/sessions/:id/sets', requireAuth, async (req, res) => {
     if (!workout) {
       throw new IdentityError('Unknown parent session');
     }
+    if (workout.prescription?.program === 'gym' && req.body.loadUnit === undefined)
+      parsed.data.loadUnit = gymUnit(parsed.data.exercise);
     const updatedAt = parsed.data.updatedAt ? new Date(parsed.data.updatedAt) : new Date();
     let existing = await resolveSet(clientId);
     if (!existing) {
@@ -116,7 +119,13 @@ setsRouter.post('/sessions/:id/sets', requireAuth, async (req, res) => {
       throw new IdentityError('Set identity or parent mismatch');
     }
     // Preserve the existing POST-as-upsert behavior for the same parent.
-    checkSetEdit(workout, existing.exercise, parsed.data.exercise, req.body.mapping);
+    checkSetEdit(
+      workout,
+      existing.exercise,
+      parsed.data.exercise,
+      req.body.mapping,
+      parsed.data.loadUnit,
+    );
     const updated = await SetLog.findOneAndUpdate(
       { _id: existing._id, sessionId: parent, updatedAt: { $lte: updatedAt } },
       { $set: { ...parsed.data, updatedAt } },
@@ -186,7 +195,14 @@ setsRouter.patch('/sets/:id', requireAuth, async (req, res) => {
     const row = await SetLog.findById(id).lean();
     if (row) {
       const workout = await Session.findById(row.sessionId).lean();
-      if (workout) checkSetEdit(workout, row.exercise, parsed.data.exercise, req.body.mapping);
+      if (workout)
+        checkSetEdit(
+          workout,
+          row.exercise,
+          parsed.data.exercise,
+          req.body.mapping,
+          parsed.data.loadUnit,
+        );
     }
     const updated = await SetLog.findByIdAndUpdate(
       id,

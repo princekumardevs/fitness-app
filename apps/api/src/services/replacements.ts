@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { Types, type HydratedDocument } from 'mongoose';
 import {
   changeReplacement,
-  hybridAlternative,
+  alternativesFor,
+  gymUnit,
   mappingKey,
   performedPlan,
 } from '@fitness-app/shared';
@@ -25,7 +26,7 @@ const conflict = 'Exercise choice changed or already logged. Review this session
 
 export function alternatives(session: ISession) {
   const day = session.prescription;
-  return day?.items.flatMap((_, i) => hybridAlternative(day, i)?.exercise ?? []) ?? [];
+  return day?.items.flatMap((_, i) => alternativesFor(day, i).map((item) => item.exercise)) ?? [];
 }
 
 export async function replacementAccess(session: ISession & { _id: Types.ObjectId }) {
@@ -85,6 +86,11 @@ export async function replaceExercise(op: {
 }
 
 export function checkExercise(session: ISession, slug: string, mapping: unknown) {
+  if (
+    session.prescription?.program === 'gym' &&
+    !performedPlan(session)?.items.some((i) => i.exercise === slug)
+  )
+    throw new IdentityError(conflict);
   if (!session.replacements) {
     if (mapping !== undefined) throw new IdentityError(conflict);
     return;
@@ -101,6 +107,12 @@ export function checkExercise(session: ISession, slug: string, mapping: unknown)
 }
 
 export function checkSessionEdit(session: ISession, patch: Record<string, unknown>) {
+  if (
+    session.prescription?.program === 'gym' &&
+    patch.planDayKey !== undefined &&
+    patch.planDayKey !== session.planDayKey
+  )
+    throw new IdentityError('Cannot change a saved Gym day');
   if (!alternatives(session).length) return;
   if (
     ('exercises' in patch && (session.replacements || session.exercises?.length)) ||
@@ -110,10 +122,18 @@ export function checkSessionEdit(session: ISession, patch: Record<string, unknow
     throw new IdentityError(conflict);
 }
 
-export function checkSetEdit(session: ISession, exercise: string, next: unknown, mapping: unknown) {
-  if (session.prescription?.program !== 'hybrid') return;
+export function checkSetEdit(
+  session: ISession,
+  exercise: string,
+  next: unknown,
+  mapping: unknown,
+  unit?: unknown,
+) {
+  if (session.prescription?.program !== 'hybrid' && session.prescription?.program !== 'gym') return;
+  if (session.prescription.program === 'gym' && unit !== undefined && unit !== gymUnit(exercise))
+    throw new IdentityError('Check the load unit for this Gym exercise');
   if (next !== undefined && next !== exercise)
-    throw new IdentityError('Cannot change a saved Hybrid exercise');
+    throw new IdentityError('Cannot change a saved exercise');
   checkExercise(session, exercise, mapping);
 }
 
@@ -124,12 +144,17 @@ export async function insertWorkoutSet(
 ) {
   const filter = { clientId: row.clientId };
   checkExercise(parent, row.exercise, mapping);
+  if (parent.prescription?.program === 'gym' && row.loadUnit !== gymUnit(row.exercise))
+    throw new IdentityError('Check the load unit for this Gym exercise');
   const day = parent.prescription;
   if (
     !day ||
     !day.items.some((item, i) => {
-      const other = hybridAlternative(day, i);
-      return other && (item.exercise === row.exercise || other.exercise === row.exercise);
+      const options = alternativesFor(day, i);
+      return (
+        options.length &&
+        (item.exercise === row.exercise || options.some((o) => o.exercise === row.exercise))
+      );
     }) ||
     !(await supportsTransactions())
   )

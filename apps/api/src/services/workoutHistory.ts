@@ -8,6 +8,9 @@ import {
   extraMuscles,
   getTodayDateIST,
   getWeekRange,
+  isValidWorkingSet,
+  scheduledGymIntro,
+  trainingSchedule,
   shiftDateIST,
   skills,
   type DeloadSession,
@@ -108,21 +111,43 @@ async function loadLiveVolumeInputs(start: string, end: string) {
   for (const exercise of await Exercise.find()) {
     muscleMap[exercise.slug] = exercise.primaryMuscle;
   }
-  const targets = (await Settings.findOne())?.targets ?? undefined;
-  return { sessions, sets, muscleMap, targets };
+  const settings = await Settings.findOne();
+  return {
+    sessions,
+    sets,
+    muscleMap,
+    targets: settings?.targets,
+    schedule: trainingSchedule(settings),
+  };
 }
 
 export async function loadWeeklyVolume(week = getTodayDateIST()) {
   const { weekStart, weekEnd } = getWeekRange(week);
-  const { sets, muscleMap, targets } = await loadLiveVolumeInputs(weekStart, weekEnd);
-  return calculateWeeklyVolume(sets, muscleMap, targets, week);
+  const { sets, muscleMap, targets, schedule } = await loadLiveVolumeInputs(weekStart, weekEnd);
+  const summary = calculateWeeklyVolume(sets, muscleMap, targets, week);
+  const introduction = scheduledGymIntro(schedule, weekStart);
+  if (introduction) {
+    for (const muscle of summary.muscles) {
+      muscle.status = 'unrated';
+      muscle.targetMin = muscle.targetMax = null;
+    }
+  }
+  return {
+    ...(introduction
+      ? { introduction, totalWorkingSets: sets.filter(isValidWorkingSet).length }
+      : {}),
+    ...summary,
+  };
 }
 
 export async function loadEffortBalance(referenceDate = getTodayDateIST()) {
   const { windowStart, windowEnd } = calculateFourWeekVolume([], {}, referenceDate);
-  const { sessions, sets, muscleMap, targets } = await loadLiveVolumeInputs(windowStart, windowEnd);
+  const { sessions, sets, muscleMap, targets, schedule } = await loadLiveVolumeInputs(
+    windowStart,
+    windowEnd,
+  );
   const dates = new Map(sessions.map((s) => [String(s._id), s.date]));
-  return calculateEffortAndBalance({
+  const result = calculateEffortAndBalance({
     referenceDate,
     customBands: targets,
     exerciseMuscleMap: muscleMap,
@@ -135,6 +160,20 @@ export async function loadEffortBalance(referenceDate = getTodayDateIST()) {
       status: s.status,
     })),
   });
+  if (
+    [0, 7, 14, 21].some((offset) => scheduledGymIntro(schedule, shiftDateIST(windowStart, offset)))
+  ) {
+    result.fourWeekVolume.includesGymIntro = true;
+    for (const muscle of result.fourWeekVolume.muscles) {
+      muscle.status = 'unrated';
+      muscle.targetWeeklyMin = muscle.targetWeeklyMax = null;
+    }
+    for (const ratio of Object.values(result.balanceRatios)) {
+      ratio.suggestion =
+        'This window includes introductory Gym work. Follow the planned sets and RIR.';
+    }
+  }
+  return result;
 }
 
 async function loadDeloadSessions(): Promise<DeloadSession[]> {

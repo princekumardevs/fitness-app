@@ -1,6 +1,7 @@
 import {
   calculateWeeklyVolume,
   extraMuscles,
+  gymExercises,
   getWeekRange,
   isHardSet,
   isValidWorkingSet,
@@ -12,6 +13,7 @@ import type { Activity } from './db/activity.ts';
 
 // Saved PPL exercises outside the selectable catalog. Match the plan's primary muscles.
 export const fallbackMuscles: Record<string, string> = {
+  ...Object.fromEntries(gymExercises.map((e) => [e.slug, e.primaryMuscle])),
   'deficit-push-up': 'chest',
   'db-skullcrusher': 'triceps',
   'one-arm-db-row': 'lats',
@@ -36,6 +38,7 @@ export const fallbackMuscles: Record<string, string> = {
 };
 
 export interface MuscleDetail {
+  workingSets: number;
   contributors: Map<string, number>;
   last?: { date: string; days: number; hardSets: number };
 }
@@ -55,6 +58,7 @@ export function muscleActivity(
   const details = new Map<string, MuscleDetail>();
   const weekly: ISetLog[] = [];
   const unknown = new Map<string, number>();
+  let workingSets = 0;
   for (const session of data.sessions) {
     if (
       session.deletedAt ||
@@ -64,6 +68,7 @@ export function muscleActivity(
       continue;
     for (const row of session.sets) {
       if (!isValidWorkingSet(row)) continue;
+      if (session.date >= weekStart) workingSets++;
       const muscle = muscles[row.exercise];
       const hard = isHardSet(row);
       if (!muscle) {
@@ -73,9 +78,10 @@ export function muscleActivity(
       }
       let detail = details.get(muscle);
       if (!detail) {
-        detail = { contributors: new Map() };
+        detail = { workingSets: 0, contributors: new Map() };
         details.set(muscle, detail);
       }
+      if (session.date >= weekStart) detail.workingSets++;
       if (session.date >= weekStart && hard) {
         weekly.push(row);
         detail.contributors.set(row.exercise, (detail.contributors.get(row.exercise) ?? 0) + 1);
@@ -102,7 +108,7 @@ export function muscleActivity(
         targetMax: null,
       });
   }
-  return { summary, details, unknown, through, complete: data.complete };
+  return { summary, details, unknown, through, workingSets, complete: data.complete };
 }
 
 export type MuscleActivity = ReturnType<typeof muscleActivity>;

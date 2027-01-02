@@ -1,7 +1,12 @@
 import { Router } from 'express';
 import { mongoose } from '../db.js';
 import { z } from 'zod';
-import { defaultEquipment, normalizeLoads, type EquipmentSnapshot } from '@fitness-app/shared';
+import {
+  defaultEquipment,
+  normalizeLoads,
+  validStation,
+  type EquipmentSnapshot,
+} from '@fitness-app/shared';
 import { requireAuth } from '../middleware/auth.js';
 
 // Like the decision ledger, this singleton has a string key and needs no
@@ -31,12 +36,25 @@ const input = z
       .max(Number.MAX_SAFE_INTEGER - 1),
     settings: z
       .object({
-        active: z.enum(['Home', 'Park']).nullable(),
+        active: z.enum(['Home', 'Park', 'Gym']).nullable(),
         Home: profile,
         Park: profile,
+        Gym: z
+          .record(
+            z.string(),
+            z.strictObject({
+              increment: z.number().optional(),
+              note: z.string().trim().max(120).optional(),
+            }),
+          )
+          .refine((stations) =>
+            Object.entries(stations).every(([slug, station]) => validStation(slug, station)),
+          )
+          .nullable()
+          .optional(),
       })
       .strict()
-      .refine((s) => s.active === null || s[s.active] !== null),
+      .refine((s) => s.active === null || s[s.active] != null),
   })
   .strict();
 
@@ -67,7 +85,16 @@ equipmentRouter.put(path, requireAuth, async (req, res) => {
     // contend on MongoDB's built-in _id; all other saves compare revisions.
     const saved = await equipment().findOneAndUpdate(
       { _id: id, revision },
-      { $set: { settings }, $inc: { revision: 1 } },
+      {
+        $set: {
+          'settings.active': settings.active,
+          'settings.Home': settings.Home,
+          'settings.Park': settings.Park,
+          // Older clients never send Gym. Only an explicit null resets it.
+          ...(settings.Gym !== undefined ? { 'settings.Gym': settings.Gym } : {}),
+        },
+        $inc: { revision: 1 },
+      },
       { upsert: revision === 0, returnDocument: 'after', projection },
     );
     if (saved) {

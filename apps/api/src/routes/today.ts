@@ -1,5 +1,10 @@
 import { Settings } from '../models/Settings.js';
-import { scheduledDays, performedPlan } from '@fitness-app/shared';
+import {
+  scheduledDays,
+  performedPlan,
+  scheduledSession,
+  trainingSchedule,
+} from '@fitness-app/shared';
 import { completedFilter, workingSetFilter } from '../services/workoutHistory.js';
 import { Router } from 'express';
 import { requireAuth } from '../middleware/auth.js';
@@ -32,7 +37,7 @@ todayRouter.get('/today', requireAuth, async (req, res) => {
         .sort({ startedAt: -1 })
         .lean(),
       Session.findOne(completedFilter).sort({ date: -1, finishedAt: -1 }).lean(),
-      Settings.findOne().select('block').lean(),
+      Settings.findOne().select('block training').lean(),
     ]);
 
     // Active session details
@@ -42,11 +47,15 @@ todayRouter.get('/today', requireAuth, async (req, res) => {
     let activeSessionWithSets = null;
 
     // Determine target day items to pre-compute progression suggestions
-    const currentDayKey = ongoingSession?.planDayKey ?? planKey;
-    const planDays = scheduledDays(settings?.block, dateQuery) ?? original;
+    const selected = ongoingSession ?? scheduledSession(todaySessions);
+    const currentDayKey = selected?.planDayKey ?? planKey;
+    const scheduled = scheduledDays(trainingSchedule(settings), dateQuery) ?? original;
+    const saved =
+      performedPlan(selected) ??
+      (selected ? original.find((d) => d.key === currentDayKey) : undefined);
+    const planDays = saved ? scheduled.map((d) => (d.key === saved.key ? saved : d)) : scheduled;
     const currentDay =
-      performedPlan(ongoingSession) ??
-      (ongoingSession ? original : planDays).find((d) => d.key === currentDayKey);
+      saved ?? (ongoingSession ? original : planDays).find((d) => d.key === currentDayKey);
     const exerciseItems = currentDay?.items ?? [];
 
     if (ongoingSession) {
@@ -69,7 +78,8 @@ todayRouter.get('/today', requireAuth, async (req, res) => {
 
     const suggestions: Record<string, ProgressionSuggestion> = {};
 
-    if (exerciseItems.length > 0 && !(currentDay && 'program' in currentDay)) {
+    const gym = currentDay && 'program' in currentDay && currentDay.program === 'gym';
+    if (exerciseItems.length > 0 && !gym) {
       const exerciseSlugs = exerciseItems.map((item) => item.exercise);
       const exercises = await Exercise.find({ slug: { $in: exerciseSlugs } }).lean();
       const exerciseMap = new Map(exercises.map((e) => [e.slug, e]));

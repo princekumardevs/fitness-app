@@ -2,6 +2,8 @@ import { useRef, useState } from 'react';
 import {
   loadLabel,
   warmupSteps,
+  gymLoadLabel,
+  gymUnit,
   type EquipmentProfile,
   type EquipmentAdvice,
   type ISetLog,
@@ -11,6 +13,69 @@ import { Button } from './ui/Button.tsx';
 export type LogWarmup = (
   row: Required<Pick<ISetLog, 'exercise' | 'load' | 'loadUnit' | 'reps'>>,
 ) => Promise<void>;
+
+export function GymWarmup({
+  slug,
+  count,
+  onLog,
+}: {
+  slug: string;
+  count: number;
+  onLog: LogWarmup;
+}) {
+  const [load, setLoad] = useState('');
+  const [reps, setReps] = useState('');
+  const valid =
+    load.trim() !== '' &&
+    +load >= 0 &&
+    +load <= 200 &&
+    Number.isInteger(+reps) &&
+    +reps >= 1 &&
+    +reps <= 100;
+  return (
+    <details className="rounded-md border border-border px-3 text-sm">
+      <summary>Log a warm-up</summary>
+      <div className="grid gap-2 pb-3">
+        <p>Start light. Warm-ups lock your exercise choice and stay separate from working sets.</p>
+        <div className="grid grid-cols-2 gap-2 items-end">
+          <label className="grid gap-1">
+            {gymLoadLabel(slug)}
+            <input
+              className="min-h-12 w-full min-w-0 bg-surface-raised rounded-md px-2 text-base"
+              type="number"
+              inputMode="decimal"
+              step="any"
+              min={0}
+              max={200}
+              value={load}
+              onChange={(e) => setLoad(e.target.value)}
+              aria-label="Warm-up load"
+            />
+          </label>
+          <label className="grid gap-1">
+            Reps
+            <input
+              className="min-h-12 w-full min-w-0 bg-surface-raised rounded-md px-2 text-base"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={100}
+              value={reps}
+              onChange={(e) => setReps(e.target.value)}
+              aria-label="Warm-up reps"
+            />
+          </label>
+        </div>
+        <LogStep
+          key={count}
+          number={count + 1}
+          valid={valid}
+          save={() => onLog({ exercise: slug, loadUnit: gymUnit(slug), load: +load, reps: +reps })}
+        />
+      </div>
+    </details>
+  );
+}
 
 export function WarmupPreview({
   slug,

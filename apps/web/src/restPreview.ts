@@ -1,5 +1,6 @@
 import {
   bodyweight,
+  gymLoadLabel,
   loadLabel,
   timed,
   totalLoad,
@@ -11,7 +12,8 @@ import {
 import { completedWork } from './workoutSummary.ts';
 
 // The card and timer must agree when Hybrid switches to the capped rep range.
-export function exerciseTarget(item: IPlanItem, current: ISetLog[], prior: ISetLog[]) {
+export function exerciseTarget(item: IPlanItem, current: ISetLog[], prior: ISetLog[], gym = false) {
+  if (gym) return item;
   const atCap =
     item.rir &&
     item.exercise === 'incline-db-press' &&
@@ -61,10 +63,12 @@ export function nextSet(
   return { kind: 'review' } as const;
 }
 
-function suggestedLoad(slug: string, set?: ISetLog) {
+function suggestedLoad(slug: string, set?: ISetLog, gym = false) {
   if (!set || set.load == null || !Number.isFinite(set.load) || timed(slug)) return;
   if (set.load === 0 && bodyweight(slug)) return 'Bodyweight';
-  if (set.load <= 0 || !set.loadUnit || (set.loadUnit === 'perHand' && set.load > 15)) return;
+  if (set.load <= 0 || !set.loadUnit || (!gym && set.loadUnit === 'perHand' && set.load > 15))
+    return;
+  if (gym) return `${set.load} ${gymLoadLabel(slug)}`;
   return `${set.load} ${loadLabel(slug, set.loadUnit)}`;
 }
 
@@ -74,8 +78,9 @@ export function targetDetails(
   rows: ISetLog[],
   prior: ISetLog[],
   advice?: EquipmentAdvice,
+  gym = false,
 ) {
-  const target = exerciseTarget(item, rows, prior);
+  const target = exerciseTarget(item, rows, prior, gym);
   const slug = item.exercise;
   const hold = timed(slug);
   const range = `${advice?.repMin ?? target.repMin}–${advice?.repMax ?? target.repMax} ${hold ? 'seconds' : 'reps'}${item.perSide ? ' per side' : ''}`;
@@ -88,7 +93,7 @@ export function targetDetails(
   // a previous load in the unit the new exercise expects.
   const unit = totalLoad(slug) ? 'total' : 'perHand';
   const source = current ?? (last?.loadUnit === unit ? last : undefined);
-  const suggestion = advice?.message ?? suggestedLoad(slug, source);
+  const suggestion = advice?.message ?? suggestedLoad(slug, source, gym);
   const amount = hold ? last?.seconds : last?.reps;
   const comparable =
     last &&
@@ -114,6 +119,7 @@ export function restCue(
   rows: ISetLog[],
   advice?: EquipmentAdvice,
   prior: ISetLog[] = [],
+  gym = false,
 ) {
   if (item.skill || timed(item.exercise) || number < 2) return;
   const previous = rows[number - 2];
@@ -131,8 +137,8 @@ export function restCue(
     (rows[number - 1]?.load !== previous.load || rows[number - 1]?.loadUnit !== previous.loadUnit)
   )
     return;
-  if (!suggestedLoad(item.exercise, previous)) return;
-  const target = exerciseTarget(item, rows, prior);
+  if (!suggestedLoad(item.exercise, previous, gym)) return;
+  const target = exerciseTarget(item, rows, prior, gym);
   const min = advice?.repMin ?? target.repMin;
   if (previous.reps < min)
     return 'Below the target range last set. Prioritize clean reps and the planned effort.';

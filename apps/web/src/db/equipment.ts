@@ -2,6 +2,7 @@ import Dexie, { liveQuery, type Table } from 'dexie';
 import { useCallback, useEffect, useState } from 'react';
 import {
   defaultEquipment,
+  validStation,
   type EquipmentSettings,
   type EquipmentSnapshot,
 } from '@fitness-app/shared';
@@ -20,8 +21,18 @@ const key = 'profiles';
 
 function validSnapshot(value: EquipmentSnapshot) {
   if (!Number.isSafeInteger(value?.revision) || value.revision < 0 || !value.settings) return false;
-  const { active, Home, Park } = value.settings;
-  if (active !== null && ((active !== 'Home' && active !== 'Park') || !value.settings[active]))
+  const { active, Home, Park, Gym } = value.settings;
+  if (
+    active !== null &&
+    ((active !== 'Home' && active !== 'Park' && active !== 'Gym') || !value.settings[active])
+  )
+    return false;
+  if (
+    Gym != null &&
+    (typeof Gym !== 'object' ||
+      Array.isArray(Gym) ||
+      !Object.entries(Gym).every(([slug, station]) => validStation(slug, station)))
+  )
     return false;
   return [Home, Park].every(
     (profile) =>
@@ -64,6 +75,8 @@ export function editEquipment(base: LocalEquipment, settings: EquipmentSettings 
       if (local.conflict) await preferences.put(local.conflict, key);
       return;
     }
+    if (!validSnapshot({ revision: local.revision, settings }))
+      throw new Error('Invalid equipment settings');
     await preferences.put(
       {
         settings,
@@ -77,6 +90,13 @@ export function editEquipment(base: LocalEquipment, settings: EquipmentSettings 
 
 export function sameSettings(a: EquipmentSettings, b: EquipmentSettings) {
   if (a.active !== b.active) return false;
+  if (!!a.Gym !== !!b.Gym || Object.keys(a.Gym ?? {}).length !== Object.keys(b.Gym ?? {}).length)
+    return false;
+  for (const [slug, station] of Object.entries(a.Gym ?? {})) {
+    const other = b.Gym?.[slug];
+    if (!other || station.increment !== other.increment || station.note !== other.note)
+      return false;
+  }
   return (['Home', 'Park'] as const).every((location) => {
     const x = a[location];
     const y = b[location];

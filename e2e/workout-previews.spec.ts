@@ -25,6 +25,23 @@ async function mobileLayouts(page: Page, selector: string) {
   }
 }
 
+test('a routine selected while training settings load opens the requested workout', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date('2026-12-19T06:00:00Z'));
+  const day = page
+    .getByRole('navigation', { name: 'Plan day selector' })
+    .getByRole('button', { name: 'D1', exact: true });
+  await page.route('/api/v1/settings/training', async (route) => {
+    await expect(day).toHaveAttribute('aria-pressed', 'true');
+    await route.continue();
+  });
+  await openToday(page);
+  await expect(page.getByText('Checking today’s workouts…')).toBeVisible();
+  await startWorkout(page);
+  await expect(page.getByTestId('exercise-card-incline-db-press')).toBeVisible();
+});
+
 test('rest preview follows the rated exercise through browsing, edits and pause', async ({
   page,
 }) => {

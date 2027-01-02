@@ -1,5 +1,6 @@
 import { hybridAlternative } from './hybrid.js';
-import type { ISession, ReplacementState } from './types.js';
+import { gymAlternatives } from './gym.js';
+import type { IPlanDay, ISession, ReplacementState } from './types.js';
 
 type Plan = Pick<ISession, 'prescription' | 'replacements'>;
 type Workout = Plan &
@@ -25,7 +26,18 @@ export function mappingKey(session?: Plan | null) {
   return state ? `${state.revision}:${state.changes.at(-1)!.id}` : undefined;
 }
 
-export function replacementChoice(session: Workout, index: number, locked: string[]) {
+export function alternativesFor(day: IPlanDay, index: number) {
+  if (day.program === 'gym') return gymAlternatives(day, index);
+  const other = hybridAlternative(day, index);
+  return other ? [other] : [];
+}
+
+export function replacementChoice(
+  session: Workout,
+  index: number,
+  locked: string[],
+  requested?: string,
+) {
   const day = session.prescription;
   if (
     !day ||
@@ -37,11 +49,11 @@ export function replacementChoice(session: Workout, index: number, locked: strin
   )
     return;
   const original = day.items[index];
-  const alternate = hybridAlternative(day, index);
-  if (!original || !alternate) return;
+  const options = alternativesFor(day, index);
+  if (!original || !options.length) return;
   const slugs = new Set(day.items.map((i) => i.exercise));
-  if (slugs.size !== day.items.length || slugs.has(alternate.exercise)) return;
-  const pair = [original.exercise, alternate.exercise];
+  if (slugs.size !== day.items.length || options.some((i) => slugs.has(i.exercise))) return;
+  const pair = [original.exercise, ...options.map((i) => i.exercise)];
   if (
     locked.some((s) => pair.includes(s)) ||
     session.exercises?.some((e) => pair.includes(e.exercise))
@@ -49,7 +61,10 @@ export function replacementChoice(session: Workout, index: number, locked: strin
     return;
   const current = performedPlan(session)!.items[index]!;
   const undo = current.exercise !== original.exercise;
-  return { original, current, target: undo ? original : alternate, undo };
+  const targets = undo ? [original] : options;
+  const target =
+    requested === undefined ? targets[0] : targets.find((t) => t.exercise === requested);
+  if (target) return { original, current, target, targets, undo };
 }
 
 export function changeReplacement(
@@ -58,7 +73,7 @@ export function changeReplacement(
   id: string,
   request: { index: number; original: string; target: string; mapping?: string },
 ): ReplacementState | undefined {
-  const choice = replacementChoice(session, request.index, locked);
+  const choice = replacementChoice(session, request.index, locked, request.target);
   if (
     !choice ||
     request.mapping !== mappingKey(session) ||

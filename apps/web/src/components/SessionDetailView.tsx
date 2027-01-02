@@ -5,6 +5,8 @@ import {
   timed,
   performedPlan,
   exerciseName,
+  gymExercise,
+  gymLoadLabel,
   loadLabel,
   isHardSet,
   isValidWorkingSet,
@@ -393,8 +395,12 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
     );
     const volume = (sets: ISetLog[]) =>
       sets.reduce((sum, s) => sum + (s.load ?? 0) * (s.reps ?? 0), 0);
+    const sameMovements =
+      session.prescription?.program !== 'gym' ||
+      (currentHardSets.every((a) => prevHardSets.some((b) => a.exercise === b.exercise)) &&
+        prevHardSets.every((a) => currentHardSets.some((b) => a.exercise === b.exercise)));
     const volumeDiff =
-      units.size > 1 || Array.from(units).some((u) => !u)
+      !sameMovements || units.size > 1 || Array.from(units).some((u) => !u)
         ? null
         : Math.round(volume(currentHardSets) - volume(prevHardSets));
     const volumeUnit = units.has('perHand') ? 'kg / hand' : 'kg total';
@@ -1161,6 +1167,7 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
                       )}
                       <div className={onReorderSets ? 'pl-6' : ''}>
                         <SetRow
+                          gymStep={session.prescription?.program === 'gym' ? null : undefined}
                           set={s}
                           onUpdate={(updated) => {
                             const id = s._id ?? s.clientId;
@@ -1208,18 +1215,24 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
                   <div className="flex flex-col gap-1.5 pt-1">
                     {sets.map((s, idx) => {
                       const setNum = s.setIndex || idx + 1;
-                      const loadStr = timed(s.exercise)
-                        ? ''
-                        : s.load != null
-                          ? s.load === 0
-                            ? 'BW'
-                            : s.exercise === 'weighted-pull-up'
-                              ? '+' + s.load + ' kg'
-                              : s.load + ' ' + loadLabel(s.exercise, s.loadUnit)
-                          : '—';
+                      const gym = session.prescription?.program === 'gym';
+                      const loadStr =
+                        gym && s.load != null
+                          ? `${s.load} ${gymLoadLabel(s.exercise)}`
+                          : timed(s.exercise)
+                            ? ''
+                            : s.load != null
+                              ? s.load === 0
+                                ? 'BW'
+                                : s.exercise === 'weighted-pull-up'
+                                  ? '+' + s.load + ' kg'
+                                  : s.load + ' ' + loadLabel(s.exercise, s.loadUnit)
+                              : '—';
                       const repsStr = timed(s.exercise)
                         ? (s.seconds ?? '—') + ' s'
-                        : (s.reps ?? '—') + ' reps ' + (s.assistance ?? '');
+                        : (s.reps ?? '—') +
+                          (gym && gymExercise(s.exercise)?.perSide ? ' reps per side ' : ' reps ') +
+                          (s.assistance ?? '');
                       const rirStr = s.rir != null ? `RIR ${s.rir}` : '—';
 
                       return (

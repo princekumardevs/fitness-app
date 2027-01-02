@@ -28,6 +28,8 @@ import { useEquipment } from './db/equipment.ts';
 import { EquipmentPanel } from './components/EquipmentPanel.tsx';
 import { RecordList } from './components/RecordList.tsx';
 import { BlockPanel, blockKey } from './components/BlockPanel.tsx';
+import { GymPanel } from './components/GymPanel.tsx';
+import { useTraining } from './hooks/useTraining.ts';
 import {
   phase,
   formatDisplayDate,
@@ -40,7 +42,9 @@ import {
   scheduledDays,
   plannedTrainingWeek,
   exerciseName,
-  trainingWeek,
+  trainingPeriod,
+  gymExercises,
+  gymStart,
   totalLoad,
   timed,
   bodyweight,
@@ -270,7 +274,14 @@ function MainApp() {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(true);
   const equipment = useEquipment(isAuthenticated);
   const inventory = equipment.local?.settings;
-  const profile = inventory?.active ? (inventory[inventory.active] ?? undefined) : undefined;
+  const profile =
+    inventory?.active && inventory.active !== 'Gym'
+      ? (inventory[inventory.active] ?? undefined)
+      : undefined;
+  const gymProfile =
+    inventory?.active === 'Gym' && !equipment.local?.conflict
+      ? (inventory.Gym ?? undefined)
+      : undefined;
   useEffect(() => {
     if (isAuthenticated) return startSyncManager();
   }, [isAuthenticated]);
@@ -338,9 +349,17 @@ function MainApp() {
       /* Optional offline preview. */
     }
   }, [savedSchedule, blockQuery.isSuccess]);
-  const schedule = savedSchedule ?? hybridTraining;
+  const training = useTraining(isAuthenticated, () => setSelectedKey(undefined));
+  const schedule = useMemo(
+    () => ({ ...(savedSchedule ?? hybridTraining), training: training.selection }),
+    [savedSchedule, training.selection],
+  );
   const [options, setOptions] = useState<Options>({});
-  const week = trainingWeek(schedule.start, todayDate);
+  const { week, program, start: periodStart } = trainingPeriod(schedule, todayDate);
+  const gym = program === 'gym';
+  const lastChoice = training.selection?.choices.at(-1);
+  const pendingGym =
+    lastChoice?.program === 'gym' && lastChoice.from === gymStart && todayDate < gymStart;
   const easyKey = 'easy-' + schedule.start + '-' + week;
   const planDays = useMemo(
     () =>
@@ -378,13 +397,18 @@ function MainApp() {
   // records can override the weekday, and a manual preview wins until rollover.
   const datedSessions = todaySessions.filter((s) => s.date === todayDate && !s.deletedAt);
   const scheduled = scheduledSession(datedSessions);
+  const coachProgram = scheduled ? (scheduled.prescription?.program ?? 'original') : program;
   const scheduledKey =
     planDays.find((day) => day.key === scheduled?.planDayKey)?.key ?? getDayKeyFromDate(todayDate);
   const selectedKey = manualKey ?? scheduledKey;
   const todaySessionForSelectedKey = scheduledSession(
     datedSessions.filter((s) => s.planDayKey === selectedKey),
   );
-  const savedPlan = performedPlan(todaySessionForSelectedKey);
+  const savedPlan =
+    performedPlan(todaySessionForSelectedKey) ??
+    (todaySessionForSelectedKey
+      ? originalDays.find((d) => d.key === todaySessionForSelectedKey.planDayKey)
+      : undefined);
   const todayPlans = savedPlan
     ? planDays.map((day) => (day.key === savedPlan.key ? savedPlan : day))
     : planDays;
@@ -555,6 +579,8 @@ function MainApp() {
     }
 
     for (const e of CATALOG_EXERCISES) if (!map.has(e.slug)) map.set(e.slug, e.name);
+    if (schedule.training?.choices.some((c) => c.program === 'gym'))
+      for (const e of gymExercises) if (!map.has(e.slug)) map.set(e.slug, e.name);
     for (const e of prTimelineData?.events ?? [])
       if (!map.has(e.exerciseSlug)) map.set(e.exerciseSlug, e.exerciseName);
     return Array.from(map.entries()).map(([slug, label]) => ({ slug, label }));
@@ -1260,7 +1286,12 @@ function MainApp() {
             ‹ Back to {reportOrigin === 'more' ? 'training plan' : 'Today'}
           </button>
           <React.Suspense fallback={<p role="status">Loading block report…</p>}>
-            <BlockReportView start={schedule.start} today={todayDate} saved={!!savedSchedule} />
+            <BlockReportView
+              start={periodStart}
+              today={todayDate}
+              saved={!!savedSchedule}
+              gym={gym}
+            />
           </React.Suspense>
         </section>
       ) : mainTab === 'more' ? (
@@ -1279,12 +1310,19 @@ function MainApp() {
 
           <div className="grid gap-2">
             <p className="text-xs font-mono uppercase tracking-wide text-muted">Training plan</p>
+            <GymPanel
+              today={todayDate}
+              training={training}
+              program={program}
+              onReview={reviewBlock}
+            />
             <EquipmentPanel {...equipment} />
             {(blockQuery.isSuccess || !navigator.onLine) && (
               <BlockPanel
                 schedule={schedule}
                 preview
-                onReview={reviewBlock}
+                onReview={program === 'hybrid' ? reviewBlock : undefined}
+                collapsed={gym || program === 'original'}
                 readOnly={!blockQuery.isSuccess}
                 key={block?.start ?? 'preview'}
                 block={block}
@@ -1379,7 +1417,7 @@ function MainApp() {
             <ActivityCalendar
               today={todayDate}
               scheduledRest={(date) =>
-                trainingWeek(schedule.start, date) <= 12 &&
+                trainingPeriod(schedule, date).week <= 12 &&
                 planFor(date).find((day) => day.key === getDayKeyFromDate(date))?.kind === 'rest'
               }
               open={(date) => {
@@ -1391,6 +1429,7 @@ function MainApp() {
             />
           ) : (
             <ProgressView
+              gym={gym}
               today={todayDate}
               section={progressSection}
               onShowStrength={() => setProgressSection('Strength')}
@@ -1445,10 +1484,18 @@ function MainApp() {
                   ? [historySessionDetail.prescription]
                   : originalDays
               }
-              exercises={availableExercises.map((ex) => ({
-                slug: ex.slug,
-                name: ex.label,
-              }))}
+              exercises={availableExercises
+                .filter(
+                  (ex) =>
+                    historySessionDetail?.prescription?.program !== 'gym' ||
+                    performedPlan(historySessionDetail)?.items.some(
+                      (item) => item.exercise === ex.slug,
+                    ),
+                )
+                .map((ex) => ({
+                  slug: ex.slug,
+                  name: ex.label,
+                }))}
               isLoading={history.detail.isLoading}
               onBack={() => setSelectedHistorySessionId(null)}
               onDuplicate={
@@ -1680,15 +1727,30 @@ function MainApp() {
         >
           <CoachChatView
             today={todayDate}
-            plan={performedPlan(scheduled) ?? planDays.find((day) => day.key === scheduledKey)}
+            plan={
+              performedPlan(scheduled) ??
+              (scheduled ? originalDays : planDays).find((day) => day.key === scheduledKey)
+            }
             dayStatus={
               scheduled?.status ??
               datedSessions.find((s) => s.planDayKey === scheduledKey && s.status === 'completed')
                 ?.status
             }
-            location={inventory?.active ?? undefined}
+            location={
+              (coachProgram === 'gym') === (inventory?.active === 'Gym')
+                ? (inventory?.active ?? undefined)
+                : undefined
+            }
             program={
-              week > 12 ? 'Post-block' : planDays[0]?.program === 'hybrid' ? 'Hybrid' : 'PPL'
+              !scheduled && week > 12
+                ? 'Post-block'
+                : coachProgram === 'gym'
+                  ? 'Gym'
+                  : coachProgram === 'hybrid'
+                    ? 'Hybrid'
+                    : coachProgram === 'template'
+                      ? 'Template'
+                      : 'PPL'
             }
             nutritionPhase={phase(block, todayDate)}
             initialPrompt={coachPrefill}
@@ -1754,16 +1816,21 @@ function MainApp() {
             ))}
 
           <TodayView
-            loading={loadingToday || isPlanLoading || (navigator.onLine && blockQuery.isPending)}
+            loading={
+              loadingToday ||
+              isPlanLoading ||
+              (navigator.onLine && (blockQuery.isPending || training.query.isPending))
+            }
             unavailable={
               (navigator.onLine &&
-                blockQuery.isError &&
+                (blockQuery.isError || training.query.isError) &&
                 !(todaySessionForSelectedKey && active(todaySessionForSelectedKey))) ||
               (!!planError && !planDays.length) ||
               todayError
             }
             onRetry={() => {
               if (blockQuery.isError) void blockQuery.refetch();
+              if (training.query.isError) void training.query.refetch();
               if (planError) void refetchPlan();
               if (todayError) void refetchToday();
             }}
@@ -1794,7 +1861,9 @@ function MainApp() {
             skipReason={todaySkipReason}
             skipNote={todaySkipNote}
             onSkipDay={
-              selectedPlan?.program && (selectedPlan.kind === 'rest' || selectedKey === 'D6')
+              selectedPlan?.program &&
+              (selectedPlan.kind === 'rest' ||
+                (selectedPlan.program === 'hybrid' && selectedKey === 'D6'))
                 ? undefined
                 : (data) => skipDayMutation.mutate(data)
             }
@@ -1804,15 +1873,26 @@ function MainApp() {
             }
             painWarnings={painWarnings}
             blockTitle={
-              week > 12
-                ? 'Hybrid complete'
-                : week > 0
-                  ? 'Hybrid · Week ' + week + '/12'
-                  : planDays[0]?.program === 'hybrid'
-                    ? 'Hybrid · ' + formatDisplayDate(schedule.start)
-                    : savedSchedule
-                      ? 'PPL · Hybrid starts ' + formatDisplayDate(schedule.start)
-                      : 'PPL'
+              savedPlan &&
+              savedPlan.program !== planDays.find((d) => d.key === selectedKey)?.program
+                ? `Saved ${savedPlan.program ?? 'D1–D7'} workout`
+                : gym
+                  ? week > 12
+                    ? 'Gym complete'
+                    : `Gym · Week ${week}/12`
+                  : program === 'original'
+                    ? 'Saved D1–D7 plan'
+                    : pendingGym && program === 'hybrid'
+                      ? 'Gym starts 4 Jan'
+                      : week > 12
+                        ? 'Hybrid complete'
+                        : week > 0
+                          ? 'Hybrid · Week ' + week + '/12'
+                          : planDays[0]?.program === 'hybrid'
+                            ? 'Hybrid · ' + formatDisplayDate(schedule.start)
+                            : savedSchedule
+                              ? 'PPL · Hybrid starts ' + formatDisplayDate(schedule.start)
+                              : 'PPL'
             }
             dailyStatus={
               selectedDailyDate !== todayDate || daily.error || daily.loading
@@ -1829,7 +1909,7 @@ function MainApp() {
             onReview={reviewBlock}
             onCoach={() => handleAskCoach()}
           />
-          {!savedPlan && (blockQuery.isSuccess || !navigator.onLine) && (
+          {!savedPlan && program === 'hybrid' && (blockQuery.isSuccess || !navigator.onLine) && (
             <BlockPanel
               schedule={schedule}
               key={block?.start ?? 'preview'}
@@ -1897,7 +1977,8 @@ function MainApp() {
                   void qc.invalidateQueries({ queryKey: ['sessions'] });
                 });
               }}
-              profile={profile}
+              profile={currentPlanDay.program === 'gym' ? undefined : profile}
+              gymProfile={gymProfile}
               historyReady={historyReady}
               onLogWarmup={async (step) => {
                 if (!activeSessionId || activeSessionData._id !== activeSessionId)
@@ -1948,14 +2029,16 @@ function MainApp() {
                     ? priorLoad
                     : (progression?.suggestedLoad ?? priorLoad ?? 10));
                 const defaultLoad =
-                  proposed != null && unit === 'perHand' ? Math.min(proposed, 15) : proposed;
+                  proposed != null && unit === 'perHand' && currentPlanDay.program !== 'gym'
+                    ? Math.min(proposed, 15)
+                    : proposed;
                 const defaultReps =
                   lastSet?.reps ?? progression?.suggestedRepsMin ?? priorWorkingSet?.reps ?? 12;
                 addSetMutation.mutate({
                   exerciseSlug,
                   load: bodyweight(exerciseSlug)
                     ? (lastSet?.load ?? 0)
-                    : profile
+                    : profile || currentPlanDay.program === 'gym'
                       ? advice?.load
                       : defaultLoad,
                   loadUnit: unit,

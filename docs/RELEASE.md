@@ -1,5 +1,29 @@
 # FitTrack release and rollback
 
+## Phase 11 · Absolute Fitness (pending approval)
+
+### Before cutover
+
+1. Record the reviewed candidate and current Render deploy IDs, source SHAs, configuration references and rollback artifact privately. Confirm automatic deploys and previews are off before any approved push. Require both [CI jobs](../.github/workflows/ci.yml) on the reviewed tree. Keep the same PWA origin, Node pin, signing key and integration settings. No new dependencies, index changes, seed, migration or backfill.
+2. After explicit authorization, repeat the [transaction and access checks](#transaction-and-access-gates) on a fresh app connection. The owner confirmed a writable replica set and logical sessions on 21 Dec 2026. Reconfirm the current primary, sessions, version/FCV and role. Check reads and insert/update access for `settings`, `equipment`, `exercises`, `sessions` and `setlogs`, including the first equipment upsert. Keep existing initialization, retention and nutrition permissions. Record pass/fail only. Health and readiness cannot prove transaction support.
+3. On an equivalent isolated replica set with synthetic records, verify a replacement, competing set lock, duplicate receipt, transaction abort and majority read after reconnect. Test the fallback against the pre-switch state. Stop if transactions, privileges, client compatibility or the fallback cannot be verified.
+4. Freeze edits, settle requests, require zero pending and failed operations on every device, then close all tabs and installed clients. Preserve browser storage. Fence API writers, timers and automatic restarts. Check for records reaching the 30-day retention cutoff during the window: startup and Recycle Bin reads can permanently purge them. Stop for separate review if any are at risk.
+5. Take an encrypted [full backup and isolated restore](#backup-and-isolated-restore) under freeze. Record UTC time and verify the checksum and inventory, including `equipment`, `nutritiondecisions` when present, `settings.training`, custom plans, exercises, replacement receipts, deleted records and indexes. Check restored IDs, timestamps, session/set links, historical PRs and nutrition confirmations. A partial export or an untested backup cannot qualify the release. Keep personal backups out of development.
+
+### Approved deployment
+
+1. Deploy the pinned API and PWA together on the existing Render service. Build at the root with `npm ci --include=dev` then `npm run build`. Start with `npm run start --workspace=apps/api`. Verify the exact deploy ID, startup completion, retired predecessor, `/api/v1/health` and `/api/v1/ready` (both 200). Unauthenticated `GET /api/v1/settings/training` must return 401.
+2. Keep writes paused. Verify the installed Android PWA updates without clearing storage. Check login, current plan, History, PRs, nutrition, equipment, empty queues and read-only Gym preview. Week 1 Monday is Upper A, 10 working sets at RIR 3–4. Do not select Gym or create a test workout in production. Verify the keyboard, timer, offline resume and reconnect on an isolated device with synthetic data.
+3. Reopen one updated client first. Monitor startup, errors, queue counts and history before releasing other clients. Gym activation is a separate owner action: More → Training plan → Select Gym program → Confirm Gym program. Equipment increments use the logged unit: 1.25 kg on each side means +2.5 kg total, excluding the Smith bar.
+
+### If checks fail
+
+Freeze clients and writers again. Preserve queues, the current database and an incident snapshot. Record the failed checks and last known good time. Never clear storage or restore a snapshot over newer work.
+
+- **Before any Phase 11 writes or queued operations:** with rollback approval, return to the qualified previous Render deploy and configuration. Verify its identity, startup, health, authentication, history, nutrition, PWA version and queues before resuming.
+- **After Gym selection, station edits, workouts or queued writes:** old writers may reject Gym operations or discard metadata. Keep a Gym-compatible API and client, isolate older clients and repair forward unless a compatible fallback has passed replay and preservation tests. Switching plans does not undo stored data.
+- **Suspected corruption:** keep writes paused. Restore to a separate isolated destination, reconcile all later writes and unsynced operations, and require explicit recovery approval before switching. Repeat the same verification gates.
+
 ## v2.1.0 release hold (2026-12-15)
 
 **Synthetic fallback passed. Deployment remains blocked.** The R6 rollback instructions below apply only to the v2.0.0 release. Neither R6 pin is cleared for nutrition data. [Phase 7H.2](PHASE_7.md#7h2--database-compatibility-and-recovery-2026-12-15) reproduced stale evidence and lost confirmations on `aea5c0d`. Do not switch back to that writer, even with adaptive nutrition disabled. No production access or change is authorized by this runbook.

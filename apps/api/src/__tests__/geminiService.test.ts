@@ -25,6 +25,7 @@ describe('LLM Service — parseWorkoutTextWithGemini', () => {
   const catalog = [
     { slug: 'incline-db-press', name: 'Incline DB Press' },
     { slug: 'pull-up', name: 'Pull-up' },
+    { slug: 'leg-press', name: 'Leg Press' },
   ];
 
   beforeEach(() => {
@@ -89,6 +90,45 @@ describe('LLM Service — parseWorkoutTextWithGemini', () => {
     const invalid = await parseWorkoutTextWithGemini('incline twice', catalog);
     expect(invalid.sets).toEqual([]);
     expect(invalid.warnings?.[0]).toContain('AI response failed validation');
+  });
+
+  it('normalizes Gym load units and clamps Gym effort to 0–5', async () => {
+    jsonOutputMock.mockResolvedValueOnce(
+      JSON.stringify({
+        matchedExercise: { slug: 'incline-db-press', name: 'Incline DB Press' },
+        sets: [
+          { exerciseSlug: 'incline-db-press', load: 22.5, loadUnit: 'total', reps: 10, rir: 4 },
+          { exerciseSlug: 'leg-press', load: 35, loadUnit: 'perHand', reps: 8, rir: 5 },
+        ],
+        warnings: [],
+      }),
+    );
+
+    const result = await parseWorkoutTextWithGemini(
+      'incline press 22.5 10, leg press 35 8 RIR 4/5',
+      catalog,
+      true,
+    );
+
+    expect(result.sets).toHaveLength(2);
+    expect(result.sets[0]?.loadUnit).toBe('perHand');
+    expect(result.sets[1]?.loadUnit).toBe('total');
+    expect(result.sets[0]?.rir).toBe(4);
+    expect(result.sets[1]?.rir).toBe(5);
+  });
+
+  it('rejects a whole Gym entry if a parsed set is outside the performed routine', async () => {
+    jsonOutputMock.mockResolvedValueOnce(
+      JSON.stringify({
+        sets: [
+          { exerciseSlug: 'incline-db-press', load: 22.5, reps: 10 },
+          { exerciseSlug: 'smith-rdl', load: 40, reps: 10 },
+        ],
+      }),
+    );
+    const result = await parseWorkoutTextWithGemini('two exercises', catalog, true);
+    expect(result.sets).toEqual([]);
+    expect(result.warnings).toContain('Exercise does not match this Gym workout.');
   });
 
   it('handles empty or whitespace-only input without calling the LLM', async () => {

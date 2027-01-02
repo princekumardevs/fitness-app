@@ -281,6 +281,16 @@ select:-webkit-autofill {
     grid-template-columns: 1fr;
   }
 }
+@container (width < 348px) {
+  .gym-steppers {
+    grid-template-columns: 1fr;
+  }
+}
+@container (width < 284px) {
+  .gym-rir {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
 
 main :where(button, summary, select, input:not([type='checkbox'], [type='radio'])) {
   min-height: 44px;
